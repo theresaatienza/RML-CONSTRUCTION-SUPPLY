@@ -376,7 +376,7 @@ def seed_catalog(cur):
         p_name = p_data["name"].strip()
         p_desc = p_data["description"].strip()
         p_unit = p_data["unit"].strip()
-        p_img = p_data.get("image_url", "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500")
+        p_img = p_data.get("image_url", "")
 
         variations = p_data.get("variations", [])
         if variations:
@@ -1127,17 +1127,17 @@ def init_db():
             (o3,),
         )
 
-    # Seed official catalog ONLY on initial setup so admin product edits, additions,
-    # archives, and real inventory deductions are never overwritten on app restart.
+    # Seed official catalog from rml (1).docx & product_image_reference.pdf when not yet synced (v2)
     seeded_flag = cur.execute(
         "SELECT setting_value FROM delivery_settings WHERE setting_key = 'official_catalog_seeded'"
     ).fetchone()
-    active_prod_count = cur.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
-    if not seeded_flag and active_prod_count == 0:
+    if not seeded_flag or seeded_flag[0] != "2":
         seed_catalog(cur)
-    cur.execute(
-        "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('official_catalog_seeded', '1')"
-    )
+        cur.execute(
+            "INSERT INTO delivery_settings (setting_key, setting_value) VALUES ('official_catalog_seeded', '2') ON CONFLICT (setting_key) DO UPDATE SET setting_value = '2'"
+            if _is_postgres()
+            else "INSERT OR REPLACE INTO delivery_settings (setting_key, setting_value) VALUES ('official_catalog_seeded', '2')"
+        )
 
     # Create performance indexes for core joins and lookups
     cur.executescript(

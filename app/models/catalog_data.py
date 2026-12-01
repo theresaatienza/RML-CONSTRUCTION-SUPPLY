@@ -80,7 +80,7 @@ OFFICIAL_CATALOG = [
         "description": "Alco reliable daylight LED bulb with broad illumination",
         "unit": "pc",
         "price": 85.00,
-        "image_url": "https://images.unsplash.com/photo-1507499739999-097706ad8914?w=500",
+        "image_url": "",
         "variations": [
             {"name": "7w", "price": 85.00, "unit": "pc"},
             {"name": "9w", "price": 95.00, "unit": "pc"},
@@ -95,7 +95,7 @@ OFFICIAL_CATALOG = [
         "description": "Focus brand high lumen daylight LED bulb",
         "unit": "pc",
         "price": 75.00,
-        "image_url": "https://images.unsplash.com/photo-1507499739999-097706ad8914?w=500",
+        "image_url": "",
         "variations": [
             {"name": "5w", "price": 75.00, "unit": "pc"},
             {"name": "7w", "price": 90.00, "unit": "pc"},
@@ -108,7 +108,7 @@ OFFICIAL_CATALOG = [
         "description": "Philips genuine eye-comfort daylight LED bulb",
         "unit": "pc",
         "price": 95.00,
-        "image_url": "https://images.unsplash.com/photo-1507499739999-097706ad8914?w=500",
+        "image_url": "",
         "variations": [
             {"name": "3w", "price": 95.00, "unit": "pc"},
             {"name": "5w", "price": 105.00, "unit": "pc"},
@@ -147,7 +147,7 @@ OFFICIAL_CATALOG = [
         "description": "Complete fluorescent lamp casing fixture with starter and ballast",
         "unit": "set",
         "price": 360.00,
-        "image_url": "https://images.unsplash.com/photo-1507499739999-097706ad8914?w=500",
+        "image_url": "",
         "variations": [
             {"name": "20w", "price": 360.00, "unit": "set"},
             {"name": "36w", "price": 420.00, "unit": "set"},
@@ -363,7 +363,7 @@ OFFICIAL_CATALOG = [
         "description": "Mini dump load foundation riprap boulders",
         "unit": "load",
         "price": 4800.00,
-        "image_url": "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=500",
+        "image_url": "/static/images/products/mini-dump-truck-6-wheeler.jpg",
         "variations": []
     },
     {
@@ -390,7 +390,7 @@ OFFICIAL_CATALOG = [
         "description": "Graded crushed stone concrete aggregate truckload",
         "unit": "truckload",
         "price": 4800.00,
-        "image_url": "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=500",
+        "image_url": "",
         "variations": [
             {"name": "3/4", "price": 5000.00, "unit": "truckload"},
             {"name": "3/8", "price": 4800.00, "unit": "truckload"},

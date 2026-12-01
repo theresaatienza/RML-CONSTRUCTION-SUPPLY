@@ -510,7 +510,7 @@ def driver_schedule():
 
     query = """
         SELECT d.*, o.order_code, o.recipient_name, o.delivery_address, o.phone, o.order_status, o.total_amount,
-               o.assigned_date, o.assigned_time_slot,
+               o.assigned_date, o.assigned_time_slot, o.preferred_date,
                t.truck_code, t.plate_number, t.capacity AS truck_capacity,
                p.method AS payment_method, p.payment_status AS payment_status, p.amount AS payment_amount
         FROM deliveries d
@@ -774,6 +774,7 @@ def driver_delivery_task(delivery_id):
         """
         SELECT d.*, o.order_code, o.recipient_name, o.delivery_address, o.phone, o.phone AS recipient_phone,
                o.special_instructions, o.order_status, o.total_amount AS order_total,
+               o.assigned_date, o.assigned_time_slot, o.preferred_date,
                t.truck_code, t.plate_number, u.name AS driver_name,
                u_auth.name AS authorized_by_name
         FROM deliveries d
@@ -824,5 +825,7 @@ def driver_delivery_task(delivery_id):
         items=items,
         payment=payment,
         is_authorized=is_authorized,
+        today_date=datetime.now().strftime("%Y-%m-%d"),
+        current_time=datetime.now().strftime("%I:%M %p"),
     )
 

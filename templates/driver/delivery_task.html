@@ -185,8 +185,11 @@
       <div class="small text-muted">Construction site address</div>
       <div class="fw-semibold mb-3">{{ delivery.delivery_address }}</div>
 
+      <div class="small text-muted">Expected delivery date</div>
+      <div class="fw-semibold mb-3">{{ delivery.assigned_date or delivery.preferred_date or 'To be assigned' }}</div>
+
       <div class="small text-muted">Delivery window</div>
-      <div class="fw-semibold mb-3">{{ delivery.delivery_window or 'Scheduled window' }}</div>
+      <div class="fw-semibold mb-3">{{ delivery.assigned_time_slot or delivery.delivery_window or 'Scheduled window' }}</div>
 
       <div class="small text-muted">Recipient contact</div>
       <div class="fw-semibold mb-2">
@@ -359,11 +362,11 @@
           <div class="row g-3 mb-3">
             <div class="col-md-6">
               <label class="form-label small fw-semibold">Delivery Date</label>
-              <input type="date" name="delivered_date" class="form-control bg-light" value="{{ delivery.delivered_at[:10] if delivery.delivered_at else (delivery.assigned_date or '2026-11-23') }}">
+              <input type="date" name="delivered_date" class="form-control bg-light" value="{{ delivery.delivered_at[:10] if delivery.delivered_at else (delivery.assigned_date or delivery.preferred_date or today_date) }}">
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-semibold">Completion Time *</label>
-              <input type="text" name="completion_time" class="form-control" placeholder="e.g. 09:40 AM" required value="{{ delivery.completion_time or '09:40 AM' }}">
+              <input type="text" name="completion_time" class="form-control" placeholder="e.g. 09:40 AM" required value="{{ delivery.completion_time or current_time }}">
             </div>
           </div>
 

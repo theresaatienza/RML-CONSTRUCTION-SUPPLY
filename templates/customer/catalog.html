@@ -126,8 +126,14 @@
         {% for p in products %}
         <div class="b2b-product-card position-relative" id="productCard{{ p.id }}">
           <div class="position-relative overflow-hidden cursor-pointer" data-bs-toggle="modal" data-bs-target="#productModal{{ p.id }}">
-            <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}"
-                 onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=400';">
+            {% if p.image_url %}
+              <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}">
+            {% else %}
+              <div id="cardImg{{ p.id }}" class="b2b-product-img d-flex flex-column align-items-center justify-content-center bg-light text-muted">
+                <i class="bi bi-image fs-2 mb-1"></i>
+                <span class="smaller">Image Pending</span>
+              </div>
+            {% endif %}
             <span class="position-absolute top-0 end-0 m-2 badge bg-dark bg-opacity-75 text-white smaller" style="cursor: pointer;">
               <i class="bi bi-arrows-fullscreen me-1"></i> Details
             </span>
@@ -230,8 +236,14 @@
           <!-- Left: Product Photo & Badges -->
           <div class="col-md-5">
             <div class="position-relative rounded overflow-hidden border mb-3" style="background: #F8FAFC;">
-              <img src="{{ p.image_url }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;"
-                   onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500';">
+              {% if p.image_url %}
+                <img src="{{ p.image_url }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;">
+              {% else %}
+                <div id="modalImg{{ p.id }}" class="w-100 d-flex flex-column align-items-center justify-content-center bg-light text-muted" style="height: 280px;">
+                  <i class="bi bi-image fs-1 mb-2"></i>
+                  <span class="small">Image Pending Verification</span>
+                </div>
+              {% endif %}
               <span class="position-absolute bottom-0 start-0 m-2 badge bg-navy text-white smaller px-2 py-1">
                 {{ p.category_name }}
               </span>
