@@ -512,7 +512,7 @@ def init_db():
             vat_amount REAL NOT NULL DEFAULT 0,
             total_amount REAL NOT NULL DEFAULT 0,
             order_status TEXT NOT NULL DEFAULT 'pending_scheduling'
-                CHECK(order_status IN ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'schedule_confirmed', 'pending_payment', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'payment_pending', 'out_for_delivery', 'delivered', 'cancelled', 'approved', 'rejected', 'payment_rejected', 'preparing', 'in_transit')),
+                CHECK(order_status IN ('pending', 'pending_review', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'schedule_confirmed', 'pending_payment', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'payment_pending', 'out_for_delivery', 'delivered', 'cancelled', 'approved', 'rejected', 'payment_rejected', 'preparing', 'in_transit')),
             assigned_date TEXT,
             assigned_time_slot TEXT,
             schedule_confirmed_at TEXT,
@@ -548,7 +548,7 @@ def init_db():
             proof_file TEXT,
             amount REAL NOT NULL,
             payment_status TEXT NOT NULL DEFAULT 'pending'
-                CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid')),
+                CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid', 'refunded', 'failed')),
             paid_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
             verified_by INTEGER,
             verified_at TEXT,
@@ -568,7 +568,7 @@ def init_db():
             truck_id INTEGER,
             delivery_window TEXT,
             delivery_status TEXT NOT NULL DEFAULT 'queued'
-                CHECK(delivery_status IN ('queued', 'assigned', 'authorized', 'ready_for_dispatch', 'loading', 'en_route', 'delivered', 'cancelled')),
+                CHECK(delivery_status IN ('pending_schedule', 'queued', 'assigned', 'proposed', 'reserved', 'confirmed', 'authorized', 'ready_for_dispatch', 'loading', 'en_route', 'delivered', 'cancelled')),
             current_lat REAL DEFAULT 13.9411,
             current_lng REAL DEFAULT 121.1631,
             last_gps_update TEXT,
@@ -822,6 +822,29 @@ def init_db():
                     """,
                     (day_str, s_name, is_avail, day_note),
                 )
+
+    # Ensure PostgreSQL CHECK constraints on orders, payments, and deliveries include all workflow statuses
+    if _is_postgres():
+        pg_constraints = [
+            (
+                "orders",
+                "orders_order_status_check",
+                "CHECK(order_status IN ('pending', 'pending_review', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'schedule_confirmed', 'pending_payment', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'payment_pending', 'out_for_delivery', 'delivered', 'cancelled', 'approved', 'rejected', 'payment_rejected', 'preparing', 'in_transit'))",
+            ),
+            (
+                "payments",
+                "payments_payment_status_check",
+                "CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid', 'refunded', 'failed'))",
+            ),
+            (
+                "deliveries",
+                "deliveries_delivery_status_check",
+                "CHECK(delivery_status IN ('pending_schedule', 'queued', 'assigned', 'proposed', 'reserved', 'confirmed', 'authorized', 'ready_for_dispatch', 'loading', 'en_route', 'delivered', 'cancelled'))",
+            ),
+        ]
+        for tbl, cname, cdef in pg_constraints:
+            cur.execute(f"ALTER TABLE {tbl} DROP CONSTRAINT IF EXISTS {cname}")
+            cur.execute(f"ALTER TABLE {tbl} ADD CONSTRAINT {cname} {cdef}")
 
     # Update CHECK constraint on orders table to support payment verification & dispatch authorization statuses (SQLite only)
     orders_sql = None if _is_postgres() else cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").fetchone()
