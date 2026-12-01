@@ -1,381 +1,205 @@
 {% extends "base.html" %}
-{% block title %}Customer Sign-in - RML Construction Supply{% endblock %}
+{% block title %}Sign In — RML Construction Supply{% endblock %}
 
 {% block content %}
-<!-- Google Identity Services Library -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-
-<div class="figma-auth-screen-layout">
-  <!-- 1. Header (80px Figma Specification) -->
-  <header class="figma-auth-header">
-    <a href="{{ url_for('main.home') }}" class="figma-auth-brand">
-      <span class="figma-auth-brand-logo">R</span>
-      <span class="figma-auth-brand-name">RML Construction Supply</span>
-    </a>
-
-    <div class="figma-auth-nav-group">
-      <a href="{{ url_for('main.customer_catalog') }}" class="figma-auth-nav-link">Materials</a>
-      <a href="{{ url_for('main.home') }}#fleet" class="figma-auth-nav-link d-none d-md-inline">Delivery</a>
-      <a href="{{ url_for('main.home') }}#about" class="figma-auth-nav-link d-none d-sm-inline">Help</a>
-      
-      <div class="figma-auth-search-box">
-        <i class="bi bi-search text-muted me-2" style="font-size: 0.85rem;"></i>
-        <input type="text" class="figma-auth-search-input" placeholder="Search site..." aria-label="Search site">
-      </div>
+<div class="rml-auth-shell">
+  <!-- Left Side: Clean Solid Brand Panel (Desktop) -->
+  <aside class="rml-auth-brand-panel" aria-label="RML Construction Supply Brand Overview">
+    <div class="rml-auth-panel-top">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-panel-logo">
+        <span class="rml-store-brand-mark">RML</span>
+        <span class="rml-auth-panel-logo-text">
+          <span class="rml-auth-panel-logo-name">RML Construction</span>
+          <span class="rml-auth-panel-logo-sub">Supply</span>
+        </span>
+      </a>
     </div>
-  </header>
 
-  <!-- 2. Main 50/50 Split Section -->
-  <main class="figma-auth-main">
-    <!-- Left Hero Pane -->
-    <div class="figma-auth-hero-pane">
-      <div class="figma-auth-hero-content">
-        <div class="figma-auth-hero-badge">
-          <i class="bi bi-shield-check"></i> Customer Portal Access
-        </div>
-        <h1 class="figma-auth-hero-title">RML Construction Supply</h1>
-        <p class="figma-auth-hero-desc">
-          Manage your supply chain, track site deliveries, and review project documentation all in one portal.
+    <div class="rml-auth-panel-body">
+      <h2 class="rml-auth-panel-headline">BUILDING QUALITY.<br>BUILDING THE FUTURE.</h2>
+      <p class="rml-auth-panel-desc">
+        Order certified construction supplies, confirm scheduled delivery windows, and track site dispatches across Lipa City and Batangas.
+      </p>
+      <ul class="rml-auth-panel-points">
+        <li><i class="bi bi-check2-circle"></i><span>Live warehouse pricing &amp; stock availability</span></li>
+        <li><i class="bi bi-calendar2-check"></i><span>Scheduled morning &amp; afternoon site dispatch</span></li>
+        <li><i class="bi bi-geo-alt"></i><span>Real-time delivery tracking &amp; digital receipts</span></li>
+      </ul>
+    </div>
+
+    <div class="rml-auth-panel-foot">
+      <span>&copy; 2026 RML Construction Supply</span>
+      <span>Lipa City, Batangas</span>
+    </div>
+  </aside>
+
+  <!-- Right Side: Clean White Login Card -->
+  <section class="rml-auth-form-stage">
+    <div class="rml-auth-stage-topbar">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-back-link">
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Storefront</span>
+      </a>
+    </div>
+
+    <div class="rml-auth-card-wrap">
+      <div class="rml-auth-card">
+        <!-- RML Logo Positioned Above the Form -->
+        <a href="{{ url_for('main.home') }}" class="rml-auth-card-brand" aria-label="RML Construction Supply Home">
+          <span class="rml-store-brand-mark">RML</span>
+          <span class="rml-auth-card-brand-name">RML Construction Supply</span>
+        </a>
+
+        <h1 class="rml-auth-heading">Welcome Back!</h1>
+        <p class="rml-auth-subheading">
+          Sign in to your RML Construction Supply account to continue shopping.
         </p>
-        <div class="figma-auth-hero-features">
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-check-circle-fill"></i>
-            <span>Certified rebar, structural steel &amp; Portland cement</span>
-          </div>
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-truck-flatbed"></i>
-            <span>Guaranteed morning &amp; afternoon dispatch time slots</span>
-          </div>
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-geo-alt-fill"></i>
-            <span>Live GPS fleet route tracking directly to your job site</span>
-          </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Right Form Pane -->
-    <div class="figma-auth-form-pane">
-      <div class="figma-auth-form-card">
-        <h2 class="figma-auth-card-title">Customer Portal</h2>
-        <p class="figma-auth-card-subtitle">Sign in to manage your construction orders, delivery schedules, and jobsite receipts.</p>
-
-        <div id="authAlertContainer">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-                {{ message }}
-                <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
+        <!-- Flash & Dynamic Auth Alerts -->
+        <div id="authAlertContainer" aria-live="polite">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
         </div>
 
-        <form method="POST" action="{{ url_for('main.login', next=request.args.get('next')) if request.args.get('next') else url_for('main.login') }}" id="customerLoginForm">
+        <form method="POST"
+              action="{{ url_for('main.login', next=request.args.get('next')) if request.args.get('next') else url_for('main.login') }}"
+              id="customerLoginForm"
+              novalidate>
           <input type="hidden" name="next" value="{{ request.args.get('next', '') or request.form.get('next', '') }}">
 
-          <!-- Work Email -->
-          <div class="figma-auth-field-group">
-            <label class="figma-auth-label" for="loginEmail">Work Email</label>
-            <input type="email" name="identifier" id="loginEmail" class="figma-auth-input" required
-                   placeholder="name@company.com" value="{{ identifier_value or '' }}" autocomplete="email" autofocus>
+          <!-- Email Address -->
+          <div class="rml-auth-field">
+            <label class="rml-auth-label" for="loginEmail">Email Address</label>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-envelope rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="email"
+                     name="identifier"
+                     id="loginEmail"
+                     class="rml-auth-input"
+                     required
+                     placeholder="name@example.com"
+                     value="{{ identifier_value or '' }}"
+                     autocomplete="email"
+                     autofocus>
+            </div>
+            <div class="rml-auth-field-error" id="loginEmailError">Please enter a valid email address.</div>
           </div>
 
           <!-- Password -->
-          <div class="figma-auth-field-group">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <label class="figma-auth-label mb-0" for="loginPassword">Password</label>
-              <a href="{{ url_for('main.forgot_password') }}" class="smaller text-decoration-none fw-semibold" style="color: var(--rml-red);">
-                Forgot password?
-              </a>
-            </div>
-            <div class="position-relative">
-              <input type="password" name="password" id="loginPassword" class="figma-auth-input pe-5" required
-                     placeholder="Enter your password" autocomplete="current-password">
-              <button type="button" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted text-decoration-none pe-3 border-0"
-                      onclick="togglePassword('loginPassword', this)" title="Show/Hide Password" tabindex="-1">
-                <i class="bi bi-eye"></i>
+          <div class="rml-auth-field">
+            <label class="rml-auth-label" for="loginPassword">Password</label>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-lock rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="password"
+                     name="password"
+                     id="loginPassword"
+                     class="rml-auth-input rml-auth-input--password"
+                     required
+                     placeholder="Enter your password"
+                     autocomplete="current-password">
+              <button type="button"
+                      class="rml-auth-pwd-toggle"
+                      onclick="togglePasswordVisibility('loginPassword', this)"
+                      aria-label="Show password"
+                      aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
               </button>
             </div>
+            <div class="rml-auth-field-error" id="loginPasswordError">Please enter your password.</div>
           </div>
 
-          <!-- Keep me signed in -->
-          <div class="d-flex align-items-center justify-content-between mb-4">
-            <div class="form-check">
-              <input type="checkbox" class="form-check-input" id="rememberMe" name="remember_me">
-              <label class="form-check-label small text-muted" for="rememberMe">Keep me signed in on this device</label>
-            </div>
+          <!-- Remember Me & Forgot Password -->
+          <div class="rml-auth-meta-row">
+            <label class="rml-auth-check" for="rememberMe">
+              <input type="checkbox" id="rememberMe" name="remember_me" value="1">
+              <span>Remember me</span>
+            </label>
+            <a href="{{ url_for('main.forgot_password') }}" class="rml-auth-link">
+              Forgot password?
+            </a>
           </div>
 
-          <!-- Primary Submit CTA -->
-          <button type="submit" class="figma-auth-btn-primary">
-            Sign In
+          <!-- Primary Sign In Button -->
+          <button type="submit" class="rml-auth-submit-btn" id="customerSubmitBtn">
+            <span class="btn-label">Sign In</span>
           </button>
         </form>
 
-        <!-- Divider -->
-        <div class="figma-auth-divider">
-          <span>Other sign-in options</span>
+        <!-- Secondary Sign-In Methods (Preserving Existing Google & Face Auth) -->
+        <div class="rml-auth-or-divider">
+          <span>or continue with</span>
         </div>
 
-        <!-- SSO Federation Options -->
-        <div class="figma-auth-sso-group mx-auto" style="max-width: 400px;">
-          <!-- Google Sign-In Area -->
+        <div class="rml-auth-alt-stack">
           <div id="googleSignInArea" class="w-100">
-            <!-- Loading Feedback -->
-            <div id="googleAuthLoading" class="alert alert-info py-2 px-3 small d-none text-center mb-2" role="alert">
-              <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-              <span>Verifying Google account... Please wait.</span>
-            </div>
-
-            <!-- Google Identity Services Element -->
-            <div id="g_id_onload"
-                 data-client_id="{{ google_client_id }}"
-                 data-context="signin"
-                 data-ux_mode="popup"
-                 data-callback="handleGoogleCredentialResponse"
-                 data-auto_prompt="false">
-            </div>
-
-            <!-- GSI Official Render Container -->
-            <div id="googleGsiBtnContainer" class="w-100 d-flex justify-content-center {% if not google_client_id %}d-none{% endif %}"></div>
-
-            <!-- Figma-styled Branded Google Button (Active fallback & manual trigger) -->
             <button type="button"
                     id="googleCustomBtn"
-                    class="figma-auth-sso-btn {% if google_client_id %}d-none{% endif %}"
-                    onclick="triggerGoogleSignIn()">
-              <img src="{{ url_for('static', filename='images/google_icon.svg') }}" class="figma-auth-sso-icon" alt="Google">
-              <span>Continue with Google</span>
+                    class="rml-auth-alt-btn rml-google-btn"
+                    onclick="triggerGoogleSignIn(this)"
+                    data-oauth-ready="{{ '1' if google_oauth_ready else '0' }}"
+                    aria-label="Continue with Google">
+              <img src="{{ url_for('static', filename='images/google_icon.svg') }}" width="18" height="18" alt="" aria-hidden="true">
+              <span class="google-btn-label">Continue with Google</span>
             </button>
           </div>
 
-          <button type="button" class="figma-auth-sso-btn" onclick="showSsoNotice('Microsoft 365')">
-            <img src="{{ url_for('static', filename='images/microsoft_icon.svg') }}" class="figma-auth-sso-icon" alt="Microsoft">
-            <span>Continue with Microsoft</span>
-          </button>
-
-          <button type="button" class="figma-auth-sso-btn" onclick="openFaceLoginModal()">
-            <i class="bi bi-person-bounding-box me-2 text-primary"></i>
+          <button type="button" class="rml-auth-alt-btn" onclick="openFaceLoginModal()">
+            <i class="bi bi-person-bounding-box" aria-hidden="true"></i>
             <span>Sign in with Face Recognition</span>
           </button>
         </div>
 
-        <!-- Registration Link -->
-        <div class="text-center pt-2 small text-muted">
-          Need an account for your project?
-          <a href="{{ url_for('main.register') }}" class="fw-bold text-decoration-none ms-1" style="color: var(--rml-red);">
-            Register Now &rarr;
+        <!-- Create Account Link -->
+        <div class="rml-auth-card-footer">
+          Don&rsquo;t have an account?
+          <a href="{{ url_for('main.register') }}" class="rml-auth-link rml-auth-link--accent ms-1">
+            Create Account
           </a>
         </div>
 
-        <!-- Portal Switcher Links -->
-        <div class="text-center mt-3 pt-3 border-top smaller text-muted">
-          <span>Authorized staff:</span>
-          <a href="{{ url_for('main.admin_login') }}" class="text-secondary text-decoration-none ms-2">Admin Portal</a>
-          <span class="mx-1">&middot;</span>
-          <a href="{{ url_for('main.driver_login') }}" class="text-secondary text-decoration-none">Driver Portal</a>
+        <!-- Subtle Role Portal Switcher -->
+        <div class="rml-auth-portal-switcher" aria-label="Staff Portals">
+          <span>Authorized Staff:</span>
+          <a href="{{ url_for('main.admin_login') }}">Administrator Login</a>
+          <span>&middot;</span>
+          <a href="{{ url_for('main.driver_login') }}">Driver Portal</a>
         </div>
       </div>
     </div>
-  </main>
-
-  <!-- 3. Footer (217px Figma Specification) -->
-  <footer class="figma-auth-footer">
-    <div class="figma-auth-footer-inner">
-      <div>
-        <strong class="text-navy">RML Construction Supply</strong> &middot; Lipa City, Batangas
-        <div class="smaller text-muted mt-1">&copy; 2026 RML Construction Supply. All rights reserved.</div>
-      </div>
-      <div class="figma-auth-footer-links">
-        <a href="{{ url_for('main.customer_catalog') }}" class="figma-auth-footer-link">Materials</a>
-        <a href="{{ url_for('main.home') }}#fleet" class="figma-auth-footer-link">Delivery Fleet</a>
-        <a href="{{ url_for('main.home') }}#about" class="figma-auth-footer-link">About Us</a>
-        <span class="text-muted d-none d-md-inline">&middot;</span>
-        <span class="smaller text-muted d-none d-md-inline">Support: logistics@rml.com</span>
-      </div>
-    </div>
-  </footer>
+  </section>
 </div>
 
-<script>
-function togglePassword(inputId, btn) {
-  const input = document.getElementById(inputId);
-  const icon = btn.querySelector('i');
-  if (input.type === 'password') {
-    input.type = 'text';
-    icon.classList.remove('bi-eye');
-    icon.classList.add('bi-eye-slash');
-  } else {
-    input.type = 'password';
-    icon.classList.remove('bi-eye-slash');
-    icon.classList.add('bi-eye');
-  }
-}
-
-function showSsoNotice(provider) {
-  alert('Enterprise Single Sign-On via ' + provider + ' is configured for approved corporate contractor accounts. Please sign in with your email and password, or contact logistics@rml.com for corporate SSO federation.');
-}
-
-// Google Sign-In Integration
-function triggerGoogleSignIn() {
-  const clientId = "{{ google_client_id }}";
-  if (!clientId) {
-    showAuthNotice("Google Sign-In configuration: GOOGLE_CLIENT_ID is not configured yet. Please set your Google OAuth Client ID in your .env or server environment.");
-    return;
-  }
-  if (window.google && google.accounts && google.accounts.id) {
-    google.accounts.id.prompt();
-  } else {
-    showAuthError("Google Identity Services is still loading. Please refresh and try again.");
-  }
-}
-
-function initGoogleSignIn() {
-  const clientId = "{{ google_client_id }}";
-  if (!clientId) return;
-
-  if (window.google && google.accounts && google.accounts.id) {
-    try {
-      google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleGoogleCredentialResponse,
-        auto_select: false,
-        cancel_on_tap_outside: true
-      });
-
-      const container = document.getElementById("googleGsiBtnContainer");
-      if (container) {
-        const containerWidth = Math.min(Math.max(container.offsetWidth || 340, 240), 400);
-        google.accounts.id.renderButton(container, {
-          type: "standard",
-          shape: "rectangular",
-          theme: "outline",
-          text: "continue_with",
-          size: "large",
-          logo_alignment: "left",
-          width: containerWidth
-        });
-        container.classList.remove("d-none");
-        const customBtn = document.getElementById("googleCustomBtn");
-        if (customBtn) customBtn.classList.add("d-none");
-      }
-    } catch (e) {
-      console.warn("Google Sign-In button render error:", e);
-    }
-  }
-}
-
-window.onGoogleLibraryLoad = initGoogleSignIn;
-window.addEventListener("load", function() {
-  setTimeout(initGoogleSignIn, 300);
-});
-
-async function handleGoogleCredentialResponse(response) {
-  if (!response || !response.credential) {
-    showAuthError("Google authentication was cancelled or failed to retrieve credentials.");
-    return;
-  }
-
-  showAuthLoading(true);
-
-  try {
-    const urlParams = new URLSearchParams(window.location.search);
-    const nextUrl = urlParams.get("next") || "";
-
-    const res = await fetch("{{ url_for('main.google_auth') }}", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify({
-        credential: response.credential,
-        next: nextUrl
-      })
-    });
-
-    const data = await res.json();
-    if (res.ok && data.success) {
-      window.location.href = data.redirect_url || "{{ url_for('main.customer_dashboard') }}";
-    } else {
-      showAuthLoading(false);
-      if (data.redirect) {
-        window.location.href = data.redirect;
-      } else {
-        showAuthError(data.error || "Google Sign-In failed. Please try again.");
-      }
-    }
-  } catch (err) {
-    showAuthLoading(false);
-    showAuthError("Unable to connect to authentication server. Please check your connection.");
-    console.error("Google Auth error:", err);
-  }
-}
-
-function showAuthLoading(show) {
-  const loader = document.getElementById("googleAuthLoading");
-  if (loader) {
-    if (show) loader.classList.remove("d-none");
-    else loader.classList.add("d-none");
-  }
-}
-
-function showAuthError(message) {
-  const container = document.getElementById("authAlertContainer");
-  if (container) {
-    container.innerHTML = `
-      <div class="alert alert-danger alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-        <i class="bi bi-exclamation-triangle-fill me-1"></i> ${message}
-        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
-      </div>
-    `;
-    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else {
-    alert(message);
-  }
-}
-
-function showAuthNotice(message) {
-  const container = document.getElementById("authAlertContainer");
-  if (container) {
-    container.innerHTML = `
-      <div class="alert alert-warning alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-        <i class="bi bi-info-circle-fill me-1"></i> ${message}
-        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
-      </div>
-    `;
-    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else {
-    alert(message);
-  }
-}
-</script>
-
 <!-- Face Recognition Login Modal -->
-<div class="modal fade" id="faceLoginModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="faceLoginModal" tabindex="-1" aria-labelledby="faceLoginModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title fw-bold"><i class="bi bi-person-bounding-box me-2 text-primary"></i>Face Recognition Sign-In</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="stopFaceLoginCamera()"></button>
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header border-bottom">
+        <h5 class="modal-title fw-bold" id="faceLoginModalLabel">
+          <i class="bi bi-person-bounding-box me-2"></i>Face Recognition Sign-In
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="stopFaceLoginCamera()"></button>
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label small fw-semibold">Email Address (Optional)</label>
-          <input type="email" id="faceLoginEmail" class="form-control form-control-sm" placeholder="Leave blank for automatic face match">
+          <label class="form-label small fw-semibold" for="faceLoginEmail">Email Address (Optional)</label>
+          <input type="email" id="faceLoginEmail" class="form-control" placeholder="Leave blank for automatic face match">
         </div>
-        <div class="bg-light border rounded p-2 text-center mb-2">
+        <div class="bg-light border rounded-3 p-2 text-center mb-2">
           <video id="faceLoginVideo" autoplay muted playsinline class="rounded bg-dark w-100" style="max-height: 240px; object-fit: cover;"></video>
         </div>
         <div id="faceLoginStatus" class="small text-muted text-center">Starting camera...</div>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal" onclick="stopFaceLoginCamera()">Cancel</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnFaceLoginScan" onclick="performFaceLogin()" disabled>
+      <div class="modal-footer border-top">
+        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal" onclick="stopFaceLoginCamera()">Cancel</button>
+        <button type="button" class="btn btn-dark btn-sm rounded-pill px-3" id="btnFaceLoginScan" onclick="performFaceLogin()" disabled>
           <i class="bi bi-camera me-1"></i> Scan Face &amp; Sign In
         </button>
       </div>
@@ -385,6 +209,130 @@ function showAuthNotice(message) {
 
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 <script>
+function togglePasswordVisibility(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const icon = btn.querySelector('i');
+  const shouldShow = input.type === 'password';
+  input.type = shouldShow ? 'text' : 'password';
+  if (icon) {
+    icon.classList.toggle('bi-eye', !shouldShow);
+    icon.classList.toggle('bi-eye-slash', shouldShow);
+  }
+  btn.setAttribute('aria-label', shouldShow ? 'Hide password' : 'Show password');
+  btn.setAttribute('aria-pressed', String(shouldShow));
+}
+
+(function () {
+  const form = document.getElementById('customerLoginForm');
+  const emailInput = document.getElementById('loginEmail');
+  const pwdInput = document.getElementById('loginPassword');
+  const emailErr = document.getElementById('loginEmailError');
+  const pwdErr = document.getElementById('loginPasswordError');
+  const submitBtn = document.getElementById('customerSubmitBtn');
+
+  function clearFieldError(input, errEl) {
+    input.classList.remove('is-invalid');
+    if (errEl) errEl.classList.remove('is-visible');
+  }
+
+  if (emailInput) {
+    emailInput.addEventListener('input', function () { clearFieldError(emailInput, emailErr); });
+  }
+  if (pwdInput) {
+    pwdInput.addEventListener('input', function () { clearFieldError(pwdInput, pwdErr); });
+  }
+
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      let valid = true;
+      const emailVal = (emailInput.value || '').trim();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!emailVal || !emailRegex.test(emailVal)) {
+        emailInput.classList.add('is-invalid');
+        emailErr.classList.add('is-visible');
+        valid = false;
+      }
+
+      if (!pwdInput.value) {
+        pwdInput.classList.add('is-invalid');
+        pwdErr.classList.add('is-visible');
+        valid = false;
+      }
+
+      if (!valid) {
+        e.preventDefault();
+        (emailInput.classList.contains('is-invalid') ? emailInput : pwdInput).focus();
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Signing in...</span>';
+      }
+    });
+  }
+})();
+
+// Google OAuth 2.0 Integration (Server-Side Authorization Code Flow)
+let googleAuthRedirecting = false;
+
+function triggerGoogleSignIn(btn) {
+  if (googleAuthRedirecting) return;
+
+  const isOAuthReady = {{ 'true' if google_oauth_ready else 'false' }};
+  if (!isOAuthReady) {
+    showAuthNotice(
+      "Google OAuth credentials (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET) are missing in the server configuration. " +
+      "Set them in your .env file to enable Google Sign-In, or sign in with your email and password."
+    );
+    return;
+  }
+
+  googleAuthRedirecting = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Connecting to Google...</span>';
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const nextInput = document.querySelector('#customerLoginForm input[name="next"]');
+  const nextUrl = urlParams.get("next") || (nextInput ? nextInput.value : "") || "";
+
+  const authBase = "{{ url_for('main.google_auth_login') }}";
+  const targetUrl = nextUrl ? `${authBase}?next=${encodeURIComponent(nextUrl)}` : authBase;
+  window.location.href = targetUrl;
+}
+
+function showAuthError(message) {
+  const container = document.getElementById("authAlertContainer");
+  if (container) {
+    container.innerHTML = `
+      <div class="alert alert-danger alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i> ${message}
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    `;
+    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function showAuthNotice(message) {
+  const container = document.getElementById("authAlertContainer");
+  if (container) {
+    container.innerHTML = `
+      <div class="alert alert-warning alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
+        <i class="bi bi-info-circle-fill me-1"></i> ${message}
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    `;
+    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+// Face Recognition Login
 const LOGIN_FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
 let loginFaceStream = null;
 let loginFaceModelsLoaded = false;

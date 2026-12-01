@@ -1,48 +1,218 @@
 {% extends "base.html" %}
-{% block title %}Driver Login - RML Construction Supply{% endblock %}
+{% block title %}Driver Portal — RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="portal-login-page">
-  <div class="compact-portal-login">
-    <div class="mb-4">
-      <span class="badge text-bg-light border text-muted smaller mb-2">Driver Portal</span>
-      <h2 class="fw-bold text-navy mb-0" style="font-size: 1.5rem;">Driver sign in</h2>
+<div class="rml-auth-shell">
+  <!-- Left Side: Clean Solid Delivery Operations Panel (Desktop) -->
+  <aside class="rml-auth-brand-panel rml-auth-brand-panel--driver" aria-label="RML Delivery Driver Portal Overview">
+    <div class="rml-auth-panel-top">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-panel-logo">
+        <span class="rml-store-brand-mark">RML</span>
+        <span class="rml-auth-panel-logo-text">
+          <span class="rml-auth-panel-logo-name">RML Construction</span>
+          <span class="rml-auth-panel-logo-sub">Fleet &amp; Delivery</span>
+        </span>
+      </a>
     </div>
 
-    <form method="POST" action="{{ url_for('main.driver_login') }}" id="driverLoginForm">
-      <div class="mb-3">
-        <label class="form-label" for="driverIdentifier">Staff ID or email</label>
-        <input type="text" name="identifier" id="driverIdentifier" class="form-control" required
-               placeholder="Enter your staff ID or email" value="{{ identifier_value or '' }}" autocomplete="username" autofocus>
+    <div class="rml-auth-panel-body">
+      <div class="rml-auth-role-pill">
+        <i class="bi bi-truck"></i>
+        <span>Delivery Operations</span>
       </div>
+      <h2 class="rml-auth-panel-headline">ASSIGNED ROUTES &amp;<br>SITE DELIVERIES.</h2>
+      <p class="rml-auth-panel-desc">
+        View your daily delivery manifest, update dispatch progress from the road, and confirm Cash on Delivery collections upon arrival.
+      </p>
+      <ul class="rml-auth-panel-points">
+        <li><i class="bi bi-list-check"></i><span>Clear daily schedule of assigned customer orders</span></li>
+        <li><i class="bi bi-pin-map"></i><span>One-tap delivery status &amp; live GPS route updates</span></li>
+        <li><i class="bi bi-cash-stack"></i><span>Instant Cash on Delivery (COD) confirmation</span></li>
+      </ul>
+    </div>
 
-      <div class="mb-3">
-        <label class="form-label" for="driverPassword">Password</label>
-        <div class="input-group">
-          <input type="password" name="password" id="driverPassword" class="form-control" required
-                 placeholder="Enter your password" autocomplete="current-password">
-          <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('driverPassword', this)"
-                  aria-label="Show password" aria-pressed="false">
-            <i class="bi bi-eye"></i>
+    <div class="rml-auth-panel-foot">
+      <span>&copy; 2026 RML Construction Supply</span>
+      <span>Lipa City Dispatch Depot</span>
+    </div>
+  </aside>
+
+  <!-- Right Side: Clean White Driver Login Card -->
+  <section class="rml-auth-form-stage">
+    <div class="rml-auth-stage-topbar">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-back-link">
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Storefront</span>
+      </a>
+    </div>
+
+    <div class="rml-auth-card-wrap">
+      <div class="rml-auth-card">
+        <!-- RML Logo Positioned Above the Form -->
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <a href="{{ url_for('main.home') }}" class="rml-auth-card-brand mb-0" aria-label="RML Construction Supply Home">
+            <span class="rml-store-brand-mark">RML</span>
+            <span class="rml-auth-card-brand-name">RML Construction Supply</span>
+          </a>
+          <span class="rml-auth-card-badge mb-0">
+            <i class="bi bi-truck"></i> Fleet Staff
+          </span>
+        </div>
+
+        <h1 class="rml-auth-heading">Driver Portal</h1>
+        <p class="rml-auth-subheading">
+          Sign in to manage your assigned deliveries and delivery activities.
+        </p>
+
+        <!-- Flash & Auth Alerts -->
+        <div id="driverAlertContainer" aria-live="polite">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
+        </div>
+
+        <form method="POST" action="{{ url_for('main.driver_login') }}" id="driverLoginForm" novalidate>
+          <!-- Driver Email or Staff ID -->
+          <div class="rml-auth-field">
+            <label class="rml-auth-label" for="driverIdentifier">Driver Email or Staff ID</label>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-person-vcard rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="text"
+                     name="identifier"
+                     id="driverIdentifier"
+                     class="rml-auth-input"
+                     required
+                     placeholder="driver@rml.com or Driver ID"
+                     value="{{ identifier_value or '' }}"
+                     autocomplete="username"
+                     autofocus>
+            </div>
+            <div class="rml-auth-field-error" id="driverIdentifierError">Please enter your driver email or Staff ID.</div>
+          </div>
+
+          <!-- Password -->
+          <div class="rml-auth-field">
+            <div class="rml-auth-label-row">
+              <label class="rml-auth-label" for="driverPassword">Password</label>
+              <button type="button"
+                      class="btn btn-link p-0 rml-auth-link border-0"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#driverRecoveryHelp"
+                      aria-expanded="false"
+                      aria-controls="driverRecoveryHelp">
+                Forgot password?
+              </button>
+            </div>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-lock rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="password"
+                     name="password"
+                     id="driverPassword"
+                     class="rml-auth-input rml-auth-input--password"
+                     required
+                     placeholder="Enter your password"
+                     autocomplete="current-password">
+              <button type="button"
+                      class="rml-auth-pwd-toggle"
+                      onclick="togglePasswordVisibility('driverPassword', this)"
+                      aria-label="Show password"
+                      aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="rml-auth-field-error" id="driverPasswordError">Please enter your password.</div>
+
+            <div class="collapse" id="driverRecoveryHelp">
+              <div class="rml-auth-help-collapse">
+                <strong>Need Password Assistance?</strong> Contact Lipa Depot Dispatch Administration at <a href="tel:09175550100" class="text-dark fw-semibold">0917 555 0100</a> or ask an administrator to reset your driver credentials.
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Sign In Button -->
+          <button type="submit" class="rml-auth-submit-btn mt-2" id="driverSubmitBtn">
+            <span>Sign In</span>
           </button>
+        </form>
+
+        <!-- Practical Dispatch Note -->
+        <div class="rml-auth-card-footer">
+          <span class="small">Depot Dispatch Support: <a href="tel:09175550100" class="rml-auth-link">0917 555 0100</a></span>
+        </div>
+
+        <!-- Portal Switcher -->
+        <div class="rml-auth-portal-switcher" aria-label="Other Portals">
+          <a href="{{ url_for('main.login') }}">Customer Login</a>
+          <span>&middot;</span>
+          <a href="{{ url_for('main.admin_login') }}">Administrator Login</a>
         </div>
       </div>
-
-      <button type="submit" class="btn btn-rml w-100">Sign in</button>
-    </form>
-  </div>
+    </div>
+  </section>
 </div>
 
 <script>
 function togglePasswordVisibility(fieldId, btn) {
   const field = document.getElementById(fieldId);
+  if (!field) return;
   const icon = btn.querySelector('i');
   const isVisible = field.type === 'password';
   field.type = isVisible ? 'text' : 'password';
-  icon.classList.toggle('bi-eye', !isVisible);
-  icon.classList.toggle('bi-eye-slash', isVisible);
+  if (icon) {
+    icon.classList.toggle('bi-eye', !isVisible);
+    icon.classList.toggle('bi-eye-slash', isVisible);
+  }
   btn.setAttribute('aria-label', isVisible ? 'Hide password' : 'Show password');
   btn.setAttribute('aria-pressed', String(isVisible));
 }
+
+(function () {
+  const form = document.getElementById('driverLoginForm');
+  const idInput = document.getElementById('driverIdentifier');
+  const pwdInput = document.getElementById('driverPassword');
+  const idErr = document.getElementById('driverIdentifierError');
+  const pwdErr = document.getElementById('driverPasswordError');
+  const submitBtn = document.getElementById('driverSubmitBtn');
+
+  function clearErr(input, errEl) {
+    input.classList.remove('is-invalid');
+    if (errEl) errEl.classList.remove('is-visible');
+  }
+
+  if (idInput) idInput.addEventListener('input', function () { clearErr(idInput, idErr); });
+  if (pwdInput) pwdInput.addEventListener('input', function () { clearErr(pwdInput, pwdErr); });
+
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      let valid = true;
+      if (!(idInput.value || '').trim()) {
+        idInput.classList.add('is-invalid');
+        idErr.classList.add('is-visible');
+        valid = false;
+      }
+      if (!pwdInput.value) {
+        pwdInput.classList.add('is-invalid');
+        pwdErr.classList.add('is-visible');
+        valid = false;
+      }
+      if (!valid) {
+        e.preventDefault();
+        (idInput.classList.contains('is-invalid') ? idInput : pwdInput).focus();
+        return;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Signing in...</span>';
+      }
+    });
+  }
+})();
 </script>
 {% endblock %}

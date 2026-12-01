@@ -7,9 +7,10 @@ DB_PATH = Config.DATABASE_PATH
 
 def get_db():
     """Return a SQLite3 connection with row_factory set to sqlite3.Row."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 15000;")
     return conn
 
 
@@ -314,6 +315,25 @@ def init_db():
         ("users", "id_verified_at", "TEXT"),
         ("users", "birthdate", "TEXT"),
         ("users", "gender", "TEXT"),
+        ("orders", "stock_deducted", "INTEGER NOT NULL DEFAULT 0"),
+        ("orders", "stock_restored", "INTEGER NOT NULL DEFAULT 0"),
+        ("products", "weight_kg", "REAL NOT NULL DEFAULT 1.0"),
+        ("products", "length_cm", "REAL NOT NULL DEFAULT 25.0"),
+        ("products", "width_cm", "REAL NOT NULL DEFAULT 20.0"),
+        ("products", "height_cm", "REAL NOT NULL DEFAULT 15.0"),
+        ("products", "requires_truck", "INTEGER NOT NULL DEFAULT 0"),
+        ("product_variations", "weight_kg", "REAL"),
+        ("trucks", "vehicle_category", "TEXT NOT NULL DEFAULT 'heavy_truck'"),
+        ("trucks", "vehicle_name", "TEXT DEFAULT ''"),
+        ("trucks", "max_weight_kg", "REAL NOT NULL DEFAULT 4000.0"),
+        ("trucks", "max_length_cm", "REAL NOT NULL DEFAULT 450.0"),
+        ("trucks", "max_width_cm", "REAL NOT NULL DEFAULT 200.0"),
+        ("trucks", "max_height_cm", "REAL NOT NULL DEFAULT 180.0"),
+        ("trucks", "max_volume_cm3", "REAL NOT NULL DEFAULT 16200000.0"),
+        ("orders", "vehicle_category", "TEXT"),
+        ("orders", "delivery_distance_km", "REAL"),
+        ("orders", "total_weight_kg", "REAL DEFAULT 0.0"),
+        ("deliveries", "vehicle_category", "TEXT"),
     ]
     for tbl, col, col_def in table_migrations:
         try:
@@ -520,9 +540,9 @@ def init_db():
             """
         )
 
-    # Update CHECK constraint on payments table to support payment verification workflow
+    # Update CHECK constraint on payments table to support refunded & failed statuses while preserving all columns
     payments_sql = cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='payments'").fetchone()
-    if payments_sql and "payment_due" not in payments_sql[0]:
+    if payments_sql and "'refunded'" not in payments_sql[0]:
         cur.executescript(
             """
             PRAGMA foreign_keys = OFF;
@@ -538,20 +558,27 @@ def init_db():
                 proof_file TEXT,
                 amount REAL NOT NULL,
                 payment_status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid')),
+                    CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'failed', 'refunded', 'payment_due', 'unpaid', 'paid')),
                 paid_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
                 verified_by INTEGER,
                 verified_at TEXT,
                 rejection_reason TEXT,
+                collected_by INTEGER,
+                collected_at TEXT,
                 FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-                FOREIGN KEY (verified_by) REFERENCES users(id)
+                FOREIGN KEY (verified_by) REFERENCES users(id),
+                FOREIGN KEY (collected_by) REFERENCES users(id)
             );
 
             INSERT INTO payments_migrated (
-                id, order_id, method, reference_number, receipt_note, payer_name, bank_used, proof_file, amount, payment_status, paid_at
+                id, order_id, method, reference_number, receipt_note, payer_name, bank_used,
+                proof_file, amount, payment_status, paid_at, verified_by, verified_at,
+                rejection_reason, collected_by, collected_at
             )
             SELECT
-                id, order_id, method, reference_number, receipt_note, payer_name, bank_used, proof_file, amount, payment_status, paid_at
+                id, order_id, method, reference_number, receipt_note, payer_name, bank_used,
+                proof_file, amount, payment_status, paid_at, verified_by, verified_at,
+                rejection_reason, collected_by, collected_at
             FROM payments;
 
             DROP TABLE payments;
@@ -734,11 +761,562 @@ def init_db():
             (o3,),
         )
 
-    # Seed or expand full hardware catalog
-    seed_catalog(cur)
+    # Seed official catalog ONLY on initial setup so admin product edits, additions,
+    # archives, and real inventory deductions are never overwritten on app restart.
+    seeded_flag = cur.execute(
+        "SELECT setting_value FROM delivery_settings WHERE setting_key = 'official_catalog_seeded'"
+    ).fetchone()
+    active_prod_count = cur.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
+    if not seeded_flag and active_prod_count == 0:
+        seed_catalog(cur)
+    cur.execute(
+        "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('official_catalog_seeded', '1')"
+    )
+
+    # Create performance indexes for core joins and lookups
+    cur.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
+        CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(order_status);
+        CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+        CREATE INDEX IF NOT EXISTS idx_inventory_logs_product ON inventory_logs(product_id);
+        CREATE INDEX IF NOT EXISTS idx_products_cat_active ON products(category_id, is_active);
+        CREATE INDEX IF NOT EXISTS idx_variations_product ON product_variations(product_id, is_available);
+        """
+    )
+
+    # One-time non-destructive data consistency backfill
+    backfill_flag = cur.execute(
+        "SELECT setting_value FROM delivery_settings WHERE setting_key = 'audit_consistency_v1'"
+    ).fetchone()
+    if not backfill_flag:
+        # 1. Backfill stock_deducted / stock_restored flags on historical orders
+        cur.execute("UPDATE orders SET stock_deducted = 1 WHERE order_status NOT IN ('cancelled', 'rejected')")
+        cur.execute("UPDATE orders SET stock_deducted = 1, stock_restored = 1 WHERE order_status IN ('cancelled', 'rejected')")
+
+        # 2. Repair any historical order whose payment is already verified/paid while order_status remained pending_payment_verification
+        cur.execute(
+            """
+            UPDATE orders
+            SET order_status = 'payment_verified'
+            WHERE order_status = 'pending_payment_verification'
+              AND id IN (SELECT order_id FROM payments WHERE payment_status IN ('verified', 'paid'))
+            """
+        )
+
+        # 3. Synchronize parent product stock & starting price with active variations
+        active_pids = [r[0] for r in cur.execute("SELECT id FROM products WHERE is_active = 1").fetchall()]
+        for pid in active_pids:
+            sync_product_from_variations(conn, pid)
+
+        cur.execute(
+            "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('audit_consistency_v1', '1')"
+        )
+
+    # Ensure vehicle_types table exists (Lalamove PH competitive reference rates, admin-configurable)
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS vehicle_types (
+            category_key TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 1,
+            base_fee REAL NOT NULL DEFAULT 60.0,
+            per_km_rate REAL NOT NULL DEFAULT 12.0,
+            additional_charge REAL NOT NULL DEFAULT 0.0,
+            max_distance_km REAL NOT NULL DEFAULT 40.0,
+            default_max_weight_kg REAL NOT NULL DEFAULT 20.0,
+            default_max_length_cm REAL NOT NULL DEFAULT 50.0,
+            default_max_width_cm REAL NOT NULL DEFAULT 40.0,
+            default_max_height_cm REAL NOT NULL DEFAULT 40.0,
+            allows_oversized INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            description TEXT DEFAULT ''
+        );
+        """
+    )
+
+    cur.executemany(
+        """
+        INSERT OR IGNORE INTO vehicle_types (
+            category_key, display_name, sort_order, base_fee, per_km_rate, additional_charge,
+            max_distance_km, default_max_weight_kg, default_max_length_cm, default_max_width_cm,
+            default_max_height_cm, allows_oversized, is_active, description
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                "motorcycle",
+                "Motorcycle Delivery",
+                1,
+                60.00,
+                12.00,
+                0.00,
+                35.0,
+                20.0,
+                50.0,
+                40.0,
+                40.0,
+                0,
+                1,
+                "Small hardware, electrical accessories, adhesives, and lightweight supplies",
+            ),
+            (
+                "pickup",
+                "Pickup Truck",
+                2,
+                320.00,
+                26.00,
+                50.00,
+                60.0,
+                800.0,
+                220.0,
+                150.0,
+                120.0,
+                1,
+                1,
+                "Medium construction supplies, cement bags, paint pails, and medium hardware",
+            ),
+            (
+                "l300",
+                "L300 / Utility Van",
+                3,
+                480.00,
+                32.00,
+                80.00,
+                80.0,
+                1000.0,
+                265.0,
+                160.0,
+                135.0,
+                1,
+                1,
+                "Boards, fixtures, and enclosed weather-protected construction materials",
+            ),
+            (
+                "heavy_truck",
+                "Heavy Delivery Truck (Elf / Flatbed / Dump)",
+                4,
+                950.00,
+                48.00,
+                150.00,
+                100.0,
+                10000.0,
+                620.0,
+                230.0,
+                200.0,
+                1,
+                1,
+                "Long rebar, PVC pipes, roofing sheets, bulk cement, sand, gravel, and aggregates",
+            ),
+        ],
+    )
+
+    cur.execute(
+        "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('min_online_order_amount', '2000.00')"
+    )
+
+    # One-time non-destructive fleet & catalog physical dimensions upgrade
+    veh_upgrade = cur.execute(
+        "SELECT setting_value FROM delivery_settings WHERE setting_key = 'delivery_vehicle_upgrade_v1'"
+    ).fetchone()
+    if not veh_upgrade:
+        # 1. Configure exact numeric capacities on existing RML heavy trucks
+        cur.execute(
+            """
+            UPDATE trucks
+            SET vehicle_category = 'heavy_truck',
+                vehicle_name = '6-Wheeler Dump Truck',
+                max_weight_kg = 10000.0,
+                max_length_cm = 620.0,
+                max_width_cm = 230.0,
+                max_height_cm = 200.0,
+                max_volume_cm3 = 28520000.0
+            WHERE truck_code = 'RML-07'
+            """
+        )
+        cur.execute(
+            """
+            UPDATE trucks
+            SET vehicle_category = 'heavy_truck',
+                vehicle_name = 'Flatbed Cargo Truck',
+                max_weight_kg = 8000.0,
+                max_length_cm = 620.0,
+                max_width_cm = 220.0,
+                max_height_cm = 180.0,
+                max_volume_cm3 = 24552000.0
+            WHERE truck_code = 'RML-03'
+            """
+        )
+        cur.execute(
+            """
+            UPDATE trucks
+            SET vehicle_category = 'heavy_truck',
+                vehicle_name = 'Mini Elf Delivery Truck',
+                max_weight_kg = 4000.0,
+                max_length_cm = 450.0,
+                max_width_cm = 200.0,
+                max_height_cm = 180.0,
+                max_volume_cm3 = 16200000.0
+            WHERE truck_code = 'RML-05'
+            """
+        )
+
+        # 2. Seed RML's owned Motorcycles, Pickup, and L300 fleet units
+        cur.executemany(
+            """
+            INSERT OR IGNORE INTO trucks (
+                truck_code, plate_number, capacity, status,
+                vehicle_category, vehicle_name, max_weight_kg,
+                max_length_cm, max_width_cm, max_height_cm, max_volume_cm3
+            ) VALUES (?, ?, ?, 'available', ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("RML-MC-01", "MC 4102", "Motorcycle Cargo Box (20 kg)", "motorcycle", "Honda TMX Supremo 150 Cargo", 20.0, 50.0, 40.0, 40.0, 80000.0),
+                ("RML-MC-02", "MC 4108", "Motorcycle Utility Rack (20 kg)", "motorcycle", "Yamaha YTX 125 Utility", 20.0, 50.0, 40.0, 40.0, 80000.0),
+                ("RML-PK-01", "NBD 2214", "Fleet Pickup Truck (800 kg)", "pickup", "Toyota Hilux Single Cab", 800.0, 220.0, 150.0, 120.0, 3960000.0),
+                ("RML-L3-01", "NCE 8830", "L300 Utility Van (1,000 kg)", "l300", "Mitsubishi L300 FB Exceed", 1000.0, 265.0, 160.0, 135.0, 5724000.0),
+            ],
+        )
+
+        # 3. Backfill realistic weights, dimensions, and delivery restrictions across catalog categories & items
+        # Default lightweight profile for small items first
+        cur.execute(
+            """
+            UPDATE products
+            SET weight_kg = 0.35, length_cm = 18.0, width_cm = 12.0, height_cm = 10.0, requires_truck = 0
+            """
+        )
+        # Category-level defaults
+        cat_rows = {r["name"]: r["id"] for r in cur.execute("SELECT id, name FROM categories").fetchall()}
+        if "Paints & Thinners" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.85, length_cm = 24.0, width_cm = 10.0, height_cm = 10.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Paints & Thinners"],),
+            )
+        if "Lighting & Fixtures" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.18, length_cm = 15.0, width_cm = 9.0, height_cm = 9.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Lighting & Fixtures"],),
+            )
+        if "Adhesives & Sealants" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.45, length_cm = 18.0, width_cm = 12.0, height_cm = 12.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Adhesives & Sealants"],),
+            )
+        if "Tapes, Wires & Fasteners" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.20, length_cm = 14.0, width_cm = 14.0, height_cm = 5.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Tapes, Wires & Fasteners"],),
+            )
+        if "Tools, Hardware & Safety" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.35, length_cm = 24.0, width_cm = 16.0, height_cm = 10.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Tools, Hardware & Safety"],),
+            )
+        if "Plumbing & Fittings" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 0.22, length_cm = 16.0, width_cm = 12.0, height_cm = 10.0, requires_truck = 0 WHERE category_id = ?",
+                (cat_rows["Plumbing & Fittings"],),
+            )
+        if "Boards & Lumber" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 15.0, length_cm = 244.0, width_cm = 122.0, height_cm = 1.5, requires_truck = 1 WHERE category_id = ?",
+                (cat_rows["Boards & Lumber"],),
+            )
+        if "Steel & Rebar" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 8.0, length_cm = 244.0, width_cm = 100.0, height_cm = 3.0, requires_truck = 1 WHERE category_id = ?",
+                (cat_rows["Steel & Rebar"],),
+            )
+        if "Cement & Aggregates" in cat_rows:
+            cur.execute(
+                "UPDATE products SET weight_kg = 40.0, length_cm = 60.0, width_cm = 40.0, height_cm = 18.0, requires_truck = 1 WHERE category_id = ?",
+                (cat_rows["Cement & Aggregates"],),
+            )
+
+        # Specific product overrides for physical realism
+        product_specs = [
+            # Heavy / Oversized / Fragile Long items -> requires_truck = 1
+            ("Cement", 40.0, 60.0, 40.0, 18.0, 1),
+            ("Portland Cement (40kg)", 40.0, 60.0, 40.0, 18.0, 1),
+            ("Panambak", 1800.0, 250.0, 180.0, 100.0, 1),
+            ("Boulder M/D", 3500.0, 280.0, 200.0, 110.0, 1),
+            ("White Sand", 4500.0, 300.0, 200.0, 120.0, 1),
+            ("S1 Sand", 4500.0, 300.0, 200.0, 120.0, 1),
+            ("Crushed Gravel", 4500.0, 300.0, 200.0, 120.0, 1),
+            ("Bakal", 6.2, 600.0, 4.0, 4.0, 1),
+            ("Plain Sheet", 14.0, 244.0, 122.0, 2.0, 1),
+            ("Yero", 9.5, 244.0, 90.0, 3.0, 1),
+            ("Neltex pvc pipe (black)", 2.8, 300.0, 12.0, 12.0, 1),
+            ("Neltex pvc pipe (orange)", 3.1, 300.0, 12.0, 12.0, 1),
+            ("BIO PIPE", 3.5, 300.0, 12.0, 12.0, 1),
+            ("Fluorescent Tube", 0.35, 122.0, 6.0, 6.0, 1),
+            ("1 Set Fluorescent Fixture", 1.4, 125.0, 12.0, 10.0, 1),
+            ("Bistayan", 1.2, 95.0, 35.0, 10.0, 1),
+            # Motorcycle-eligible compact items -> requires_truck = 0
+            ("Welding Rod", 1.0, 36.0, 8.0, 6.0, 0),
+            ("G.I Wire", 1.0, 26.0, 26.0, 6.0, 0),
+            ("Solignum Wood Preservative", 1.2, 24.0, 16.0, 16.0, 0),
+            ("Helmet", 0.45, 28.0, 22.0, 16.0, 0),
+        ]
+        for p_name, w_kg, l_cm, wi_cm, h_cm, req_trk in product_specs:
+            cur.execute(
+                """
+                UPDATE products
+                SET weight_kg = ?, length_cm = ?, width_cm = ?, height_cm = ?, requires_truck = ?
+                WHERE LOWER(name) = LOWER(?)
+                """,
+                (w_kg, l_cm, wi_cm, h_cm, req_trk, p_name),
+            )
+
+        # Variation weight override for 4L Solignum
+        cur.execute(
+            """
+            UPDATE product_variations
+            SET weight_kg = 4.2
+            WHERE LOWER(variation_name) = '4l'
+            """
+        )
+
+        cur.execute(
+            "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('delivery_vehicle_upgrade_v1', '1')"
+        )
+
+    pv_flag = cur.execute(
+        "SELECT setting_value FROM delivery_settings WHERE setting_key = 'payment_verification_consistency_v1'"
+    ).fetchone()
+    if not pv_flag:
+        cur.execute(
+            """
+            UPDATE payments
+            SET payment_status = 'pending'
+            WHERE method = 'cash'
+              AND payment_status = 'payment_due'
+              AND verified_by IS NULL
+              AND order_id IN (SELECT id FROM orders WHERE order_status = 'pending_payment_verification')
+            """
+        )
+        cur.execute(
+            "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES ('payment_verification_consistency_v1', '1')"
+        )
+
+    # Ensure unique customer identity indexes prevent duplicate Google or email accounts
+    cur.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id
+        ON users(google_id)
+        WHERE google_id IS NOT NULL AND google_id != ''
+        """
+    )
+    cur.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(LOWER(email))"
+    )
+
+    # Merge any duplicate cart rows (same user, product, and variation) before enforcing uniqueness
+    dup_groups = cur.execute(
+        """
+        SELECT user_id, product_id, COALESCE(variation_id, 0) AS var_key,
+               MIN(id) AS keep_id, SUM(quantity) AS total_qty
+        FROM cart_items
+        GROUP BY user_id, product_id, COALESCE(variation_id, 0)
+        HAVING COUNT(*) > 1
+        """
+    ).fetchall()
+    for dup in dup_groups:
+        cur.execute(
+            "UPDATE cart_items SET quantity = ? WHERE id = ?",
+            (int(dup[4]), int(dup[3])),
+        )
+        cur.execute(
+            """
+            DELETE FROM cart_items
+            WHERE user_id = ? AND product_id = ? AND COALESCE(variation_id, 0) = ? AND id != ?
+            """,
+            (int(dup[0]), int(dup[1]), int(dup[2]), int(dup[3])),
+        )
+
+    cur.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_cart_items_unique_item
+        ON cart_items(user_id, product_id, COALESCE(variation_id, 0))
+        """
+    )
 
     conn.commit()
     conn.close()
+
+
+def sync_product_from_variations(conn, product_id):
+    """
+    If a product has active variations (is_available = 1), synchronize its parent
+    stock_quantity to SUM(variation.stock_quantity) and base price to MIN(variation.price).
+    """
+    if not product_id:
+        return
+    var_rows = conn.execute(
+        "SELECT stock_quantity, price FROM product_variations WHERE product_id = ? AND is_available = 1",
+        (product_id,),
+    ).fetchall()
+    if var_rows:
+        total_stock = sum(max(0, int(v["stock_quantity"] or 0)) for v in var_rows)
+        valid_prices = [float(v["price"]) for v in var_rows if v["price"] is not None and float(v["price"]) > 0]
+        if valid_prices:
+            conn.execute(
+                "UPDATE products SET stock_quantity = ?, price = ? WHERE id = ?",
+                (total_stock, min(valid_prices), product_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE products SET stock_quantity = ? WHERE id = ?",
+                (total_stock, product_id),
+            )
+
+
+def deduct_order_inventory(conn, order_id, actor_id=None, reason_prefix="Order"):
+    """
+    Atomically validate and deduct stock for an order exactly once, recording traceable
+    stock_out entries in inventory_logs and synchronizing parent/variation stock.
+    Raises ValueError if any item has insufficient stock.
+    Returns True if stock was newly deducted, False if already deducted.
+    """
+    order = conn.execute("SELECT id, order_code, stock_deducted FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if not order:
+        raise ValueError("Order not found.")
+    if order["stock_deducted"]:
+        return False
+
+    code_str = order["order_code"] if str(order["order_code"]).startswith("#") else f"#{order['order_code']}"
+    items = conn.execute(
+        """
+        SELECT oi.*, p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
+               pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
+        FROM order_items oi
+        JOIN products p ON oi.product_id = p.id
+        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
+        WHERE oi.order_id = ?
+        """,
+        (order_id,),
+    ).fetchall()
+
+    # Validate availability for all items before mutating anything
+    for item in items:
+        qty = int(item["quantity"] or 0)
+        if qty <= 0:
+            raise ValueError(f"Invalid quantity for {item['product_name']}.")
+        if not item["is_active"]:
+            raise ValueError(f"{item['product_name']} is no longer active.")
+        if item["variation_id"]:
+            if not item["variation_available"]:
+                raise ValueError(f"{item['product_name']} ({item['variation_name']}) is no longer available.")
+            avail = int(item["variation_stock"] or 0)
+            label = f"{item['product_name']} ({item['variation_name']})"
+        else:
+            avail = int(item["product_stock"] or 0)
+            label = item["product_name"]
+        if avail < qty:
+            raise ValueError(f"Insufficient stock for {label}: requested {qty}, available {avail}.")
+
+    # Apply deductions and log each movement
+    for item in items:
+        qty = int(item["quantity"])
+        pid = item["product_id"]
+        vid = item["variation_id"]
+        if vid:
+            conn.execute(
+                "UPDATE product_variations SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
+                (qty, vid, qty),
+            )
+            sync_product_from_variations(conn, pid)
+            var_note = f" ({item['variation_name']})" if item["variation_name"] else ""
+        else:
+            conn.execute(
+                "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
+                (qty, pid, qty),
+            )
+            var_note = ""
+
+        conn.execute(
+            """
+            INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by)
+            VALUES (?, 'stock_out', ?, ?, ?)
+            """,
+            (pid, qty, f"{reason_prefix} Order {code_str}{var_note}", actor_id),
+        )
+
+    conn.execute("UPDATE orders SET stock_deducted = 1, stock_restored = 0 WHERE id = ?", (order_id,))
+    return True
+
+
+def restore_order_inventory(conn, order_id, actor_id=None, reason="Cancelled Order"):
+    """
+    Atomically restore stock for an order ONLY if stock was previously deducted and has
+    not yet been restored. Synchronizes variation and parent stocks and writes inventory_logs.
+    Returns True if stock was restored, False otherwise.
+    """
+    order = conn.execute(
+        "SELECT id, order_code, stock_deducted, stock_restored FROM orders WHERE id = ?",
+        (order_id,),
+    ).fetchone()
+    if not order:
+        return False
+
+    code_str = order["order_code"] if str(order["order_code"]).startswith("#") else f"#{order['order_code']}"
+
+    # Fallback check for legacy orders where stock_deducted flag might be 0 despite an inventory_log row
+    was_deducted = bool(order["stock_deducted"])
+    if not was_deducted:
+        prior_out = conn.execute(
+            "SELECT COUNT(*) FROM inventory_logs WHERE movement_type = 'stock_out' AND remarks LIKE ?",
+            (f"%Order {code_str}%",),
+        ).fetchone()[0]
+        was_deducted = prior_out > 0
+
+    already_restored = bool(order["stock_restored"])
+    if not already_restored:
+        prior_in = conn.execute(
+            "SELECT COUNT(*) FROM inventory_logs WHERE movement_type = 'stock_in' AND remarks LIKE ?",
+            (f"%Order {code_str}%",),
+        ).fetchone()[0]
+        already_restored = prior_in > 0
+
+    if not was_deducted or already_restored:
+        return False
+
+    items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
+    for item in items:
+        qty = int(item["quantity"] or 0)
+        if qty <= 0:
+            continue
+        pid = item["product_id"]
+        vid = item["variation_id"]
+        if vid:
+            v_exists = conn.execute("SELECT id, is_available FROM product_variations WHERE id = ?", (vid,)).fetchone()
+            if v_exists:
+                conn.execute(
+                    "UPDATE product_variations SET stock_quantity = stock_quantity + ? WHERE id = ?",
+                    (qty, vid),
+                )
+                if v_exists["is_available"]:
+                    sync_product_from_variations(conn, pid)
+                else:
+                    conn.execute("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", (qty, pid))
+            else:
+                conn.execute("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", (qty, pid))
+            var_note = f" ({item['variation_name']})" if item["variation_name"] else ""
+        else:
+            conn.execute("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", (qty, pid))
+            var_note = ""
+
+        conn.execute(
+            """
+            INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by)
+            VALUES (?, 'stock_in', ?, ?, ?)
+            """,
+            (pid, qty, f"Restored stock from Order {code_str}{var_note} ({reason})", actor_id),
+        )
+
+    conn.execute("UPDATE orders SET stock_restored = 1 WHERE id = ?", (order_id,))
+    return True
 
 
 def create_notification(conn, user_id, title, message, notification_type="general", order_id=None):

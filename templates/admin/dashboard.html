@@ -22,9 +22,6 @@
       <span class="badge bg-white text-secondary border px-3 py-1.5 fw-normal smaller" style="font-size: 0.8rem; border-color: #E2E8F0 !important;">
         <i class="bi bi-clock me-1 text-primary"></i> Live Operations
       </span>
-      <a href="{{ url_for('main.admin_orders', tab='pending') }}" class="btn btn-sm btn-rml fw-semibold px-3 py-1.5 shadow-sm" style="font-size: 0.84rem;">
-        <i class="bi bi-receipt me-1"></i> Orders Queue ({{ pending_orders }})
-      </a>
     </div>
   </div>
 
@@ -32,7 +29,7 @@
   <div class="row g-3 mb-4">
     <!-- KPI 1: Total Orders -->
     <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_orders') }}" class="text-decoration-none">
+      <a href="{{ url_for('main.admin_orders', tab='all') }}" class="text-decoration-none">
         <div class="admin-kpi-card p-3 h-100">
           <div class="d-flex justify-content-between align-items-start mb-2">
             <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Total Orders</span>
@@ -49,22 +46,22 @@
       </a>
     </div>
 
-    <!-- KPI 2: Pending Orders -->
+    <!-- KPI 2: Payment Verification -->
     <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_orders', tab='pending') }}" class="text-decoration-none">
-        <div class="admin-kpi-card p-3 h-100 {% if pending_orders > 0 %}border-warning-subtle{% endif %}">
+      <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="text-decoration-none">
+        <div class="admin-kpi-card p-3 h-100 {% if pending_payment_verifications > 0 %}border-warning-subtle{% endif %}">
           <div class="d-flex justify-content-between align-items-start mb-2">
-            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Pending Orders</span>
+            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Payment Verification</span>
             <div class="admin-icon-box" style="background: #FFFBEB; color: #D97706;">
-              <i class="bi bi-clock-history"></i>
+              <i class="bi bi-shield-check"></i>
             </div>
           </div>
-          <div class="fs-3 fw-bold mb-1 {% if pending_orders > 0 %}text-danger{% else %}text-navy{% endif %}">
-            {{ pending_orders }}
+          <div class="fs-3 fw-bold mb-1 {% if pending_payment_verifications > 0 %}text-danger{% else %}text-navy{% endif %}">
+            {{ pending_payment_verifications }}
           </div>
           <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-            <span>Awaiting scheduling review</span>
-            <span class="text-danger fw-medium">Review &rarr;</span>
+            <span>Submitted payments awaiting review</span>
+            <span class="text-danger fw-medium">Verify &rarr;</span>
           </div>
         </div>
       </a>
@@ -109,120 +106,99 @@
     </div>
   </div>
 
-  <!-- 3. Main Content: Recent Orders Table (8 cols) & Compact Fleet Overview (4 cols) -->
+  <!-- 3. Operational Insights Grid: Order Status Distribution + Low-Stock Alerts (7 cols) & Delivery/Fleet Overview (5 cols) -->
   <div class="row g-4 mb-4">
-    <!-- Left Column: Recent Customer Orders Table -->
-    <div class="col-lg-8">
-      <div class="admin-card overflow-hidden h-100 d-flex flex-column justify-content-between">
-        <div>
-          <!-- Header -->
-          <div class="p-3.5 px-4 d-flex justify-content-between align-items-center border-bottom" style="background: #FFFFFF; border-color: #F1F5F9 !important;">
-            <div class="d-flex align-items-center gap-2">
-              <div class="admin-icon-badge" style="background: #EFF6FF; color: #2563EB;">
-                <i class="bi bi-receipt"></i>
-              </div>
-              <div>
-                <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Recent Customer Orders</h5>
-                <div class="text-muted smaller" style="font-size: 0.78rem;">Latest transactions requiring review, scheduling, or dispatch</div>
-              </div>
+    <!-- Left Column: Order Status Distribution & Low-Stock Inventory Alerts -->
+    <div class="col-lg-7 d-flex flex-column gap-4">
+      <!-- Order Status Distribution -->
+      <div class="admin-card p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom" style="border-color: #F1F5F9 !important;">
+          <div class="d-flex align-items-center gap-2">
+            <div class="admin-icon-badge" style="background: #EFF6FF; color: #2563EB;">
+              <i class="bi bi-pie-chart"></i>
             </div>
-            <a href="{{ url_for('main.admin_orders') }}" class="btn btn-sm btn-outline-dark fw-semibold px-3 py-1.5 rounded-pill" style="font-size: 0.8rem; border-color: #E2E8F0; color: #475569;">
-              View All Orders &rarr;
-            </a>
+            <div>
+              <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Order Status Distribution</h5>
+              <div class="text-muted smaller" style="font-size: 0.78rem;">Pipeline breakdown across active and completed stages</div>
+            </div>
           </div>
-
-          <!-- Table -->
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-              <thead style="background: #F8FAFC;">
-                <tr>
-                  <th class="ps-4 py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Order</th>
-                  <th class="py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Customer</th>
-                  <th class="py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Delivery Schedule</th>
-                  <th class="py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Total</th>
-                  <th class="py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Payment</th>
-                  <th class="py-2.5 text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Status</th>
-                  <th class="pe-4 py-2.5 text-end text-uppercase text-muted smaller fw-semibold" style="font-size: 0.72rem;">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for o in recent_orders %}
-                <tr style="border-bottom: 1px solid #F1F5F9;">
-                  <td class="ps-4 py-2.5">
-                    <span class="badge fw-semibold" style="background: #F1F5F9; color: #0F172A; border: 1px solid #E2E8F0; font-size: 0.78rem;">
-                      {{ o.order_code|order_code }}
-                    </span>
-                  </td>
-                  <td class="py-2.5">
-                    <div class="fw-semibold text-dark small">{{ o.customer_name }}</div>
-                  </td>
-                  <td class="py-2.5 small">
-                    {% if o.assigned_date %}
-                      <div class="fw-semibold text-dark" style="font-size: 0.82rem;">{{ o.assigned_date }}</div>
-                      <div class="text-muted smaller" style="font-size: 0.74rem;">{{ o.assigned_time_slot }}</div>
-                    {% else %}
-                      <span class="badge text-bg-light border text-muted" style="font-size: 0.72rem;">Awaiting Date</span>
-                    {% endif %}
-                  </td>
-                  <td class="py-2.5 fw-bold text-navy small">
-                    &#8369;{{ "{:,.2f}".format(o.total_amount) }}
-                  </td>
-                  <td class="py-2.5">
-                    {% if o.payment_method %}
-                      <span class="badge rounded-pill {% if o.payment_status in ('verified', 'paid') %}bg-success-subtle text-success border border-success-subtle{% elif o.payment_status == 'pending' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-light text-secondary border{% endif %}" style="font-size: 0.72rem; padding: 3px 8px;">
-                        {{ 'COD' if o.payment_method == 'cash' else 'QR' }} &middot; {{ o.payment_status|title }}
-                      </span>
-                    {% else %}
-                      <span class="badge rounded-pill bg-light text-muted border" style="font-size: 0.72rem; padding: 3px 8px;">Unpaid</span>
-                    {% endif %}
-                  </td>
-                  <td class="py-2.5">
-                    {% if o.order_status in ('pending', 'pending_scheduling') %}
-                      <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.72rem; padding: 3px 8px;">Pending</span>
-                    {% elif o.order_status == 'for_scheduling' %}
-                      <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.72rem; padding: 3px 8px;">For Scheduling</span>
-                    {% elif o.order_status == 'awaiting_confirmation' %}
-                      <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.72rem; padding: 3px 8px;">Awaiting Customer</span>
-                    {% elif o.order_status in ('scheduled', 'schedule_confirmed') %}
-                      <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.72rem; padding: 3px 8px;">Confirmed</span>
-                    {% elif o.order_status == 'payment_verified' %}
-                      <span class="badge rounded-pill bg-primary text-white" style="font-size: 0.72rem; padding: 3px 8px;">Ready to Authorize</span>
-                    {% elif o.order_status == 'ready_for_dispatch' %}
-                      <span class="badge rounded-pill bg-primary text-white" style="font-size: 0.72rem; padding: 3px 8px;">Ready</span>
-                    {% elif o.order_status in ('out_for_delivery', 'in_transit') %}
-                      <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.72rem; padding: 3px 8px;"><i class="bi bi-truck me-0.5"></i> Out for Delivery</span>
-                    {% elif o.order_status == 'delivered' %}
-                      <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.72rem; padding: 3px 8px;"><i class="bi bi-check2 me-0.5"></i> Delivered</span>
-                    {% elif o.order_status == 'cancelled' %}
-                      <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.72rem; padding: 3px 8px;">Cancelled</span>
-                    {% else %}
-                      <span class="badge rounded-pill bg-secondary-subtle text-secondary border" style="font-size: 0.72rem; padding: 3px 8px;">{{ o.order_status|title }}</span>
-                    {% endif %}
-                  </td>
-                  <td class="pe-4 py-2.5 text-end">
-                    <a href="{{ url_for('main.admin_orders') }}" class="btn btn-sm btn-outline-dark py-1 px-2.5 fw-semibold" style="font-size: 0.76rem; border-radius: 6px;">
-                      Review &rarr;
-                    </a>
-                  </td>
-                </tr>
-                {% else %}
-                <tr>
-                  <td colspan="7" class="text-center py-4 text-muted">
-                    <i class="bi bi-inbox fs-3 d-block mb-1 text-secondary"></i>
-                    No recent order activity.
-                  </td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
+          <a href="{{ url_for('main.admin_orders', tab='all') }}" class="btn btn-sm btn-outline-dark fw-semibold px-3 py-1 rounded-pill" style="font-size: 0.78rem; border-color: #E2E8F0; color: #475569;">
+            Open Orders Management &rarr;
+          </a>
         </div>
+
+        <div class="d-flex flex-column gap-2.5">
+          {% for s in order_distribution %}
+            <a href="{{ s.url }}" class="text-decoration-none d-block p-2 rounded-3 admin-dist-row">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small fw-semibold text-dark">{{ s.label }}</span>
+                <span class="small fw-bold text-navy">
+                  {{ s.count }}
+                  <span class="text-muted fw-normal smaller ms-1">({{ "{:.0f}".format(s.pct) }}%)</span>
+                </span>
+              </div>
+              <div class="progress" style="height: 7px; background: #F1F5F9; border-radius: 999px;">
+                <div class="progress-bar" role="progressbar"
+                     style="width: {{ s.pct }}%; background-color: {{ s.color }}; border-radius: 999px;"
+                     aria-valuenow="{{ s.pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Low-Stock Inventory Alerts -->
+      <div class="admin-card overflow-hidden">
+        <div class="p-3.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom" style="border-color: #F1F5F9 !important;">
+          <div class="d-flex align-items-center gap-2">
+            <div class="admin-icon-badge" style="background: #FEF2F2; color: #DC2626;">
+              <i class="bi bi-exclamation-triangle"></i>
+            </div>
+            <div>
+              <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Low-Stock Inventory Alerts</h5>
+              <div class="text-muted smaller" style="font-size: 0.78rem;">Active materials at or below minimum reorder threshold</div>
+            </div>
+          </div>
+          <a href="{{ url_for('main.admin_inventory') }}" class="text-primary fw-semibold smaller text-decoration-none" style="font-size: 0.8rem;">
+            Manage Inventory &rarr;
+          </a>
+        </div>
+
+        {% if low_stock_items %}
+          <div class="divide-y">
+            {% for item in low_stock_items %}
+              <div class="px-4 py-2.5 d-flex justify-content-between align-items-center gap-3 border-bottom" style="border-color: #F8FAFC !important;">
+                <div class="min-w-0">
+                  <div class="fw-semibold text-dark small text-truncate">{{ item.name }}</div>
+                  <div class="text-muted smaller" style="font-size: 0.74rem;">
+                    {{ item.category_name or 'Construction Supply' }} &middot; Threshold: {{ item.low_stock_threshold }} {{ item.unit }}
+                  </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                  <span class="fw-bold small {% if item.stock_quantity <= 0 %}text-danger{% else %}text-warning-emphasis{% endif %}">
+                    {{ item.stock_quantity }} {{ item.unit }}
+                  </span>
+                  {% if item.stock_quantity <= 0 %}
+                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.7rem;">Out of Stock</span>
+                  {% else %}
+                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.7rem;">Low Stock</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="p-4 text-center text-muted small">
+            <i class="bi bi-check-circle-fill text-success fs-4 d-block mb-1"></i>
+            All active inventory items are above their low-stock thresholds.
+          </div>
+        {% endif %}
       </div>
     </div>
 
-    <!-- Right Column: Simplified Fleet Overview -->
-    <div class="col-lg-4">
-      <div class="admin-card p-3.5 h-100 d-flex flex-column justify-content-between">
+    <!-- Right Column: Delivery Activity Overview & Recent Delivery Activities -->
+    <div class="col-lg-5">
+      <div class="admin-card p-4 h-100 d-flex flex-column justify-content-between">
         <div>
           <!-- Header -->
           <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom" style="border-color: #F1F5F9 !important;">
@@ -232,7 +208,7 @@
               </div>
               <div>
                 <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Fleet Overview</h5>
-                <div class="text-muted smaller" style="font-size: 0.78rem;">Active dispatch progress</div>
+                <div class="text-muted smaller" style="font-size: 0.78rem;">Delivery activity &amp; vehicle readiness</div>
               </div>
             </div>
             <a href="{{ url_for('main.admin_deliveries') }}" class="text-primary fw-semibold smaller text-decoration-none" style="font-size: 0.8rem;">
@@ -240,31 +216,67 @@
             </a>
           </div>
 
-          <!-- Essential Delivery Items List (Order, Truck, Driver, Status only) -->
+          <!-- Delivery Activity Overview Counters -->
+          <div class="row g-2 mb-3">
+            <div class="col-4">
+              <div class="p-2.5 rounded-3 border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                <div class="fw-bold fs-5 text-navy">{{ delivery_summary.queued_or_ready }}</div>
+                <div class="text-muted smaller" style="font-size: 0.72rem;">Scheduled / Ready</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2.5 rounded-3 border text-center" style="background: #EFF6FF; border-color: #DBEAFE !important;">
+                <div class="fw-bold fs-5 text-primary">{{ delivery_summary.en_route }}</div>
+                <div class="text-muted smaller" style="font-size: 0.72rem;">En Route</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2.5 rounded-3 border text-center" style="background: #ECFDF5; border-color: #D1FAE5 !important;">
+                <div class="fw-bold fs-5 text-success">{{ delivery_summary.delivered }}</div>
+                <div class="text-muted smaller" style="font-size: 0.72rem;">Delivered</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center px-2.5 py-2 mb-3 rounded-3 border small" style="background: #FFFFFF; border-color: #E2E8F0 !important;">
+            <span class="text-muted"><i class="bi bi-speedometer2 me-1 text-navy"></i> Fleet Readiness</span>
+            <span class="fw-semibold text-dark">
+              <span class="text-success">{{ fleet_summary.available }} Available</span> &middot;
+              <span class="text-primary">{{ fleet_summary.in_transit }} Active</span>
+              {% if fleet_summary.maintenance > 0 %}
+                &middot; <span class="text-danger">{{ fleet_summary.maintenance }} Maint.</span>
+              {% endif %}
+            </span>
+          </div>
+
+          <!-- Recent Delivery Activities -->
+          <div class="text-uppercase fw-bold text-muted smaller mb-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
+            Recent Delivery Activities
+          </div>
           <div class="d-flex flex-column gap-2">
             {% for d in recent_deliveries %}
-            <div class="p-2.5 rounded-3 border" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
-              <div class="d-flex justify-content-between align-items-center mb-1.5">
-                <span class="fw-bold small text-navy">{{ d.order_code|order_code }}</span>
+            <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="text-decoration-none p-2.5 rounded-3 border d-block admin-dist-row" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-bold small text-navy">{{ d.delivery_code }} &middot; {{ d.order_code|order_code }}</span>
                 <span class="badge rounded-pill {% if d.delivery_status == 'delivered' %}bg-success-subtle text-success border border-success-subtle{% elif d.delivery_status in ('en_route', 'out_for_delivery') %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %}" style="font-size: 0.7rem; padding: 2px 7px;">
                   {{ d.delivery_status|replace('_', ' ')|title }}
                 </span>
               </div>
-              <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-                <span><i class="bi bi-truck me-1 text-secondary"></i>{{ d.truck_code or 'Truck Unassigned' }}</span>
+              <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.76rem;">
+                <span><i class="bi bi-truck me-1 text-secondary"></i>{{ d.truck_code or 'Unassigned' }}</span>
                 <span><i class="bi bi-person me-1 text-secondary"></i>{{ d.driver_name or 'Driver Pending' }}</span>
               </div>
-            </div>
+            </a>
             {% else %}
             <div class="text-center py-4 text-muted small">
               <i class="bi bi-truck text-muted fs-3 d-block mb-1"></i>
-              No active dispatches at this moment.
+              No recent delivery activity recorded.
             </div>
             {% endfor %}
           </div>
         </div>
 
-        <!-- Single clean link to Fleet Management -->
+        <!-- Clean link to Fleet Management -->
         <div class="pt-3 border-top mt-3" style="border-color: #F1F5F9 !important;">
           <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-sm btn-outline-dark w-100 fw-semibold py-2 d-flex justify-content-between align-items-center" style="font-size: 0.82rem; border-radius: 8px;">
             <span><i class="bi bi-geo-alt me-1.5 text-rml"></i> Open Fleet &amp; GPS Tracking</span>
@@ -297,9 +309,9 @@
           <span><strong>{{ "{:,}".format(stock_in) }}</strong> Units Restocked</span>
         </a>
         <span class="text-muted opacity-50">&middot;</span>
-        <a href="{{ url_for('main.admin_payments') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
-          <i class="bi bi-qr-code-scan {% if pending_receipts > 0 %}text-danger{% else %}text-muted{% endif %}"></i>
-          <span><strong class="{% if pending_receipts > 0 %}text-danger{% endif %}">{{ pending_receipts }}</strong> Pending QR Verifications</span>
+        <a href="{{ url_for('main.admin_orders', tab='for_scheduling') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
+          <i class="bi bi-calendar2-week {% if pending_orders > 0 %}text-warning{% else %}text-muted{% endif %}"></i>
+          <span><strong class="{% if pending_orders > 0 %}text-navy{% endif %}">{{ pending_orders }}</strong> Orders Awaiting Scheduling</span>
         </a>
       </div>
     </div>
@@ -346,6 +358,12 @@
     justify-content: center;
     font-size: 1rem;
     flex-shrink: 0;
+  }
+  .admin-dist-row {
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .admin-dist-row:hover {
+    background-color: #F8FAFC !important;
   }
 </style>
 {% endblock %}

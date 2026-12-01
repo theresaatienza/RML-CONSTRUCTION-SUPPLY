@@ -3,29 +3,29 @@
 
 {% block content %}
 <!-- Top Header / Welcome Banner -->
-<div class="customer-portal-card border-0 mb-4 p-4 text-white" style="background: linear-gradient(135deg, #142235 0%, #1e3352 100%); border-radius: 12px; box-shadow: 0 4px 14px rgba(20, 34, 53, 0.12);">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-    <div>
-      <div class="d-flex align-items-center gap-2 mb-1">
-        <span class="badge bg-danger px-2 py-1 text-uppercase fw-semibold" style="letter-spacing: 0.5px; font-size: 0.72rem;">Customer Portal</span>
-        <span class="text-white-50 small">&middot; Lipa City Distribution Hub</span>
-      </div>
-      <h1 class="fw-bold mb-1 text-white" style="font-size: 1.85rem;">Welcome back, {{ current_user.name }}!</h1>
-      <p class="text-white-50 small mb-0">Monitor your orders, check admin delivery schedules, and track live dispatches across Batangas.</p>
+<section class="rml-welcome-banner" aria-label="Customer Welcome Banner">
+  <div class="rml-welcome-banner__inner">
+    <div class="rml-welcome-banner__greeting">
+      <span class="rml-welcome-badge">CUSTOMER PORTAL</span>
+      <h1 class="rml-welcome-title">Welcome back, {{ customer_first_name or (current_user.name.split()[0] if current_user and current_user.name else 'there') }}!</h1>
+      <p class="rml-welcome-subtitle">Ready to build something great today?</p>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
-      <a href="{{ url_for('main.customer_catalog') }}" class="btn btn-rml fw-semibold shadow-sm px-3 py-2">
-        <i class="bi bi-box-seam me-1"></i> Order Materials
+    <div class="rml-welcome-banner__actions">
+      <a href="{{ url_for('main.customer_catalog') }}" class="rml-welcome-btn rml-welcome-btn--primary">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        <span>Order Materials</span>
       </a>
-      <a href="{{ url_for('main.customer_orders') }}" class="btn btn-outline-light fw-semibold px-3 py-2">
-        <i class="bi bi-receipt me-1"></i> My Orders
+      <a href="{{ url_for('main.customer_orders') }}" class="rml-welcome-btn rml-welcome-btn--ghost">
+        <i class="bi bi-receipt" aria-hidden="true"></i>
+        <span>My Orders</span>
       </a>
-      <a href="{{ url_for('main.customer_tracking') }}" class="btn btn-light fw-semibold px-3 py-2 text-navy">
-        <i class="bi bi-truck me-1"></i> Track Deliveries
+      <a href="{{ url_for('main.customer_tracking') }}" class="rml-welcome-btn rml-welcome-btn--light">
+        <i class="bi bi-truck" aria-hidden="true"></i>
+        <span>Track Deliveries</span>
       </a>
     </div>
   </div>
-</div>
+</section>
 
 <!-- 4 Key Performance Indicators (KPI Cards) -->
 <div class="row g-3 mb-4">

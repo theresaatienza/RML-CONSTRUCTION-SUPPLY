@@ -1,213 +1,264 @@
 {% extends "base.html" %}
-{% block title %}Customer Registration - RML Construction Supply{% endblock %}
+{% block title %}Create Account &mdash; RML Construction Supply{% endblock %}
 
 {% block content %}
-<!-- Google Identity Services Library -->
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-
-<div class="figma-auth-screen-layout">
-  <!-- 1. Header (80px Figma Specification) -->
-  <header class="figma-auth-header">
-    <a href="{{ url_for('main.home') }}" class="figma-auth-brand">
-      <span class="figma-auth-brand-logo">R</span>
-      <span class="figma-auth-brand-name">RML Construction Supply</span>
-    </a>
-
-    <div class="figma-auth-nav-group">
-      <a href="{{ url_for('main.customer_catalog') }}" class="figma-auth-nav-link">Materials</a>
-      <a href="{{ url_for('main.home') }}#fleet" class="figma-auth-nav-link d-none d-md-inline">Delivery</a>
-      <a href="{{ url_for('main.home') }}#about" class="figma-auth-nav-link d-none d-sm-inline">Help</a>
-      
-      <div class="figma-auth-search-box">
-        <i class="bi bi-search text-muted me-2" style="font-size: 0.85rem;"></i>
-        <input type="text" class="figma-auth-search-input" placeholder="Search site..." aria-label="Search site">
-      </div>
+<div class="rml-auth-shell">
+  <!-- Left Side: Clean Solid Brand Panel (Matches Login Identity) -->
+  <aside class="rml-auth-brand-panel" aria-label="RML Construction Supply Registration Overview">
+    <div class="rml-auth-panel-top">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-panel-logo">
+        <span class="rml-store-brand-mark">RML</span>
+        <span class="rml-auth-panel-logo-text">
+          <span class="rml-auth-panel-logo-name">RML Construction</span>
+          <span class="rml-auth-panel-logo-sub">Supply</span>
+        </span>
+      </a>
     </div>
-  </header>
 
-  <!-- 2. Main 50/50 Split Section -->
-  <main class="figma-auth-main">
-    <!-- Left Hero Pane -->
-    <div class="figma-auth-hero-pane">
-      <div class="figma-auth-hero-content">
-        <div class="figma-auth-hero-badge">
-          <i class="bi bi-building-check"></i> Project Procurement Portal
-        </div>
-        <h1 class="figma-auth-hero-title">RML Construction Supply</h1>
-        <p class="figma-auth-hero-desc">
-          Open a verified customer account to place orders, schedule bulk deliveries, and streamline jobsite logistics across Batangas.
+    <div class="rml-auth-panel-body">
+      <h2 class="rml-auth-panel-headline">BUILDING QUALITY.<br>BUILDING THE FUTURE.</h2>
+      <p class="rml-auth-panel-desc">
+        Open a customer account to order certified construction materials, reserve depot delivery windows, and track dispatches across Lipa City and Batangas.
+      </p>
+      <ul class="rml-auth-panel-points">
+        <li><i class="bi bi-check2-circle"></i><span>Live warehouse pricing &amp; stock availability</span></li>
+        <li><i class="bi bi-calendar2-check"></i><span>Scheduled morning &amp; afternoon site dispatch</span></li>
+        <li><i class="bi bi-geo-alt"></i><span>Real-time delivery tracking &amp; digital receipts</span></li>
+      </ul>
+    </div>
+
+    <div class="rml-auth-panel-foot">
+      <span>&copy; 2026 RML Construction Supply</span>
+      <span>Lipa City, Batangas</span>
+    </div>
+  </aside>
+
+  <!-- Right Side: Clean White Registration Card -->
+  <section class="rml-auth-form-stage rml-auth-form-stage--register">
+    <div class="rml-auth-stage-topbar">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-back-link">
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Storefront</span>
+      </a>
+    </div>
+
+    <div class="rml-auth-card-wrap">
+      <div class="rml-auth-card rml-auth-card--wide rml-auth-card--register">
+        <!-- RML Logo Positioned Above the Form -->
+        <a href="{{ url_for('main.home') }}" class="rml-auth-card-brand" aria-label="RML Construction Supply Home">
+          <span class="rml-store-brand-mark">RML</span>
+          <span class="rml-auth-card-brand-name">RML Construction Supply</span>
+        </a>
+
+        <h1 class="rml-auth-heading">Create Account</h1>
+        <p class="rml-auth-subheading">
+          Register for a customer account to order materials and track site deliveries.
         </p>
-        <div class="figma-auth-hero-features">
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-check-circle-fill"></i>
-            <span>Verified depot yard pricing on certified rebar, cement &amp; aggregates</span>
-          </div>
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-calendar2-check-fill"></i>
-            <span>Guaranteed morning &amp; afternoon fleet delivery time slots</span>
-          </div>
-          <div class="figma-auth-hero-feature-item">
-            <i class="bi bi-geo-alt-fill"></i>
-            <span>Live GPS route tracking from warehouse dispatch to job site</span>
-          </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Right Form Pane -->
-    <div class="figma-auth-form-pane">
-      <div class="figma-auth-form-card figma-auth-form-card-wide">
-        <h2 class="figma-auth-card-title">Customer Registration</h2>
-        <p class="figma-auth-card-subtitle">Create a customer account to browse certified materials, schedule deliveries, and track orders across Batangas.</p>
-
-        <div id="authAlertContainer">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-                {{ message }}
-                <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
+        <!-- Flash & Dynamic Auth Alerts -->
+        <div id="authAlertContainer" aria-live="polite">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-2 rounded-3" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
         </div>
 
         <form method="POST" action="{{ url_for('main.register') }}" id="registerForm">
-          <!-- Full Name -->
-          <div class="figma-auth-field-group">
-            <label class="figma-auth-label" for="regName">Full Name</label>
-            <input type="text" name="name" id="regName" class="figma-auth-input" required autocomplete="name"
-                   placeholder="e.g. Juan Dela Cruz" value="{{ form_data.get('name', '') if form_data else '' }}" autofocus>
-          </div>
-
-          <!-- Email & Contact Number (Two-Column on Desktop) -->
-          <div class="row g-3 figma-auth-field-group">
+          <!-- Row 1: Full Name & Email Address -->
+          <div class="row g-2 g-md-3">
             <div class="col-md-6">
-              <label class="figma-auth-label" for="regEmail">Email Address</label>
-              <input type="email" name="email" id="regEmail" class="figma-auth-input" required autocomplete="email"
-                     placeholder="name@example.com" value="{{ form_data.get('email', '') if form_data else '' }}">
+              <div class="rml-auth-field">
+                <label class="rml-auth-label" for="regName">Full Name</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-person rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="text"
+                         name="name"
+                         id="regName"
+                         class="rml-auth-input"
+                         required
+                         autocomplete="name"
+                         placeholder="e.g. Juan Dela Cruz"
+                         value="{{ form_data.get('name', '') if form_data else '' }}"
+                         autofocus>
+                </div>
+              </div>
             </div>
             <div class="col-md-6">
-              <label class="figma-auth-label" for="regPhone">Contact Number</label>
-              <input type="tel" name="phone" id="regPhone" class="figma-auth-input" required autocomplete="tel"
-                     placeholder="0917 123 4567" value="{{ form_data.get('phone', '') if form_data else '' }}">
+              <div class="rml-auth-field">
+                <label class="rml-auth-label" for="regEmail">Email Address</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-envelope rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="email"
+                         name="email"
+                         id="regEmail"
+                         class="rml-auth-input"
+                         required
+                         autocomplete="email"
+                         placeholder="name@example.com"
+                         value="{{ form_data.get('email', '') if form_data else '' }}">
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Address -->
-          <div class="figma-auth-field-group">
-            <label class="figma-auth-label" for="regAddress">Address</label>
-            <input type="text" name="address" id="regAddress" class="figma-auth-input" required autocomplete="street-address"
-                   placeholder="House/Lot No., Street, Barangay, City, Batangas" value="{{ form_data.get('address', '') if form_data else '' }}">
+          <!-- Row 2: Contact Number & Address -->
+          <div class="row g-2 g-md-3">
+            <div class="col-md-5">
+              <div class="rml-auth-field">
+                <label class="rml-auth-label" for="regPhone">Contact Number</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-telephone rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="tel"
+                         name="phone"
+                         id="regPhone"
+                         class="rml-auth-input"
+                         required
+                         autocomplete="tel"
+                         placeholder="0917 123 4567"
+                         value="{{ form_data.get('phone', '') if form_data else '' }}">
+                </div>
+              </div>
+            </div>
+            <div class="col-md-7">
+              <div class="rml-auth-field">
+                <label class="rml-auth-label" for="regAddress">Address</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-geo-alt rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="text"
+                         name="address"
+                         id="regAddress"
+                         class="rml-auth-input"
+                         required
+                         autocomplete="street-address"
+                         placeholder="House/Lot No., Street, Brgy., City"
+                         value="{{ form_data.get('address', '') if form_data else '' }}">
+                </div>
+              </div>
+            </div>
           </div>
 
-          <!-- Password -->
-          <div class="figma-auth-field-group">
-            <label class="figma-auth-label" for="regPassword">Password</label>
-            <div class="position-relative">
-              <input type="password" name="password" id="regPassword" class="figma-auth-input pe-5" required
-                     placeholder="Create a secure password" autocomplete="new-password">
-              <button type="button" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted text-decoration-none pe-3 border-0"
-                      onclick="togglePassword('regPassword', this)" title="Show/Hide Password" tabindex="-1">
-                <i class="bi bi-eye"></i>
-              </button>
+          <!-- Row 3: Password & Confirm Password -->
+          <div class="row g-2 g-md-3">
+            <div class="col-md-6">
+              <div class="rml-auth-field mb-1">
+                <label class="rml-auth-label" for="regPassword">Password</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-lock rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="password"
+                         name="password"
+                         id="regPassword"
+                         class="rml-auth-input rml-auth-input--password"
+                         required
+                         placeholder="Create password"
+                         autocomplete="new-password">
+                  <button type="button"
+                          class="rml-auth-pwd-toggle"
+                          onclick="togglePassword('regPassword', this)"
+                          aria-label="Show password"
+                          aria-pressed="false"
+                          tabindex="-1">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
             </div>
-            <div id="passwordHelper" class="smaller mt-1 text-muted">
-              Use at least 8 characters with uppercase, lowercase, a number, and a special character.
+            <div class="col-md-6">
+              <div class="rml-auth-field mb-1">
+                <label class="rml-auth-label" for="regConfirmPassword">Confirm Password</label>
+                <div class="rml-auth-input-wrap">
+                  <i class="bi bi-lock-fill rml-auth-input-icon" aria-hidden="true"></i>
+                  <input type="password"
+                         name="confirm_password"
+                         id="regConfirmPassword"
+                         class="rml-auth-input rml-auth-input--password"
+                         required
+                         placeholder="Re-enter password"
+                         autocomplete="new-password">
+                  <button type="button"
+                          class="rml-auth-pwd-toggle"
+                          onclick="togglePassword('regConfirmPassword', this)"
+                          aria-label="Show password"
+                          aria-pressed="false"
+                          tabindex="-1">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-
-          <!-- Confirm Password -->
-          <div class="figma-auth-field-group">
-            <label class="figma-auth-label" for="regConfirmPassword">Confirm Password</label>
-            <div class="position-relative">
-              <input type="password" name="confirm_password" id="regConfirmPassword" class="figma-auth-input pe-5" required
-                     placeholder="Re-enter your password" autocomplete="new-password">
-              <button type="button" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted text-decoration-none pe-3 border-0"
-                      onclick="togglePassword('regConfirmPassword', this)" title="Show/Hide Password" tabindex="-1">
-                <i class="bi bi-eye"></i>
-              </button>
-            </div>
+          <div id="passwordHelper" class="smaller mt-1 mb-2 text-muted">
+            Use at least 8 characters with uppercase, lowercase, a number, and a special character.
           </div>
 
-          <!-- Submit CTA -->
-          <button type="submit" id="submitBtn" class="figma-auth-btn-primary mt-2">
-            Register Account
+          <div class="mb-3">
+            <label class="rml-auth-check" for="agreeTerms">
+              <input type="checkbox" id="agreeTerms" name="agree_terms" value="1" required>
+              <span>I agree to the Terms and Conditions of RML Construction Supply.</span>
+            </label>
+          </div>
+
+          <!-- Primary Submit CTA -->
+          <button type="submit" id="submitBtn" class="rml-auth-submit-btn">
+            <span>Create Account</span>
           </button>
         </form>
 
-        <!-- Divider -->
-        <div class="figma-auth-divider">
-          <span>Or sign up with</span>
+        <!-- Secondary Google Registration -->
+        <div class="rml-auth-or-divider">
+          <span>or continue with</span>
         </div>
 
-        <!-- Google Registration Option -->
-        <div class="figma-auth-sso-group mb-2">
+        <div class="rml-auth-alt-stack">
           <div id="googleRegisterArea" class="w-100">
-            <!-- Loading Feedback -->
-            <div id="googleAuthLoading" class="alert alert-info py-2 px-3 small d-none text-center mb-2" role="alert">
-              <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-              <span>Creating your customer account via Google... Please wait.</span>
-            </div>
-
-            <div id="g_id_onload"
-                 data-client_id="{{ google_client_id }}"
-                 data-context="signup"
-                 data-ux_mode="popup"
-                 data-callback="handleGoogleCredentialResponse"
-                 data-auto_prompt="false">
-            </div>
-
-            <div id="googleGsiRegisterContainer" class="w-100 d-flex justify-content-center {% if not google_client_id %}d-none{% endif %}"></div>
-
             <button type="button"
                     id="googleCustomRegisterBtn"
-                    class="figma-auth-sso-btn {% if google_client_id %}d-none{% endif %}"
-                    onclick="triggerGoogleSignUp()">
-              <img src="{{ url_for('static', filename='images/google_icon.svg') }}" class="figma-auth-sso-icon" alt="Google">
+                    class="rml-auth-alt-btn rml-google-btn"
+                    onclick="triggerGoogleSignUp(this)"
+                    data-oauth-ready="{{ '1' if google_oauth_ready else '0' }}"
+                    aria-label="Sign up with Google">
+              <img src="{{ url_for('static', filename='images/google_icon.svg') }}" width="18" height="18" alt="" aria-hidden="true">
               <span>Sign up with Google</span>
             </button>
           </div>
         </div>
 
-        <!-- Login Switcher -->
-        <div class="text-center pt-2 small text-muted">
+        <!-- Sign In Switcher -->
+        <div class="rml-auth-card-footer">
           Already have an account?
-          <a href="{{ url_for('main.login') }}" class="fw-bold text-decoration-none ms-1" style="color: var(--rml-red);">
-            Sign in &rarr;
+          <a href="{{ url_for('main.login') }}" class="rml-auth-link rml-auth-link--accent ms-1">
+            Sign In
           </a>
+        </div>
+
+        <!-- Subtle Role Portal Switcher -->
+        <div class="rml-auth-portal-switcher" aria-label="Staff Portals">
+          <span>Authorized Staff:</span>
+          <a href="{{ url_for('main.admin_login') }}">Administrator Login</a>
+          <span>&middot;</span>
+          <a href="{{ url_for('main.driver_login') }}">Driver Portal</a>
         </div>
       </div>
     </div>
-  </main>
-
-  <!-- 3. Footer (217px Figma Specification) -->
-  <footer class="figma-auth-footer">
-    <div class="figma-auth-footer-inner">
-      <div>
-        <strong class="text-navy">RML Construction Supply</strong> &middot; Lipa City, Batangas
-        <div class="smaller text-muted mt-1">&copy; 2026 RML Construction Supply. All rights reserved.</div>
-      </div>
-      <div class="figma-auth-footer-links">
-        <a href="{{ url_for('main.customer_catalog') }}" class="figma-auth-footer-link">Materials</a>
-        <a href="{{ url_for('main.home') }}#fleet" class="figma-auth-footer-link">Delivery Fleet</a>
-        <a href="{{ url_for('main.home') }}#about" class="figma-auth-footer-link">About Us</a>
-        <span class="text-muted d-none d-md-inline">&middot;</span>
-        <span class="smaller text-muted d-none d-md-inline">Support: logistics@rml.com</span>
-      </div>
-    </div>
-  </footer>
+  </section>
 </div>
 
 <script>
 function togglePassword(fieldId, btn) {
   const field = document.getElementById(fieldId);
+  if (!field) return;
   const icon = btn.querySelector('i');
   const isVisible = field.type === 'password';
   field.type = isVisible ? 'text' : 'password';
-  icon.classList.toggle('bi-eye', !isVisible);
-  icon.classList.toggle('bi-eye-slash', isVisible);
+  if (icon) {
+    icon.classList.toggle('bi-eye', !isVisible);
+    icon.classList.toggle('bi-eye-slash', isVisible);
+  }
   btn.setAttribute('aria-label', isVisible ? 'Hide password' : 'Show password');
   btn.setAttribute('aria-pressed', String(isVisible));
 }
@@ -231,13 +282,13 @@ function validatePasswords() {
 
   if (!password) {
     helper.innerHTML = 'Use at least 8 characters with uppercase, lowercase, a number, and a special character.';
-    helper.className = 'smaller mt-1 text-muted';
+    helper.className = 'smaller mt-2 text-muted';
   } else if (!passwordRules.test(password)) {
     helper.innerHTML = '<i class="bi bi-info-circle me-1 text-warning"></i> Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.';
-    helper.className = 'smaller mt-1 text-danger';
+    helper.className = 'smaller mt-2 text-danger';
   } else {
     helper.innerHTML = '<i class="bi bi-check-circle-fill me-1 text-success"></i> Password meets all requirements.';
-    helper.className = 'smaller mt-1 text-success';
+    helper.className = 'smaller mt-2 text-success';
   }
 
   regPassword.setCustomValidity(password && !passwordRules.test(password)
@@ -271,124 +322,51 @@ if (registerForm) {
     if (!registerForm.checkValidity()) {
       event.preventDefault();
       event.stopPropagation();
+    } else {
+      const submitBtn = document.getElementById('submitBtn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Creating account...</span>';
+      }
     }
   });
 }
 
-// Google Sign-Up Integration
-function triggerGoogleSignUp() {
-  const clientId = "{{ google_client_id }}";
-  if (!clientId) {
-    showAuthNotice("Google Sign-In configuration: GOOGLE_CLIENT_ID is not configured yet. Please set your Google OAuth Client ID in your .env or server environment.");
-    return;
-  }
-  if (window.google && google.accounts && google.accounts.id) {
-    google.accounts.id.prompt();
-  } else {
-    showAuthError("Google Identity Services is still loading. Please refresh and try again.");
-  }
-}
+// Google OAuth 2.0 Sign-Up Integration
+let googleSignUpRedirecting = false;
 
-function initGoogleSignUp() {
-  const clientId = "{{ google_client_id }}";
-  if (!clientId) return;
+function triggerGoogleSignUp(btn) {
+  if (googleSignUpRedirecting) return;
 
-  if (window.google && google.accounts && google.accounts.id) {
-    try {
-      google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleGoogleCredentialResponse,
-        auto_select: false,
-        cancel_on_tap_outside: true
-      });
-
-      const container = document.getElementById("googleGsiRegisterContainer");
-      if (container) {
-        const containerWidth = Math.min(Math.max(container.offsetWidth || 340, 240), 400);
-        google.accounts.id.renderButton(container, {
-          type: "standard",
-          shape: "rectangular",
-          theme: "outline",
-          text: "signup_with",
-          size: "large",
-          logo_alignment: "left",
-          width: containerWidth
-        });
-        container.classList.remove("d-none");
-        const customBtn = document.getElementById("googleCustomRegisterBtn");
-        if (customBtn) customBtn.classList.add("d-none");
-      }
-    } catch (e) {
-      console.warn("Google Sign-Up button render error:", e);
-    }
-  }
-}
-
-window.onGoogleLibraryLoad = initGoogleSignUp;
-window.addEventListener("load", function() {
-  setTimeout(initGoogleSignUp, 300);
-});
-
-async function handleGoogleCredentialResponse(response) {
-  if (!response || !response.credential) {
-    showAuthError("Google authentication was cancelled or failed to retrieve credentials.");
+  const isOAuthReady = {{ 'true' if google_oauth_ready else 'false' }};
+  if (!isOAuthReady) {
+    showAuthNotice(
+      "Google OAuth credentials (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET) are missing in the server configuration. " +
+      "Set them in your .env file to enable Google Sign-Up."
+    );
     return;
   }
 
-  showAuthLoading(true);
-
-  try {
-    const res = await fetch("{{ url_for('main.google_auth') }}", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify({
-        credential: response.credential,
-        next: "{{ url_for('main.customer_dashboard') }}"
-      })
-    });
-
-    const data = await res.json();
-    if (res.ok && data.success) {
-      window.location.href = data.redirect_url || "{{ url_for('main.customer_dashboard') }}";
-    } else {
-      showAuthLoading(false);
-      if (data.redirect) {
-        window.location.href = data.redirect;
-      } else {
-        showAuthError(data.error || "Google registration failed. Please try again.");
-      }
-    }
-  } catch (err) {
-    showAuthLoading(false);
-    showAuthError("Unable to connect to authentication server. Please check your connection.");
-    console.error("Google Auth error:", err);
+  googleSignUpRedirecting = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Connecting to Google...</span>';
   }
-}
 
-function showAuthLoading(show) {
-  const loader = document.getElementById("googleAuthLoading");
-  if (loader) {
-    if (show) loader.classList.remove("d-none");
-    else loader.classList.add("d-none");
-  }
+  window.location.href = "{{ url_for('main.google_auth_login') }}";
 }
 
 function showAuthError(message) {
   const container = document.getElementById("authAlertContainer");
   if (container) {
     container.innerHTML = `
-      <div class="alert alert-danger alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+      <div class="alert alert-danger alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
         <i class="bi bi-exclamation-triangle-fill me-1"></i> ${message}
-        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
       </div>
     `;
     container.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else {
-    alert(message);
   }
 }
 
@@ -396,14 +374,12 @@ function showAuthNotice(message) {
   const container = document.getElementById("authAlertContainer");
   if (container) {
     container.innerHTML = `
-      <div class="alert alert-warning alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+      <div class="alert alert-warning alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
         <i class="bi bi-info-circle-fill me-1"></i> ${message}
-        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
       </div>
     `;
     container.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } else {
-    alert(message);
   }
 }
 </script>

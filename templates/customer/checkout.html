@@ -11,21 +11,21 @@
     <span class="text-dark fw-semibold">Checkout</span>
   </div>
   <h1 class="customer-portal-title">Checkout</h1>
-  <p class="customer-portal-subtitle">Review your order details and confirm delivery schedule.</p>
+  <p class="customer-portal-subtitle">Confirm your delivery site address, review your automatically matched RML fleet vehicle, and verify distance-based shipping.</p>
 </div>
 
-<div class="row g-4">
-  <!-- Left Column: Shipping & Delivery Details (Figma Node 172:7167) -->
-  <div class="col-lg-7">
-    <div class="customer-portal-card">
-      <div class="customer-portal-card-header">
-        <h2 class="customer-portal-card-title">
-          <i class="bi bi-geo-alt text-rml"></i> Delivery &amp; Site Details
-        </h2>
-        <span class="smaller text-muted">Direct Jobsite Dispatch</span>
-      </div>
+<form method="POST" action="{{ url_for('main.customer_checkout') }}" id="checkoutForm">
+  <div class="row g-4">
+    <!-- Left Column: Shipping, Site Details & Suitable Delivery Vehicles -->
+    <div class="col-lg-7">
+      <div class="customer-portal-card">
+        <div class="customer-portal-card-header">
+          <h2 class="customer-portal-card-title">
+            <i class="bi bi-geo-alt text-rml"></i> Delivery &amp; Site Details
+          </h2>
+          <span class="smaller text-muted">Dispatched from RML Lipa City Warehouse</span>
+        </div>
 
-      <form method="POST" action="{{ url_for('main.customer_checkout') }}" id="checkoutForm">
         <div class="row g-3">
           <div class="col-md-6">
             <label class="figma-auth-label" for="recipientName">Recipient Name <span class="text-danger">*</span></label>
@@ -42,97 +42,274 @@
           <div class="col-12">
             <label class="figma-auth-label" for="deliveryAddress">Delivery Address <span class="text-danger">*</span></label>
             <input type="text" name="delivery_address" id="deliveryAddress" value="{{ user.address if user else '' }}"
-                   class="figma-auth-input" required placeholder="Street Name, Barangay, City, Batangas Province">
+                   class="figma-auth-input" required placeholder="Barangay, Municipality/City, Batangas Province">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-1 smaller text-muted">
+              <span>
+                <i class="bi bi-signpost-split text-rml me-1"></i>
+                Estimated Driving Distance: <strong class="text-dark" id="liveDistanceLabel">{{ "{:.2f}".format(distance_km) }} km</strong>
+              </span>
+              <span>
+                <i class="bi bi-box-seam me-1"></i>
+                Total Cargo Weight: <strong class="text-dark">{{ "{:,.2f}".format(load_profile.total_weight_kg) }} kg</strong>
+              </span>
+            </div>
           </div>
 
           <div class="col-12">
             <label class="figma-auth-label" for="siteInstructions">Special Site Instructions (Optional)</label>
             <textarea name="special_instructions" id="siteInstructions" class="form-control" rows="2"
-                      placeholder="Specific drop-off zone, landmark, contact person at gate, truck access notes..."></textarea>
+                      placeholder="Specific drop-off zone, landmark, contact person at gate, vehicle access notes..."></textarea>
           </div>
         </div>
-      </form>
-    </div>
-
-    <!-- Next Step Advisory Card (Figma Node 172:7247) -->
-    <div class="customer-portal-card bg-light border-0">
-      <h3 class="fw-bold text-navy fs-6 mb-2">
-        <i class="bi bi-info-circle text-primary me-1"></i> Next: choose your payment method
-      </h3>
-      <p class="small text-muted mb-0">
-        Cash on Delivery or online QR payment is available on the separate Payments page. Your delivery schedule and dispatch slot are verified immediately upon submission.
-      </p>
-    </div>
-  </div>
-
-  <!-- Right Column: Order Summary (Figma Node 172:7251) -->
-  <div class="col-lg-5">
-    <div class="customer-summary-box">
-      <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-        <h2 class="customer-summary-title mb-0 border-0 p-0">Order Summary &middot; Order Review</h2>
-        <a href="{{ url_for('main.customer_cart') }}" class="smaller text-rml text-decoration-none fw-semibold">
-          Edit Cart
-        </a>
       </div>
 
-      <!-- Itemized lines -->
-      <div class="mb-3 max-vh-40 overflow-auto pe-1" style="max-height: 260px;">
-        {% for item in cart_items %}
-        <div class="py-2.5 border-bottom d-flex justify-content-between align-items-center gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <img src="{{ item.image_url }}" alt="{{ item.display_name }}"
-                 class="rounded border object-fit-cover flex-shrink-0"
-                 style="width: 44px; height: 44px; background: #f8fafc;"
-                 onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500'">
-            <div>
-              <div class="fw-semibold text-navy line-clamp-1 small" title="{{ item.display_name }}">
-                {{ item.product_name }}
+      <!-- Available Delivery Methods (Only Suitable Vehicles Shown) -->
+      <div class="customer-portal-card">
+        <div class="customer-portal-card-header">
+          <h2 class="customer-portal-card-title">
+            <i class="bi bi-truck text-rml"></i> Available Delivery Method
+          </h2>
+          <span class="badge bg-light text-dark border">Auto-Matched by Weight &amp; Cargo Size</span>
+        </div>
+
+        <div id="unschedulableAlert" class="alert alert-danger small {% if can_schedule %}d-none{% endif %}">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          <span id="unschedulableReasonText">{{ unschedulable_reason }}</span>
+        </div>
+
+        <div id="suitableMethodsContainer" class="d-flex flex-column gap-2">
+          {% for m in suitable_methods %}
+            {% set is_selected = (selected_method and selected_method.category_key == m.category_key) %}
+            <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center flex-wrap gap-3 vehicle-method-card {% if is_selected %}border-danger bg-danger bg-opacity-10{% else %}bg-white{% endif %}"
+                   style="cursor: pointer;">
+              <div class="d-flex align-items-start gap-3">
+                <input type="radio"
+                       name="vehicle_category"
+                       value="{{ m.category_key }}"
+                       class="form-check-input mt-1"
+                       {% if is_selected %}checked{% endif %}
+                       onchange="refreshShippingQuote()">
+                <div>
+                  <div class="fw-bold text-navy d-flex align-items-center flex-wrap gap-2">
+                    <i class="bi {{ m.icon }} text-rml"></i>
+                    <span>{{ m.display_name }}</span>
+                    {% if loop.first %}
+                      <span class="badge bg-success-subtle text-success border border-success-subtle smaller">Recommended</span>
+                    {% endif %}
+                  </div>
+                  <div class="smaller text-muted mt-1">{{ m.description }}</div>
+                  <div class="smaller text-secondary mt-1">
+                    Max Cargo: <strong>{{ "{:,.0f}".format(m.max_weight_kg) }} kg</strong> ({{ m.cargo_dims_label }}) &middot;
+                    Base &#8369;{{ "{:,.0f}".format(m.base_fee) }} + &#8369;{{ "{:,.0f}".format(m.per_km_rate) }}/km{% if m.additional_charge > 0 %} + &#8369;{{ "{:,.0f}".format(m.additional_charge) }} handling{% endif %}
+                  </div>
+                </div>
               </div>
-              {% if item.variation_name %}
-                <span class="badge text-bg-light border text-navy smaller">{{ item.variation_name }}</span>
-              {% endif %}
-              <div class="text-muted smaller">
-                Qty: <span class="fw-bold text-dark">{{ item.quantity }}</span> &times; &#8369;{{ "{:,.2f}".format(item.price) }}
+              <div class="text-end ms-auto">
+                <div class="fw-bold text-rml fs-5">&#8369;{{ "{:,.2f}".format(m.shipping_fee) }}</div>
+                <div class="smaller text-muted">{{ "{:.2f}".format(m.distance_km) }} km</div>
+              </div>
+            </label>
+          {% endfor %}
+        </div>
+
+        {% if ineligible_reasons and 'motorcycle' in ineligible_reasons %}
+          <div class="mt-3 pt-2 border-top smaller text-muted">
+            <i class="bi bi-info-circle me-1"></i>
+            <strong>Motorcycle Delivery Unavailable for This Order:</strong> {{ ineligible_reasons['motorcycle'] }}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Next Step Advisory Card -->
+      <div class="customer-portal-card bg-light border-0 mb-0">
+        <h3 class="fw-bold text-navy fs-6 mb-2">
+          <i class="bi bi-info-circle text-primary me-1"></i> Next: confirm schedule &amp; choose payment
+        </h3>
+        <p class="small text-muted mb-0">
+          Minimum online order of <strong>&#8369;{{ "{:,.2f}".format(min_order_amount) }}</strong> (product subtotal before shipping) is verified. Cash on Delivery or Online QR payment is selected after schedule confirmation.
+        </p>
+      </div>
+    </div>
+
+    <!-- Right Column: Order Summary & Cost Breakdown -->
+    <div class="col-lg-5">
+      <div class="customer-summary-box">
+        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+          <h2 class="customer-summary-title mb-0 border-0 p-0">Order Summary &middot; Order Review</h2>
+          <a href="{{ url_for('main.customer_cart') }}" class="smaller text-rml text-decoration-none fw-semibold">
+            Edit Cart
+          </a>
+        </div>
+
+        <!-- Itemized lines -->
+        <div class="mb-3 max-vh-40 overflow-auto pe-1" style="max-height: 240px;">
+          {% for item in cart_items %}
+          <div class="py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+              <img src="{{ item.image_url }}" alt="{{ item.display_name }}"
+                   class="rounded border object-fit-cover flex-shrink-0"
+                   style="width: 44px; height: 44px; background: #f8fafc;"
+                   onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500'">
+              <div>
+                <div class="fw-semibold text-navy line-clamp-1 small" title="{{ item.display_name }}">
+                  {{ item.product_name }}
+                </div>
+                {% if item.variation_name %}
+                  <span class="badge text-bg-light border text-navy smaller">{{ item.variation_name }}</span>
+                {% endif %}
+                <div class="text-muted smaller">
+                  Qty: <span class="fw-bold text-dark">{{ item.quantity }}</span> &times; &#8369;{{ "{:,.2f}".format(item.price) }}
+                  &middot; {{ "{:,.2f}".format(item.line_weight_kg) }} kg
+                </div>
               </div>
             </div>
+            <div class="fw-bold text-navy text-end flex-shrink-0 small">
+              &#8369;{{ "{:,.2f}".format(item.line_total) }}
+            </div>
           </div>
-          <div class="fw-bold text-navy text-end flex-shrink-0 small">
-            &#8369;{{ "{:,.2f}".format(item.line_total) }}
+          {% endfor %}
+        </div>
+
+        <!-- Transparent Delivery & Pricing Breakdown -->
+        <div class="p-3 rounded-3 bg-light border mb-3 small">
+          <div class="d-flex justify-content-between mb-1">
+            <span class="text-muted">Selected Vehicle Category:</span>
+            <strong class="text-navy" id="summaryVehicleName">{{ selected_method.display_name if selected_method else 'Unavailable' }}</strong>
+          </div>
+          <div class="d-flex justify-content-between mb-1">
+            <span class="text-muted">Estimated Driving Distance:</span>
+            <strong class="text-dark" id="summaryDistanceKm">{{ "{:.2f}".format(distance_km) }} km</strong>
+          </div>
+          <div class="d-flex justify-content-between">
+            <span class="text-muted">Total Order Weight:</span>
+            <strong class="text-dark">{{ "{:,.2f}".format(load_profile.total_weight_kg) }} kg</strong>
           </div>
         </div>
-        {% endfor %}
-      </div>
 
-      <div class="customer-summary-row">
-        <span>Materials Subtotal</span>
-        <span class="fw-bold text-dark">&#8369;{{ "{:,.2f}".format(subtotal) }}</span>
-      </div>
+        <div class="customer-summary-row">
+          <span>Product Subtotal</span>
+          <span class="fw-bold text-dark" id="summarySubtotal">&#8369;{{ "{:,.2f}".format(subtotal) }}</span>
+        </div>
 
-      <div class="customer-summary-row">
-        <span>Standard Delivery Fee</span>
-        <span class="fw-bold text-dark">&#8369;{{ "{:,.2f}".format(delivery_fee) }}</span>
-      </div>
+        <div class="customer-summary-row">
+          <span>Distance-Based Shipping Fee</span>
+          <span class="fw-bold text-dark" id="summaryShippingFee">&#8369;{{ "{:,.2f}".format(delivery_fee) }}</span>
+        </div>
 
-      <div class="customer-summary-row">
-        <span>Estimated Tax (12% VAT)</span>
-        <span class="fw-bold text-dark">&#8369;{{ "{:,.2f}".format(vat_amount) }}</span>
-      </div>
+        <div class="customer-summary-row">
+          <span>Estimated Tax (12% VAT)</span>
+          <span class="fw-bold text-dark" id="summaryVat">&#8369;{{ "{:,.2f}".format(vat_amount) }}</span>
+        </div>
 
-      <div class="customer-summary-row total">
-        <span>Total Amount</span>
-        <span class="text-rml">&#8369;{{ "{:,.2f}".format(total_amount) }}</span>
-      </div>
+        <div class="customer-summary-row total">
+          <span>Final Order Total</span>
+          <span class="text-rml" id="summaryTotal">&#8369;{{ "{:,.2f}".format(total_amount) }}</span>
+        </div>
 
-      <button type="submit" form="checkoutForm" class="figma-landing-btn-primary w-100 mt-4 mb-2">
-        Submit Order for Scheduling &rarr;
-      </button>
+        <button type="submit" id="checkoutSubmitBtn" class="figma-landing-btn-primary w-100 mt-4 mb-2" {% if not can_schedule %}disabled{% endif %}>
+          Submit Order for Scheduling &rarr;
+        </button>
 
-      <div class="text-center mt-3">
-        <a href="{{ url_for('main.customer_cart') }}" class="smaller text-muted text-decoration-none">
-          &larr; Back to shopping cart
-        </a>
+        <div class="text-center mt-3">
+          <a href="{{ url_for('main.customer_cart') }}" class="smaller text-muted text-decoration-none">
+            &larr; Back to shopping cart
+          </a>
+        </div>
       </div>
     </div>
   </div>
-</div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let quoteDebounce = null;
+
+  function formatPeso(val) {
+    return "₱" + Number(val || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function refreshShippingQuote() {
+    const addrEl = document.getElementById("deliveryAddress");
+    const checkedRadio = document.querySelector('input[name="vehicle_category"]:checked');
+    const address = addrEl ? addrEl.value.trim() : "";
+    const vehicleCategory = checkedRadio ? checkedRadio.value : "";
+
+    fetch("{{ url_for('main.api_shipping_quote') }}", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: address, vehicle_category: vehicleCategory }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) return;
+
+        document.getElementById("liveDistanceLabel").textContent = Number(data.distance_km).toFixed(2) + " km";
+        document.getElementById("summaryDistanceKm").textContent = Number(data.distance_km).toFixed(2) + " km";
+        document.getElementById("summaryShippingFee").textContent = formatPeso(data.delivery_fee);
+        document.getElementById("summaryVat").textContent = formatPeso(data.vat_amount);
+        document.getElementById("summaryTotal").textContent = formatPeso(data.total_amount);
+
+        const alertEl = document.getElementById("unschedulableAlert");
+        const reasonEl = document.getElementById("unschedulableReasonText");
+        const submitBtn = document.getElementById("checkoutSubmitBtn");
+        const container = document.getElementById("suitableMethodsContainer");
+
+        if (!data.can_schedule || !data.selected_method) {
+          alertEl.classList.remove("d-none");
+          reasonEl.textContent = data.unschedulable_reason || "This order cannot currently be scheduled for delivery.";
+          submitBtn.disabled = true;
+          document.getElementById("summaryVehicleName").textContent = "Unavailable";
+          container.innerHTML = "";
+          return;
+        }
+
+        alertEl.classList.add("d-none");
+        submitBtn.disabled = false;
+        document.getElementById("summaryVehicleName").textContent = data.selected_method.display_name;
+
+        container.innerHTML = data.suitable_methods.map(function (m, idx) {
+          const isSel = data.selected_method.category_key === m.category_key;
+          const recBadge = idx === 0
+            ? '<span class="badge bg-success-subtle text-success border border-success-subtle smaller">Recommended</span>'
+            : '';
+          const handlingTxt = m.additional_charge > 0 ? (' + ₱' + Number(m.additional_charge).toFixed(0) + ' handling') : '';
+          return `
+            <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center flex-wrap gap-3 vehicle-method-card ${isSel ? 'border-danger bg-danger bg-opacity-10' : 'bg-white'}" style="cursor: pointer;">
+              <div class="d-flex align-items-start gap-3">
+                <input type="radio" name="vehicle_category" value="${m.category_key}" class="form-check-input mt-1" ${isSel ? 'checked' : ''} onchange="refreshShippingQuote()">
+                <div>
+                  <div class="fw-bold text-navy d-flex align-items-center flex-wrap gap-2">
+                    <i class="bi ${m.icon} text-rml"></i>
+                    <span>${m.display_name}</span>
+                    ${recBadge}
+                  </div>
+                  <div class="smaller text-muted mt-1">${m.description}</div>
+                  <div class="smaller text-secondary mt-1">
+                    Max Cargo: <strong>${Number(m.max_weight_kg).toLocaleString()} kg</strong> (${m.cargo_dims_label}) &middot;
+                    Base ₱${Number(m.base_fee).toFixed(0)} + ₱${Number(m.per_km_rate).toFixed(0)}/km${handlingTxt}
+                  </div>
+                </div>
+              </div>
+              <div class="text-end ms-auto">
+                <div class="fw-bold text-rml fs-5">${formatPeso(m.shipping_fee)}</div>
+                <div class="smaller text-muted">${Number(m.distance_km).toFixed(2)} km</div>
+              </div>
+            </label>
+          `;
+        }).join("");
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const addrInput = document.getElementById("deliveryAddress");
+    if (addrInput) {
+      addrInput.addEventListener("input", function () {
+        clearTimeout(quoteDebounce);
+        quoteDebounce = setTimeout(refreshShippingQuote, 400);
+      });
+    }
+  });
+</script>
 {% endblock %}

@@ -53,18 +53,27 @@ def expire_stale_reservations(conn):
     return len(stale_orders)
 
 
-def find_and_reserve_delivery_slot(conn, order_id=None):
+def find_and_reserve_delivery_slot(
+    conn,
+    order_id=None,
+    required_category=None,
+    allowed_vehicle_ids=None,
+    load_profile=None,
+):
     """
     Automatic delivery schedule proposal engine:
     1. Expires stale reservations first.
     2. Reads admin availability settings (lead time, horizon, slot capacity, timeout).
-    3. Finds next available (date, time_slot) where:
+    3. Filters operational fleet vehicles (motorcycles & trucks) to those matching
+       required_category / allowed_vehicle_ids / load_profile capacity.
+    4. Finds next available (date, time_slot) where:
        - Date & slot is configured and is_available == 1
        - Current active bookings < max_capacity
-       - An active truck and driver are available (not double-booked in that slot)
-    4. If found: returns dict with assigned_date, assigned_time_slot, truck_id, driver_id, expires_at.
-       Else: returns None.
+       - A suitable operational vehicle and active driver are available (not double-booked)
+    5. Returns dict with assigned_date, assigned_time_slot, truck_id, vehicle_category, driver_id, expires_at, or None.
     """
+    from app.services.shipping_service import check_vehicle_fits_load
+
     expire_stale_reservations(conn)
 
     try:
@@ -87,14 +96,28 @@ def find_and_reserve_delivery_slot(conn, order_id=None):
     today = datetime.now().date()
     slots = ["Morning (08:00 - 12:00)", "Afternoon (13:00 - 17:00)"]
 
-    active_trucks = conn.execute(
-        "SELECT id, truck_code, plate_number FROM trucks WHERE status != 'maintenance' ORDER BY id"
+    raw_vehicles = conn.execute(
+        "SELECT * FROM trucks WHERE status != 'maintenance' ORDER BY max_weight_kg ASC, id ASC"
     ).fetchall()
+
+    candidate_vehicles = []
+    allowed_set = set(allowed_vehicle_ids) if allowed_vehicle_ids is not None else None
+    for v in raw_vehicles:
+        if allowed_set is not None and v["id"] not in allowed_set:
+            continue
+        if required_category and (v["vehicle_category"] or "heavy_truck").lower() != required_category.lower():
+            continue
+        if load_profile is not None:
+            fits, _ = check_vehicle_fits_load(v, load_profile)
+            if not fits:
+                continue
+        candidate_vehicles.append(v)
+
     active_drivers = conn.execute(
         "SELECT id, name FROM users WHERE role = 'driver' AND is_active = 1 ORDER BY id"
     ).fetchall()
 
-    if not active_trucks or not active_drivers:
+    if not candidate_vehicles or not active_drivers:
         return None
 
     # Search day by day starting from today + lead_time
@@ -168,7 +191,7 @@ def find_and_reserve_delivery_slot(conn, order_id=None):
                 ).fetchall()
             }
 
-            available_truck = next((t for t in active_trucks if t["id"] not in booked_trucks), None)
+            available_truck = next((t for t in candidate_vehicles if t["id"] not in booked_trucks), None)
             available_driver = next((d for d in active_drivers if d["id"] not in booked_drivers), None)
 
             if available_truck and available_driver:
@@ -178,6 +201,8 @@ def find_and_reserve_delivery_slot(conn, order_id=None):
                     "assigned_time_slot": slot,
                     "truck_id": available_truck["id"],
                     "truck_code": available_truck["truck_code"],
+                    "vehicle_category": available_truck["vehicle_category"] or "heavy_truck",
+                    "vehicle_name": available_truck["vehicle_name"] or available_truck["capacity"],
                     "driver_id": available_driver["id"],
                     "driver_name": available_driver["name"],
                     "expires_at": expires_at,

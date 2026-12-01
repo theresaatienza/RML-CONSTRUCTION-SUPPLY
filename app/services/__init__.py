@@ -15,6 +15,18 @@ from app.services.gps_service import (
     is_gps_stale,
     fetch_osrm_route,
 )
+from app.services.shipping_service import (
+    VEHICLE_CATEGORY_LABELS,
+    VEHICLE_CATEGORY_ICONS,
+    get_min_online_order_amount,
+    get_vehicle_types,
+    calculate_driving_distance,
+    calculate_order_load_profile,
+    get_order_load_profile_from_db,
+    check_vehicle_fits_load,
+    compute_shipping_fee_for_type,
+    evaluate_order_delivery_options,
+)
 
 __all__ = [
     "get_customer_cart_details",
@@ -30,4 +42,14 @@ __all__ = [
     "resolve_delivery_coords",
     "is_gps_stale",
     "fetch_osrm_route",
+    "VEHICLE_CATEGORY_LABELS",
+    "VEHICLE_CATEGORY_ICONS",
+    "get_min_online_order_amount",
+    "get_vehicle_types",
+    "calculate_driving_distance",
+    "calculate_order_load_profile",
+    "get_order_load_profile_from_db",
+    "check_vehicle_fits_load",
+    "compute_shipping_fee_for_type",
+    "evaluate_order_delivery_options",
 ]

@@ -8,11 +8,11 @@
     <p class="text-muted small mb-0">Lipa &amp; Batangas deliveries &middot; {{ delivered_count }} of {{ total_count }} delivered</p>
   </div>
   <div class="badge bg-white text-dark border px-3 py-2 fs-6">
-    Today &middot; 14 Nov 2026
+    Today &middot; {{ today_label }}
   </div>
 </div>
 
-<!-- Driver Shift & Truck Overview Banner (Matching Driver daily schedule.png) -->
+<!-- Driver Shift & Truck Overview Banner -->
 <div class="card border-0 shadow-sm p-4 mb-4">
   <div class="row g-3 align-items-center">
     <div class="col-sm-6 col-md-3">
@@ -21,9 +21,14 @@
       <div class="small text-muted">{{ current_user.staff_id or 'Driver Staff' }}</div>
     </div>
     <div class="col-sm-6 col-md-3">
-      <div class="text-muted small">Truck / crew</div>
-      <div class="fw-bold fs-6">RML-07 &middot; NCB 4821</div>
-      <div class="small text-muted">Crew: Mark Ramos</div>
+      <div class="text-muted small">Assigned vehicle</div>
+      {% if primary_truck %}
+        <div class="fw-bold fs-6">{{ primary_truck.truck_code }} &middot; {{ primary_truck.plate_number }}</div>
+        <div class="small text-muted">{{ primary_truck.truck_capacity or 'Fleet Cargo Truck' }}</div>
+      {% else %}
+        <div class="fw-bold fs-6 text-muted">Standby</div>
+        <div class="small text-muted">Awaiting dispatch assignment</div>
+      {% endif %}
     </div>
     <div class="col-sm-6 col-md-3">
       <div class="text-muted small">Shift / yard</div>
@@ -123,66 +128,73 @@
     {% endfor %}
   </div>
 
-  <!-- Today's Route Sidebar (Matching Driver daily schedule.png) -->
+  <!-- Dynamic Driver Route & Delivery History Sidebar -->
   <div class="col-lg-4">
     <div class="card border-0 shadow-sm p-4 mb-4">
-      <h5 class="fw-bold mb-1">Today's route</h5>
-      <div class="small text-muted mb-3">Route LIP-07 &middot; Assigned to RML-07</div>
+      <h5 class="fw-bold mb-1">Assigned Route Manifest</h5>
+      <div class="small text-muted mb-3">
+        {% if primary_truck %}
+          Vehicle {{ primary_truck.truck_code }} ({{ primary_truck.plate_number }})
+        {% else %}
+          RML Lipa City Central Depot
+        {% endif %}
+      </div>
 
       <div class="d-flex justify-content-between py-2 border-bottom mb-3">
         <div>
-          <div class="fs-4 fw-bold">34 km</div>
-          <div class="small text-muted">Planned total</div>
+          <div class="fs-4 fw-bold">{{ active_stops|length }}</div>
+          <div class="small text-muted">Active stops</div>
         </div>
         <div class="text-end">
-          <div class="fs-4 fw-bold">1 h 35 m</div>
-          <div class="small text-muted">Estimated driving</div>
+          <div class="fs-4 fw-bold text-success">{{ delivered_count }}</div>
+          <div class="small text-muted">Completed</div>
         </div>
       </div>
 
-      <!-- Stop Sequence -->
+      <!-- Dynamic Stop Sequence -->
       <div class="small">
         <div class="d-flex align-items-start gap-2 mb-3">
-          <span class="badge bg-secondary rounded-circle" style="width: 24px; height: 24px;">Y</span>
+          <span class="badge bg-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">Y</span>
           <div>
-            <strong>RML Lipa yard</strong><br>
-            <span class="text-muted">06:45 departure &middot; Load and safety check</span>
+            <strong>RML Lipa Central Depot</strong><br>
+            <span class="text-muted">Ayala Highway, Lipa City &middot; Yard Loading</span>
           </div>
         </div>
 
-        <div class="d-flex align-items-start gap-2 mb-3">
-          <span class="badge bg-success rounded-circle" style="width: 24px; height: 24px;">1</span>
-          <div>
-            <strong>Mendoza Builders &middot; Marawoy</strong><br>
-            <span class="text-muted">Stop 1 &middot; Completed delivery</span>
+        {% for stop in deliveries[:5] %}
+          <div class="d-flex align-items-start gap-2 mb-3">
+            <span class="badge {% if stop.delivery_status == 'delivered' %}bg-success{% elif stop.delivery_status == 'en_route' %}bg-primary{% else %}bg-warning text-dark{% endif %} rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
+              {{ loop.index }}
+            </span>
+            <div>
+              <strong>{{ stop.recipient_name }}</strong><br>
+              <span class="text-muted">
+                Order {{ stop.order_code|order_code }} &middot; {{ stop.delivery_status|replace('_', ' ')|title }}
+              </span>
+            </div>
           </div>
-        </div>
-
-        <div class="d-flex align-items-start gap-2 mb-3">
-          <span class="badge bg-warning text-dark rounded-circle" style="width: 24px; height: 24px;">2</span>
-          <div>
-            <strong>Santos Residence &middot; Tambo</strong><br>
-            <span class="text-muted">Stop 2 &middot; ETA 09:15</span>
-          </div>
-        </div>
-
-        <div class="d-flex align-items-start gap-2 mb-3">
-          <span class="badge bg-secondary rounded-circle" style="width: 24px; height: 24px;">Y</span>
-          <div>
-            <strong>Return to RML Lipa yard</strong><br>
-            <span class="text-muted">11:00 &middot; Collect afternoon load</span>
-          </div>
-        </div>
-
-        <div class="d-flex align-items-start gap-2">
-          <span class="badge bg-secondary rounded-circle" style="width: 24px; height: 24px;">3</span>
-          <div>
-            <strong>San Jose, Malvar Site</strong><br>
-            <span class="text-muted">Stop 3 &middot; ETA 13:00</span>
-          </div>
-        </div>
+        {% else %}
+          <div class="text-muted small py-2">No stops scheduled yet.</div>
+        {% endfor %}
       </div>
     </div>
+
+    {% if delivered_history %}
+    <div class="card border-0 shadow-sm p-4 mb-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-check2-all text-success me-1"></i> Recent Completed Deliveries</h6>
+      <div class="d-flex flex-column gap-2 small">
+        {% for h in delivered_history[:5] %}
+          <a href="{{ url_for('main.driver_delivery_task', delivery_id=h.id) }}" class="p-2 rounded border bg-light text-decoration-none text-dark d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">{{ h.order_code|order_code }} &middot; {{ h.recipient_name }}</div>
+              <div class="text-muted smaller">{{ h.delivered_at or 'Delivered' }}</div>
+            </div>
+            <span class="badge badge-instock">Done</span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
 
     <!-- Dispatch Support Card -->
     <div class="card border-0 shadow-sm p-4">

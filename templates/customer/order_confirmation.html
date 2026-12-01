@@ -81,8 +81,12 @@
       </div>
       {% if delivery and delivery.truck_code %}
         <div class="col-12 border-top pt-2 mt-2">
-          <span class="smaller text-muted text-uppercase fw-bold">Reserved Fleet:</span>
-          <span class="small fw-semibold text-dark">{{ delivery.truck_code }} ({{ delivery.plate_number }})</span>
+          <span class="smaller text-muted text-uppercase fw-bold">Reserved Vehicle:</span>
+          <span class="small fw-semibold text-dark">
+            {{ vehicle_labels.get(order.vehicle_category or delivery.fleet_category, 'Delivery Vehicle') }} &middot;
+            {{ delivery.truck_code }} ({{ delivery.plate_number }})
+          </span>
+          {% if order.delivery_distance_km %}&middot; <span class="small text-muted">Distance:</span> <span class="small fw-semibold text-dark">{{ "{:.2f}".format(order.delivery_distance_km) }} km</span>{% endif %}
           {% if delivery.driver_name %}&middot; <span class="small text-muted">Assigned Driver:</span> <span class="small fw-semibold text-dark">{{ delivery.driver_name }}</span>{% endif %}
         </div>
       {% endif %}
@@ -154,7 +158,12 @@
           <span class="fw-semibold text-dark">&#8369;{{ "{:,.2f}".format(order.subtotal) }}</span>
         </div>
         <div class="d-flex justify-content-between small text-muted mb-2">
-          <span>Delivery Fee (Lipa City &amp; Batangas Logistics)</span>
+          <span>
+            Shipping Fee
+            {% if order.vehicle_category %}
+              ({{ vehicle_labels.get(order.vehicle_category, order.vehicle_category|title) }}{% if order.delivery_distance_km %} &middot; {{ "{:.2f}".format(order.delivery_distance_km) }} km{% endif %})
+            {% endif %}
+          </span>
           <span class="fw-semibold text-dark">&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}</span>
         </div>
         <div class="d-flex justify-content-between small text-muted mb-3">

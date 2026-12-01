@@ -11,7 +11,7 @@
         <span class="text-dark fw-semibold">Shopping Cart</span>
       </div>
       <h1 class="customer-portal-title">My shopping cart</h1>
-      <p class="customer-portal-subtitle">Review selected specifications, adjust quantities, or remove materials before checkout.</p>
+      <p class="customer-portal-subtitle">Review selected specifications, cargo weight, vehicle eligibility, and distance-based shipping before checkout.</p>
     </div>
     {% if cart_items %}
       <div class="d-flex gap-2">
@@ -30,30 +30,65 @@
 
 {% if cart_items %}
 <div class="row g-4">
-  <!-- Left Column: Cart Items List (Figma Node 172:6533) -->
+  <!-- Left Column: Cart Items List -->
   <div class="col-lg-8">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h5 class="fw-bold text-navy mb-0">Selected Materials ({{ cart_items|length }})</h5>
-      <span class="smaller text-muted">Direct warehouse dispatch from Lipa City</span>
+    <!-- Minimum Online Order Banner (₱2,000 across ALL vehicles) -->
+    {% if not meets_min_order %}
+      <div class="alert alert-warning border border-warning-subtle rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-info-circle-fill fs-5 text-warning-emphasis"></i>
+          <div class="small">
+            <strong>Minimum Online Order: &#8369;{{ "{:,.2f}".format(min_order_amount) }}</strong> (product subtotal before shipping fees, required for all motorcycle and truck deliveries).
+            Add <strong>&#8369;{{ "{:,.2f}".format(min_order_shortfall) }}</strong> more in materials to proceed to checkout.
+          </div>
+        </div>
+        <a href="{{ url_for('main.customer_catalog') }}" class="btn btn-sm btn-dark fw-semibold">Add More Items</a>
+      </div>
+    {% endif %}
+
+    {% if not can_schedule %}
+      <div class="alert alert-danger border-0 shadow-sm small mb-3">
+        <i class="bi bi-exclamation-octagon-fill me-1"></i>
+        <strong>Delivery Capacity Alert:</strong> {{ unschedulable_reason }}
+      </div>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <h5 class="fw-bold text-navy mb-0">Selected Materials ({{ distinct_items_count|default(cart_items|length) }})</h5>
+      <span class="smaller text-muted">
+        Total Load Weight: <strong class="text-dark">{{ "{:,.2f}".format(load_profile.total_weight_kg) }} kg</strong>
+      </span>
     </div>
+
     <div class="d-flex flex-column gap-3 mb-4">
       {% for item in cart_items %}
       <div class="customer-cart-card">
         <img src="{{ item.image_url }}" alt="{{ item.display_name }}"
              class="customer-cart-img"
              onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500'">
-        
+
         <div class="customer-cart-info">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div>
               <h3 class="customer-cart-item-title">{{ item.product_name }}</h3>
-              {% if item.variation_name %}
-                <div class="customer-cart-item-spec">{{ item.variation_name }} &middot; Per {{ item.unit }}</div>
-              {% else %}
-                <div class="customer-cart-item-spec">Standard Specification &middot; Per {{ item.unit }}</div>
-              {% endif %}
+              <div class="customer-cart-item-spec d-flex align-items-center flex-wrap gap-2">
+                <span>
+                  {% if item.variation_name %}{{ item.variation_name }} &middot; {% endif %}Per {{ item.unit }}
+                </span>
+                <span>&middot;</span>
+                <span>{{ "{:,.2f}".format(item.line_weight_kg) }} kg total ({{ "{:,.2f}".format(item.weight_kg) }} kg/{{ item.unit }})</span>
+                {% if item.requires_truck %}
+                  <span class="badge bg-secondary-subtle text-dark border smaller">
+                    <i class="bi bi-truck me-1"></i>Truck Delivery Required
+                  </span>
+                {% else %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle smaller">
+                    <i class="bi bi-bicycle me-1"></i>Motorcycle / Truck Eligible
+                  </span>
+                {% endif %}
+              </div>
             </div>
-            
+
             <!-- Remove Button -->
             <form method="POST" action="{{ url_for('main.cart_remove', item_id=item.cart_item_id) }}" class="m-0"
                   onsubmit="return confirm('Remove {{ item.display_name }} from cart?');">
@@ -85,9 +120,15 @@
                   </button>
                 </div>
               </form>
-              <span class="customer-status-pill success ms-1">
-                <i class="bi bi-check-circle-fill"></i> {{ item.stock }} {{ item.unit }}s available
-              </span>
+              {% if item.stock > 0 %}
+                <span class="customer-status-pill success ms-1">
+                  <i class="bi bi-check-circle-fill"></i> {{ item.stock }} {{ item.unit }}s available
+                </span>
+              {% else %}
+                <span class="customer-status-pill danger ms-1">
+                  <i class="bi bi-x-circle-fill"></i> Out of Stock &mdash; Remove to checkout
+                </span>
+              {% endif %}
             </div>
 
             <!-- Price and Subtotal -->
@@ -106,45 +147,59 @@
       <div class="col-md-4">
         <div class="customer-portal-card mb-0 p-3 h-100">
           <div class="text-rml fs-4 mb-1"><i class="bi bi-truck"></i></div>
-          <strong class="text-navy small d-block">Dedicated Fleet</strong>
-          <span class="smaller text-muted">Direct dispatch from Lipa depot yard to job site.</span>
+          <strong class="text-navy small d-block">Smart Fleet Matching</strong>
+          <span class="smaller text-muted">Motorcycles for small hardware; Pickups, L300s &amp; Heavy Trucks for bulk loads.</span>
         </div>
       </div>
       <div class="col-md-4">
         <div class="customer-portal-card mb-0 p-3 h-100">
-          <div class="text-rml fs-4 mb-1"><i class="bi bi-calendar2-check"></i></div>
-          <strong class="text-navy small d-block">Delivery Scheduling</strong>
-          <span class="smaller text-muted">Select preferred Morning or Afternoon delivery windows.</span>
+          <div class="text-rml fs-4 mb-1"><i class="bi bi-signpost-2"></i></div>
+          <strong class="text-navy small d-block">Distance-Based Rates</strong>
+          <span class="smaller text-muted">Transparent driving-distance rates from our Lipa City warehouse.</span>
         </div>
       </div>
       <div class="col-md-4">
         <div class="customer-portal-card mb-0 p-3 h-100">
-          <div class="text-rml fs-4 mb-1"><i class="bi bi-file-earmark-check"></i></div>
-          <strong class="text-navy small d-block">Official Invoicing</strong>
-          <span class="smaller text-muted">Itemized BIR-compliant documentation for accounting.</span>
+          <div class="text-rml fs-4 mb-1"><i class="bi bi-cash-coin"></i></div>
+          <strong class="text-navy small d-block">&#8369;{{ "{:,.0f}".format(min_order_amount) }} Minimum Order</strong>
+          <span class="smaller text-muted">Applies to product subtotal before shipping across all vehicle types.</span>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Right Column: Order Summary (Figma Node 172:6533) -->
+  <!-- Right Column: Order Summary -->
   <div class="col-lg-4">
     <div class="customer-summary-box">
       <h2 class="customer-summary-title">Order summary</h2>
-      
+
       <div class="customer-summary-row">
-        <span>Product lines</span>
-        <span class="fw-bold text-dark">{{ total_items_count }} items</span>
+        <span>Selected materials</span>
+        <span class="fw-bold text-dark">{{ distinct_items_count|default(cart_items|length) }} item{% if (distinct_items_count|default(cart_items|length)) != 1 %}s{% endif %} ({{ total_items_count }} total units · {{ "{:,.2f}".format(load_profile.total_weight_kg) }} kg)</span>
       </div>
 
       <div class="customer-summary-row">
-        <span>Materials subtotal</span>
+        <span>Product Subtotal</span>
         <span class="fw-bold text-dark">&#8369;{{ "{:,.2f}".format(subtotal) }}</span>
       </div>
 
+      {% if selected_method %}
+        <div class="p-2.5 rounded border bg-light my-2 small">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted smaller text-uppercase fw-bold">Recommended Vehicle</span>
+            <span class="badge bg-dark">{{ selected_method.display_name }}</span>
+          </div>
+          <div class="smaller text-muted mt-1">
+            Est. Distance: <strong class="text-dark">{{ "{:.2f}".format(distance_km) }} km</strong> from Lipa Warehouse
+          </div>
+        </div>
+      {% endif %}
+
       <div class="customer-summary-row">
-        <span>Standard Delivery Fee</span>
-        <span class="fw-bold text-dark">&#8369;{{ "{:,.2f}".format(delivery_fee) }}</span>
+        <span>Estimated Shipping Fee</span>
+        <span class="fw-bold text-dark">
+          {% if selected_method %}&#8369;{{ "{:,.2f}".format(delivery_fee) }}{% else %}&mdash;{% endif %}
+        </span>
       </div>
 
       <div class="customer-summary-row">
@@ -153,17 +208,34 @@
       </div>
 
       <div class="customer-summary-row total">
-        <span>Total to pay</span>
+        <span>Final Order Total</span>
         <span class="text-rml">&#8369;{{ "{:,.2f}".format(total_amount) }}</span>
       </div>
 
-      <a href="{{ url_for('main.customer_checkout') }}" class="figma-landing-btn-primary w-100 mt-4 mb-2">
-        Proceed to Checkout &rarr;
-      </a>
+      {% if has_out_of_stock %}
+        <button type="button" class="btn btn-secondary w-100 mt-4 mb-2 py-2" disabled>
+          Remove Out-of-Stock Items to Checkout
+        </button>
+      {% elif not meets_min_order %}
+        <button type="button" class="btn btn-secondary w-100 mt-4 mb-2 py-2" disabled>
+          Minimum Order &#8369;{{ "{:,.0f}".format(min_order_amount) }} Required
+        </button>
+        <div class="smaller text-danger text-center fw-semibold">
+          Add &#8369;{{ "{:,.2f}".format(min_order_shortfall) }} more before shipping to enable checkout.
+        </div>
+      {% elif not can_schedule %}
+        <button type="button" class="btn btn-secondary w-100 mt-4 mb-2 py-2" disabled>
+          No Suitable Delivery Vehicle Available
+        </button>
+      {% else %}
+        <a href="{{ url_for('main.customer_checkout') }}" class="figma-landing-btn-primary w-100 mt-4 mb-2">
+          Proceed to Checkout &rarr;
+        </a>
+      {% endif %}
 
       <div class="text-center mt-3">
         <p class="smaller text-muted mb-0">
-          Changes to quantities and removed items are reflected in the order summary.
+          Exact driving distance and eligible delivery vehicles update automatically on Checkout.
         </p>
       </div>
     </div>
@@ -171,7 +243,7 @@
 </div>
 
 {% else %}
-<!-- Empty Cart State (Figma Node 172:6762) -->
+<!-- Empty Cart State -->
 <div class="customer-portal-card text-center py-5">
   <div class="py-4 mx-auto" style="max-width: 480px;">
     <div class="mb-3 d-inline-flex align-items-center justify-content-center bg-light rounded-circle text-muted" style="width: 84px; height: 84px;">

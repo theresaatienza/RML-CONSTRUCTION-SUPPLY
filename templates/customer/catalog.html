@@ -57,10 +57,17 @@
   <aside class="catalog-filter-sidebar">
     <div class="catalog-filter-title d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
       <span class="fw-bold text-navy"><i class="bi bi-funnel me-1 text-rml"></i> Filter Materials</span>
-      {% if selected_category or search or stock_filter or sort_filter or min_price or max_price %}
+      {% if selected_category or selected_collection or search or stock_filter or sort_filter or min_price or max_price %}
         <a href="{{ url_for('main.customer_catalog') }}" class="smaller text-rml text-decoration-none fw-semibold">Reset</a>
       {% endif %}
     </div>
+
+    {% if selected_collection_label %}
+    <div class="mb-3 p-2 rounded border d-flex align-items-center justify-content-between" style="background: #F8FAFC;">
+      <span class="smaller fw-semibold text-navy"><i class="bi bi-tag-fill text-rml me-1"></i> {{ selected_collection_label }}</span>
+      <a href="{{ url_for('main.customer_catalog') }}" class="text-muted smaller text-decoration-none" title="Clear collection"><i class="bi bi-x-lg"></i></a>
+    </div>
+    {% endif %}
 
     <!-- Categories List -->
     <div class="mb-4">
@@ -117,7 +124,7 @@
     {% if products %}
       <div class="product-grid-compact">
         {% for p in products %}
-        <div class="b2b-product-card position-relative">
+        <div class="b2b-product-card position-relative" id="productCard{{ p.id }}">
           <div class="position-relative overflow-hidden cursor-pointer" data-bs-toggle="modal" data-bs-target="#productModal{{ p.id }}">
             <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}"
                  onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=400';">
@@ -448,6 +455,20 @@ document.addEventListener('DOMContentLoaded', function() {
     const pId = sel.id.replace('variationSelect', '');
     if (pId) onVariationChange(pId);
   });
+
+  const params = new URLSearchParams(window.location.search);
+  const focusProductId = params.get('product');
+  if (focusProductId) {
+    const cardEl = document.getElementById('productCard' + focusProductId);
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const modalEl = document.getElementById('productModal' + focusProductId);
+    if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+      const productModal = new window.bootstrap.Modal(modalEl);
+      productModal.show();
+    }
+  }
 });
 </script>
 {% endblock %}

@@ -1,453 +1,702 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" id="top">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RML Construction Supply - Quality Building Materials &amp; Delivery</title>
-    <!-- Google Fonts: Inter & Poppins -->
+    <title>RML Construction Supply — Building Quality. Building the Future.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   </head>
-  <body>
-    <div class="figma-landing-wrapper">
-      
-      <!-- =====================================================================
-           SECTION 1 – NAVIGATION BAR (Figma Node 172:12908)
-           ===================================================================== -->
-      <nav class="figma-landing-nav">
-        <!-- Brand Link -->
-        <a href="{{ url_for('main.home') }}" class="figma-landing-brand">
-          <div class="figma-landing-logo-badge">
-            <span>🏗️</span>
-          </div>
-          <span class="figma-landing-brand-title">RML Construction Supply</span>
+  <body class="rml-landing-body">
+
+    <!-- =======================================================================
+         1. CLEAN STICKY NAVIGATION BAR
+         ======================================================================= -->
+    <header class="rml-store-header" id="siteHeader">
+      <div class="rml-store-nav-inner">
+        <!-- Far Left: RML Brand Logo -->
+        <a href="{{ url_for('main.home') }}" class="rml-store-brand" aria-label="RML Construction Supply Home">
+          <span class="rml-store-brand-mark">RML</span>
+          <span class="rml-store-brand-text">
+            <span class="rml-store-brand-name">RML Construction</span>
+            <span class="rml-store-brand-sub">Supply</span>
+          </span>
         </a>
 
-        <!-- Desktop Navigation Links -->
-        <div class="figma-landing-links d-none d-lg-flex">
-          <a href="#categories" class="figma-landing-link">Materials</a>
-          <a href="#about" class="figma-landing-link">About RML</a>
-          <a href="#services" class="figma-landing-link">Service areas</a>
-          <a href="#contact" class="figma-landing-link">Contact</a>
-        </div>
+        <!-- Center: Primary Navigation Links -->
+        <nav class="rml-store-nav-links" aria-label="Primary Navigation">
+          <a href="#top" class="rml-store-nav-link">Home</a>
+          <a href="{{ url_for('main.customer_catalog') }}" class="rml-store-nav-link">Products</a>
+          <a href="#spotlight" class="rml-store-nav-link">Categories</a>
+          <a href="#why-rml" class="rml-store-nav-link">About Us</a>
+          <a href="#footer" class="rml-store-nav-link">Contact Us</a>
+        </nav>
 
-        <!-- Right Side CTA Actions -->
-        <div class="d-flex align-items-center gap-2">
+        <!-- Far Right: Search, Cart, and Account Icons -->
+        <div class="rml-store-nav-actions">
+          <!-- Pill Search Form (Desktop) -->
+          <form action="{{ url_for('main.customer_catalog') }}" method="GET" class="rml-nav-search-form" role="search">
+            <button type="submit" class="rml-nav-search-btn" aria-label="Submit search">
+              <i class="bi bi-search"></i>
+            </button>
+            <input type="search"
+                   name="q"
+                   class="rml-nav-search-input"
+                   placeholder="Search materials"
+                   aria-label="Search construction materials">
+          </form>
+
+          <!-- Mobile Search Toggle -->
+          <button type="button"
+                  class="rml-nav-icon-btn d-xl-none"
+                  id="mobileSearchToggle"
+                  aria-label="Open search"
+                  aria-expanded="false"
+                  aria-controls="mobileSearchBar">
+            <i class="bi bi-search"></i>
+          </button>
+
+          <!-- Shopping Cart Icon -->
+          <a href="{{ url_for('main.customer_cart') }}"
+             class="rml-nav-icon-btn position-relative"
+             aria-label="Shopping Cart"
+             title="Shopping Cart">
+            <i class="bi bi-bag"></i>
+            {% if cart_count and cart_count > 0 %}
+              <span class="rml-nav-cart-badge">{{ cart_count }}</span>
+            {% endif %}
+          </a>
+
+          <!-- User Account Dropdown -->
+          <div class="dropdown">
+            <button class="rml-nav-icon-btn"
+                    type="button"
+                    id="accountMenuBtn"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    aria-label="User Account"
+                    title="Account">
+              <i class="bi bi-person"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end rml-account-dropdown" aria-labelledby="accountMenuBtn">
+              {% if session.get('role') == 'customer' %}
+                <li class="px-3 py-2 border-bottom">
+                  <div class="small text-muted">Signed in as</div>
+                  <div class="fw-semibold text-dark text-truncate">{{ session.get('user_name', 'Customer') }}</div>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2" href="{{ url_for('main.customer_dashboard') }}">
+                    <i class="bi bi-grid me-2"></i>Customer Dashboard
+                  </a>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2" href="{{ url_for('main.customer_orders') }}">
+                    <i class="bi bi-box-seam me-2"></i>My Orders
+                  </a>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2" href="{{ url_for('main.customer_profile') }}">
+                    <i class="bi bi-person-gear me-2"></i>Account Profile
+                  </a>
+                </li>
+                <li><hr class="dropdown-divider my-1"></li>
+                <li>
+                  <a class="dropdown-item py-2 text-danger" href="{{ url_for('main.logout') }}">
+                    <i class="bi bi-box-arrow-right me-2"></i>Sign Out
+                  </a>
+                </li>
+              {% else %}
+                <li class="px-3 py-2 border-bottom">
+                  <div class="fw-semibold text-dark small">RML Customer Account</div>
+                  <div class="text-muted" style="font-size: 0.78rem;">Order supplies &amp; track site deliveries</div>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2 fw-medium" href="{{ url_for('main.login') }}">
+                    <i class="bi bi-box-arrow-in-right me-2"></i>Sign In
+                  </a>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2 fw-medium" href="{{ url_for('main.register') }}">
+                    <i class="bi bi-person-plus me-2"></i>Create Account
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </div>
+
+          <!-- Desktop Quick Auth Text Link (subtle utility) -->
           {% if session.get('role') == 'customer' %}
-            <a href="{{ url_for('main.customer_dashboard') }}" class="figma-landing-btn-register">
-              <i class="bi bi-speedometer2 me-1"></i> Customer Portal
-            </a>
-            <a href="{{ url_for('main.logout') }}" class="figma-landing-btn-login-outline d-none d-sm-inline-flex">
-              <i class="bi bi-box-arrow-right me-1"></i> Sign out
+            <a href="{{ url_for('main.customer_dashboard') }}" class="rml-nav-auth-pill d-none d-md-inline-flex">
+              Portal
             </a>
           {% else %}
-            <a href="{{ url_for('main.login') }}" class="figma-landing-btn-login-outline">
-              <i class="bi bi-box-arrow-in-right me-1"></i> Login
-            </a>
-            <a href="{{ url_for('main.register') }}" class="figma-landing-btn-register">
-              <i class="bi bi-person-plus me-1"></i> Register
+            <a href="{{ url_for('main.login') }}" class="rml-nav-auth-pill d-none d-md-inline-flex">
+              Sign In
             </a>
           {% endif %}
-          
-          <!-- Mobile Menu Toggle Button -->
-          <button class="btn btn-outline-dark d-lg-none ms-1" type="button" data-bs-toggle="collapse" data-bs-target="#mobileMenu" aria-label="Toggle navigation">
-            <i class="bi bi-list fs-5"></i>
+
+          <!-- Mobile Hamburger Menu Button -->
+          <button class="rml-nav-icon-btn d-lg-none"
+                  type="button"
+                  data-bs-toggle="collapse"
+                  data-bs-target="#rmlMobileMenu"
+                  aria-controls="rmlMobileMenu"
+                  aria-expanded="false"
+                  aria-label="Toggle Menu">
+            <i class="bi bi-list fs-4"></i>
           </button>
         </div>
-      </nav>
+      </div>
+
+      <!-- Expandable Tablet/Mobile Search Bar -->
+      <div class="rml-mobile-search-bar" id="mobileSearchBar" hidden>
+        <form action="{{ url_for('main.customer_catalog') }}" method="GET" class="rml-mobile-search-inner" role="search">
+          <i class="bi bi-search text-secondary"></i>
+          <input type="search"
+                 name="q"
+                 id="mobileSearchInput"
+                 class="rml-mobile-search-input"
+                 placeholder="Search cement, steel bars, PVC pipes, plywood..."
+                 aria-label="Search construction materials">
+          <button type="submit" class="rml-pill-btn rml-pill-btn-dark rml-pill-btn-sm">Search</button>
+        </form>
+      </div>
 
       <!-- Mobile Navigation Drawer -->
-      <div class="collapse bg-white border-bottom p-3 d-lg-none" id="mobileMenu">
-        <div class="d-flex flex-column gap-2">
-          <a href="#categories" class="text-navy fw-semibold py-1 text-decoration-none">Materials</a>
-          <a href="#about" class="text-navy fw-semibold py-1 text-decoration-none">About RML</a>
-          <a href="#services" class="text-navy fw-semibold py-1 text-decoration-none">Service areas</a>
-          <a href="#contact" class="text-navy fw-semibold py-1 text-decoration-none">Contact</a>
-          <hr class="my-2">
-          {% if session.get('role') == 'customer' %}
-            <a href="{{ url_for('main.customer_dashboard') }}" class="btn btn-outline-dark btn-sm text-start">
-              <i class="bi bi-speedometer2 me-1"></i> Open Dashboard
+      <div class="collapse rml-mobile-drawer d-lg-none" id="rmlMobileMenu">
+        <div class="rml-mobile-drawer-inner">
+          <nav class="rml-mobile-nav-list" aria-label="Mobile Navigation">
+            <a href="#top" class="rml-mobile-nav-item">Home <i class="bi bi-chevron-right"></i></a>
+            <a href="{{ url_for('main.customer_catalog') }}" class="rml-mobile-nav-item">Products <i class="bi bi-chevron-right"></i></a>
+            <a href="#spotlight" class="rml-mobile-nav-item">Categories <i class="bi bi-chevron-right"></i></a>
+            <a href="#why-rml" class="rml-mobile-nav-item">About Us <i class="bi bi-chevron-right"></i></a>
+            <a href="#footer" class="rml-mobile-nav-item">Contact Us <i class="bi bi-chevron-right"></i></a>
+          </nav>
+          <div class="rml-mobile-drawer-cta">
+            {% if session.get('role') == 'customer' %}
+              <a href="{{ url_for('main.customer_dashboard') }}" class="rml-pill-btn rml-pill-btn-dark w-100 justify-content-center">
+                Customer Dashboard
+              </a>
+              <a href="{{ url_for('main.logout') }}" class="rml-pill-btn rml-pill-btn-outline-dark w-100 justify-content-center">
+                Sign Out
+              </a>
+            {% else %}
+              <p class="small text-secondary mb-2">Sign in to order certified construction supplies and schedule delivery across Batangas.</p>
+              <div class="d-flex gap-2">
+                <a href="{{ url_for('main.register') }}" class="rml-pill-btn rml-pill-btn-dark flex-grow-1 justify-content-center">
+                  Join Us
+                </a>
+                <a href="{{ url_for('main.login') }}" class="rml-pill-btn rml-pill-btn-outline-dark flex-grow-1 justify-content-center">
+                  Sign In
+                </a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Flash Messages (if redirected back to home) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="rml-store-container pt-3">
+          {% for category, msg in messages %}
+            <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-2 border-0 shadow-sm" role="alert">
+              {{ msg }}
+              <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <main>
+      <!-- =====================================================================
+           2. HERO BANNER – LARGE FULL-WIDTH EDITORIAL STYLE
+           ===================================================================== -->
+      <section class="rml-hero-editorial" aria-label="Hero Banner">
+        <div class="rml-hero-media">
+          <img src="{{ url_for('static', filename='images/landing_hero_editorial.jpg') }}"
+               alt="Modern reinforced concrete and structural steel construction project"
+               class="rml-hero-img"
+               fetchpriority="high"
+               onerror="this.src='{{ url_for('static', filename='images/landing_steel_bars.png') }}';">
+          <div class="rml-hero-overlay"></div>
+        </div>
+
+        <div class="rml-store-container rml-hero-content-wrap">
+          <div class="rml-hero-copy">
+            <span class="rml-hero-eyebrow">RML Construction Supply &middot; Lipa City, Batangas</span>
+            <h1 class="rml-hero-headline">BUILDING QUALITY.<br>BUILDING THE FUTURE.</h1>
+            <p class="rml-hero-subtitle">
+              Everything you need for your construction projects, all in one place.
+            </p>
+            <div class="rml-hero-cta-group">
+              <a href="{{ url_for('main.customer_catalog') }}" class="rml-pill-btn rml-pill-btn-light">
+                Shop Now
+              </a>
+              <a href="#spotlight" class="rml-pill-btn rml-pill-btn-glass">
+                Explore Categories
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           3. FEATURED – TWO LARGE PROMOTIONAL IMAGE CARDS
+           ===================================================================== -->
+      <section class="rml-section rml-reveal" id="featured" aria-labelledby="featuredHeading">
+        <div class="rml-store-container">
+          <div class="rml-section-bar">
+            <h2 class="rml-section-label" id="featuredHeading">Featured</h2>
+          </div>
+
+          <div class="rml-featured-duo">
+            <!-- Card 1: Quality Building Materials -->
+            <a href="{{ url_for('main.customer_catalog', collection='materials') }}" class="rml-featured-card">
+              <img src="{{ url_for('static', filename='images/landing_featured_materials.jpg') }}"
+                   alt="Cement bags, deformed steel rebar, and construction boards"
+                   class="rml-featured-card-img"
+                   loading="lazy"
+                   onerror="this.src='{{ url_for('static', filename='images/landing_cement.png') }}';">
+              <div class="rml-featured-card-scrim"></div>
+              <div class="rml-featured-card-content">
+                <span class="rml-featured-card-tag">Structural Essentials</span>
+                <h3 class="rml-featured-card-title">QUALITY BUILDING MATERIALS</h3>
+                <p class="rml-featured-card-desc">Reliable materials for every construction project.</p>
+                <span class="rml-pill-btn rml-pill-btn-light rml-pill-btn-sm">Shop Materials</span>
+              </div>
             </a>
-            <a href="{{ url_for('main.logout') }}" class="btn btn-outline-secondary btn-sm text-start">
-              <i class="bi bi-box-arrow-right me-1"></i> Sign out
+
+            <!-- Card 2: Tools For Every Project -->
+            <a href="{{ url_for('main.customer_catalog', collection='tools') }}" class="rml-featured-card">
+              <img src="{{ url_for('static', filename='images/landing_featured_tools.jpg') }}"
+                   alt="Professional construction tools, cut-off wheel, hardware, and safety gear"
+                   class="rml-featured-card-img"
+                   loading="lazy"
+                   onerror="this.src='{{ url_for('static', filename='images/landing_roofing.png') }}';">
+              <div class="rml-featured-card-scrim"></div>
+              <div class="rml-featured-card-content">
+                <span class="rml-featured-card-tag">Site &amp; Workshop Gear</span>
+                <h3 class="rml-featured-card-title">TOOLS FOR EVERY PROJECT</h3>
+                <p class="rml-featured-card-desc">Find the essential tools you need to get the job done.</p>
+                <span class="rml-pill-btn rml-pill-btn-light rml-pill-btn-sm">Explore Tools</span>
+              </div>
             </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           4. POPULAR CONSTRUCTION SUPPLIES – HORIZONTAL PRODUCT CAROUSEL
+           ===================================================================== -->
+      <section class="rml-section rml-carousel-section rml-reveal" id="popular-supplies" aria-labelledby="popularHeading">
+        <div class="rml-store-container">
+          <div class="rml-carousel-header">
+            <h2 class="rml-display-heading" id="popularHeading">POPULAR CONSTRUCTION SUPPLIES</h2>
+            <div class="rml-carousel-controls">
+              <a href="{{ url_for('main.customer_catalog') }}" class="rml-carousel-shop-all d-none d-sm-inline-block">
+                Shop All
+              </a>
+              <button type="button"
+                      class="rml-carousel-arrow"
+                      id="carouselPrevBtn"
+                      aria-label="Scroll previous products"
+                      disabled>
+                <i class="bi bi-chevron-left"></i>
+              </button>
+              <button type="button"
+                      class="rml-carousel-arrow"
+                      id="carouselNextBtn"
+                      aria-label="Scroll next products">
+                <i class="bi bi-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+
+          {% if popular_products %}
+            <div class="rml-carousel-track" id="popularCarouselTrack" tabindex="0" role="region" aria-label="Popular Construction Supplies Carousel">
+              {% for p in popular_products %}
+                <a href="{{ url_for('main.customer_catalog', product=p.id) }}" class="rml-product-slide-card">
+                  <div class="rml-product-slide-thumb">
+                    <img src="{{ p.image_url }}"
+                         alt="{{ p.name }}"
+                         loading="lazy"
+                         onerror="this.src='{{ url_for('static', filename='images/products/cement-fortune.jpg') }}';">
+                    {% if p.stock_quantity <= 0 %}
+                      <span class="rml-product-stock-tag out">Out of Stock</span>
+                    {% elif p.stock_quantity <= (p.low_stock_threshold or 10) %}
+                      <span class="rml-product-stock-tag low">Low Stock</span>
+                    {% else %}
+                      <span class="rml-product-stock-tag in">In Stock</span>
+                    {% endif %}
+                  </div>
+                  <div class="rml-product-slide-info">
+                    <h3 class="rml-product-slide-title">{{ p.name }}</h3>
+                    <p class="rml-product-slide-meta">{{ p.variant_label }}</p>
+                    <div class="rml-product-slide-price">
+                      &#8369;{{ "{:,.2f}".format(p.display_price) }}
+                      <span class="rml-product-slide-unit">/ {{ p.unit }}</span>
+                    </div>
+                  </div>
+                </a>
+              {% endfor %}
+            </div>
           {% else %}
-            <div class="d-grid gap-2 pt-1">
-              <a href="{{ url_for('main.login') }}" class="btn btn-outline-dark py-2 text-center fw-semibold">
-                <i class="bi bi-box-arrow-in-right me-1"></i> Customer Login
-              </a>
-              <a href="{{ url_for('main.register') }}" class="btn btn-rml py-2 text-center fw-bold">
-                <i class="bi bi-person-plus me-1"></i> Register Account
-              </a>
+            <div class="py-5 text-center text-secondary">
+              <p class="mb-3">Explore our complete construction supply inventory online.</p>
+              <a href="{{ url_for('main.customer_catalog') }}" class="rml-pill-btn rml-pill-btn-dark">Browse Products</a>
             </div>
           {% endif %}
         </div>
-      </div>
+      </section>
 
-      <!-- Flash Messages Container -->
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-          <div class="container mt-3">
-            {% for category, msg in messages %}
-              <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-2" role="alert">
-                {{ msg }}
-                <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
-              </div>
+      <!-- =====================================================================
+           5. SPOTLIGHT – PRODUCT CATEGORY SHOWCASE GRID
+           ===================================================================== -->
+      <section class="rml-section rml-spotlight-section rml-reveal" id="spotlight" aria-labelledby="spotlightHeading">
+        <div class="rml-store-container">
+          <div class="rml-spotlight-header">
+            <h2 class="rml-spotlight-title" id="spotlightHeading">SPOTLIGHT</h2>
+            <p class="rml-spotlight-subtitle">
+              Everything you need for every stage of your construction project.
+            </p>
+          </div>
+
+          <div class="rml-spotlight-grid">
+            {% for cat in spotlight_categories %}
+              <a href="{{ cat.href }}" class="rml-spotlight-item">
+                <div class="rml-spotlight-thumb">
+                  <img src="{{ cat.image_url }}"
+                       alt="{{ cat.name }}"
+                       loading="lazy"
+                       onerror="this.src='{{ url_for('static', filename='images/products/cement-fortune.jpg') }}';">
+                </div>
+                <span class="rml-spotlight-label">{{ cat.name }}</span>
+              </a>
             {% endfor %}
           </div>
-        {% endif %}
-      {% endwith %}
-
-      <!-- =====================================================================
-           SECTION 2 – HERO SECTION (Figma Node 172:12909)
-           ===================================================================== -->
-      <header class="figma-landing-hero">
-        <div class="figma-landing-hero-content">
-          <div class="figma-landing-hero-tagline">
-            LIPA CITY, BATANGAS
-          </div>
-          <h1 class="figma-landing-hero-title">
-            RML Construction Supply
-          </h1>
-          <p class="figma-landing-hero-desc">
-            Cement, Steel Bars, Yero, and Plywood – Marine — delivered across Lipa City, Batangas.
-          </p>
-          <div class="figma-landing-hero-actions">
-            <a href="{{ url_for('main.customer_catalog') }}" class="figma-landing-btn-primary">
-              Browse Materials
-            </a>
-            <a href="#services" class="figma-landing-btn-secondary">
-              Get a Quote
-            </a>
-          </div>
-          <div class="figma-landing-hero-notice">
-            Confirm availability and delivery schedules before ordering.
-          </div>
-        </div>
-
-        <div class="figma-landing-hero-visual">
-          <img src="{{ url_for('static', filename='images/landing_steel_bars.png') }}"
-               alt="RML Steel bars and construction materials">
-        </div>
-      </header>
-
-      <!-- =====================================================================
-           SECTION 3 – SHOP BY CATEGORY (Figma Node 172:12910)
-           ===================================================================== -->
-      <section class="figma-landing-section" id="categories">
-        <h2 class="figma-landing-section-title">Shop by Category</h2>
-        <p class="figma-landing-section-subtitle">
-          Choose what you need and request delivery in minutes.
-        </p>
-
-        <div class="figma-landing-cat-grid">
-          <!-- 1. Cement -->
-          <a href="{{ url_for('main.customer_catalog', q='Cement') }}" class="figma-landing-cat-card">
-            <div class="figma-landing-cat-img-wrap">
-              <img src="{{ url_for('static', filename='images/landing_cement.png') }}" alt="Cement Visual">
-            </div>
-            <h3 class="figma-landing-cat-title">Cement</h3>
-            <p class="figma-landing-cat-desc">For concrete and masonry</p>
-            <div class="figma-landing-cat-btn">Browse materials</div>
-          </a>
-
-          <!-- 2. Steel Bars -->
-          <a href="{{ url_for('main.customer_catalog', q='Steel') }}" class="figma-landing-cat-card">
-            <div class="figma-landing-cat-img-wrap">
-              <img src="{{ url_for('static', filename='images/landing_steel_bars.png') }}" alt="Steel Bars Visual">
-            </div>
-            <h3 class="figma-landing-cat-title">Steel Bars</h3>
-            <p class="figma-landing-cat-desc">For reinforced structures</p>
-            <div class="figma-landing-cat-btn">Browse materials</div>
-          </a>
-
-          <!-- 3. Yero (Roofing) -->
-          <a href="{{ url_for('main.customer_catalog', q='Roof') }}" class="figma-landing-cat-card">
-            <div class="figma-landing-cat-img-wrap">
-              <img src="{{ url_for('static', filename='images/landing_roofing.png') }}" alt="Yero Roofing Visual">
-            </div>
-            <h3 class="figma-landing-cat-title">Yero</h3>
-            <p class="figma-landing-cat-desc">Roofing materials</p>
-            <div class="figma-landing-cat-btn">Browse materials</div>
-          </a>
-
-          <!-- 4. Plywood – Marine -->
-          <a href="{{ url_for('main.customer_catalog', q='Plywood') }}" class="figma-landing-cat-card">
-            <div class="figma-landing-cat-img-wrap">
-              <img src="{{ url_for('static', filename='images/landing_plywood.png') }}" alt="Plywood Marine Visual">
-            </div>
-            <h3 class="figma-landing-cat-title">Plywood – Marine</h3>
-            <p class="figma-landing-cat-desc">Sheets for your project</p>
-            <div class="figma-landing-cat-btn">Browse materials</div>
-          </a>
         </div>
       </section>
 
       <!-- =====================================================================
-           SECTION 4 – ABOUT RML (Figma Node 172:12911)
+           6. WHY CHOOSE RML CONSTRUCTION SUPPLY
            ===================================================================== -->
-      <section class="figma-landing-section figma-landing-section-bg-light" id="about">
-        <div class="figma-landing-about-flex">
-          <div class="figma-landing-about-img">
-            <img src="{{ url_for('static', filename='images/landing_cement.png') }}" alt="Cement in the RML warehouse">
-          </div>
-          <div class="figma-landing-about-content">
-            <h2 class="figma-landing-section-title">About RML</h2>
-            <h3 class="figma-landing-about-heading">
-              Local supply, dependable delivery, and transparent transactions.
-            </h3>
-            <p class="figma-landing-about-text">
-              We supply construction materials for residential and commercial projects—helping customers get the right materials at the right time with organized delivery scheduling.
-            </p>
-            <div class="figma-landing-about-brandtag">
-              RML Construction Supply &middot; Lipa &bull; Batangas
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- =====================================================================
-           SECTION 5 – HOW ORDERING WORKS (Figma Node 172:12912)
-           ===================================================================== -->
-      <section class="figma-landing-section">
-        <h2 class="figma-landing-section-title">From your materials list to your site</h2>
-        <p class="figma-landing-section-subtitle">
-          Three simple steps to order and receive your certified materials.
-        </p>
-
-        <div class="figma-landing-steps-grid">
-          <!-- Step 01 -->
-          <div class="figma-landing-step-card">
-            <div class="figma-landing-step-num">01</div>
-            <h3 class="figma-landing-step-title">Choose materials</h3>
-            <p class="figma-landing-step-desc">
-              Browse materials, inspect photos and select the right size.
-            </p>
+      <section class="rml-section rml-why-section rml-reveal" id="why-rml" aria-labelledby="whyRmlHeading">
+        <div class="rml-store-container">
+          <div class="rml-why-header">
+            <span class="rml-why-eyebrow">Built for Contractors, Builders &amp; Homeowners</span>
+            <h2 class="rml-display-heading" id="whyRmlHeading">WHY CHOOSE RML</h2>
           </div>
 
-          <!-- Step 02 -->
-          <div class="figma-landing-step-card">
-            <div class="figma-landing-step-num">02</div>
-            <h3 class="figma-landing-step-title">Review your order</h3>
-            <p class="figma-landing-step-desc">
-              Confirm quantities, delivery address and availability.
-            </p>
-          </div>
-
-          <!-- Step 03 -->
-          <div class="figma-landing-step-card">
-            <div class="figma-landing-step-num">03</div>
-            <h3 class="figma-landing-step-title">Pay and track</h3>
-            <p class="figma-landing-step-desc">
-              Choose cash or online QR payment, then follow your delivery.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- =====================================================================
-           SECTION 6 – SERVICE AREAS & CONTACT DETAILS (Figma Node 172:12913)
-           ===================================================================== -->
-      <section class="figma-landing-section figma-landing-section-bg-navy" id="services">
-        <h2 class="figma-landing-section-title">Service Areas &amp; Contact Details</h2>
-        <p class="figma-landing-section-subtitle">
-          Reach us for availability and delivery schedules.
-        </p>
-
-        <div class="figma-landing-coverage-grid">
-          <!-- Card 1: Lipa City -->
-          <div class="figma-landing-coverage-card">
-            <h3 class="figma-landing-coverage-title">Lipa City, Batangas</h3>
-            <div class="figma-landing-coverage-text">
-              <p class="mb-1 fw-medium">City-wide delivery &amp; nearby barangays</p>
-              <p class="mb-0 text-muted small">Delivery schedule by request</p>
-            </div>
-          </div>
-
-          <!-- Card 2: Batangas Province -->
-          <div class="figma-landing-coverage-card">
-            <h3 class="figma-landing-coverage-title">Batangas Province</h3>
-            <div class="figma-landing-coverage-text">
-              <p class="mb-1 fw-medium">Selected municipalities</p>
-              <p class="mb-0 text-muted small">Confirm coverage before ordering</p>
-            </div>
-          </div>
-        </div>
-
-        <p class="figma-landing-coverage-notice">
-          Send your materials list and site address to confirm availability, coverage and a delivery schedule.
-        </p>
-
-        <a href="{{ url_for('main.register') }}" class="figma-landing-btn-quote-full">
-          Contact RML for a quote
-        </a>
-      </section>
-
-      <!-- =====================================================================
-           SECTION 7 – CUSTOMER ACCESS (Figma Node 172:12914)
-           ===================================================================== -->
-      <section class="figma-landing-section" id="access">
-        <h2 class="figma-landing-section-title">Customer Login / Sign Up</h2>
-        <p class="figma-landing-section-subtitle">
-          Create an account to speed up future orders and manage delivery details.
-        </p>
-
-        <div class="figma-landing-access-grid">
-          <!-- Benefits Card -->
-          <div class="figma-landing-access-card">
-            <h3 class="figma-landing-access-title">Your project, in one place</h3>
-            <div class="figma-landing-access-list">
-              <div class="figma-landing-access-list-item">
-                <i class="bi bi-check-circle-fill"></i>
-                <span>Save delivery details</span>
+          <div class="rml-why-grid">
+            <!-- 1. Quality Products -->
+            <div class="rml-why-item">
+              <div class="rml-why-icon">
+                <i class="bi bi-patch-check"></i>
               </div>
-              <div class="figma-landing-access-list-item">
-                <i class="bi bi-check-circle-fill"></i>
-                <span>Review material selections</span>
-              </div>
-              <div class="figma-landing-access-list-item">
-                <i class="bi bi-check-circle-fill"></i>
-                <span>Track orders and payments</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Action Card -->
-          <div class="figma-landing-access-card justify-content-between">
-            <div>
-              <h3 class="figma-landing-access-title">Ready to get started?</h3>
-              <p class="text-muted small mt-2 mb-4">
-                Register a new customer account or sign in to manage your construction orders, delivery schedules, and receipts.
+              <h3 class="rml-why-title">Quality Products</h3>
+              <p class="rml-why-desc">
+                Certified cement, deformed steel bars, plywood, plumbing, and finishing supplies trusted for residential and commercial builds.
               </p>
             </div>
-            <div class="d-flex flex-column gap-2 w-100">
-              <a href="{{ url_for('main.register') }}" class="figma-landing-btn-access">
-                Register Customer Account &rarr;
-              </a>
-              <a href="{{ url_for('main.login') }}" class="figma-landing-btn-secondary text-center">
-                Already registered? Sign in &rarr;
-              </a>
+
+            <!-- 2. Competitive Prices -->
+            <div class="rml-why-item">
+              <div class="rml-why-icon">
+                <i class="bi bi-tag"></i>
+              </div>
+              <h3 class="rml-why-title">Competitive Prices</h3>
+              <p class="rml-why-desc">
+                Transparent depot pricing across individual units, size variations, and bulk truckload aggregates with zero hidden markups.
+              </p>
+            </div>
+
+            <!-- 3. Reliable Availability -->
+            <div class="rml-why-item">
+              <div class="rml-why-icon">
+                <i class="bi bi-boxes"></i>
+              </div>
+              <h3 class="rml-why-title">Reliable Availability</h3>
+              <p class="rml-why-desc">
+                Real-time stock visibility straight from our Lipa City warehouse so your project timeline stays on schedule.
+              </p>
+            </div>
+
+            <!-- 4. Convenient Shopping -->
+            <div class="rml-why-item">
+              <div class="rml-why-icon">
+                <i class="bi bi-truck"></i>
+              </div>
+              <h3 class="rml-why-title">Convenient Shopping</h3>
+              <p class="rml-why-desc">
+                Order online in minutes with scheduled Batangas fleet dispatch, live delivery tracking, and QR or Cash on Delivery payment.
+              </p>
             </div>
           </div>
         </div>
       </section>
 
       <!-- =====================================================================
-           SECTION 8 – CUSTOMER FEEDBACK (Figma Node 172:12915)
+           7. LARGE BOTTOM PROMOTIONAL BANNER
            ===================================================================== -->
-      <section class="figma-landing-section figma-landing-section-bg-light">
-        <h2 class="figma-landing-section-title">Customer Feedback</h2>
-        <p class="figma-landing-section-subtitle">
-          Real experiences from customers across Lipa, Batangas.
-        </p>
+      <section class="rml-section rml-promo-section rml-reveal" aria-labelledby="promoHeading">
+        <div class="rml-store-container">
+          <div class="rml-promo-banner">
+            <img src="{{ url_for('static', filename='images/landing_promo_cta.jpg') }}"
+                 alt="Modern concrete and structural steel building framework"
+                 class="rml-promo-banner-img"
+                 loading="lazy"
+                 onerror="this.src='{{ url_for('static', filename='images/landing_steel_bars.png') }}';">
+            <div class="rml-promo-banner-overlay"></div>
 
-        <div class="figma-landing-feedback-grid">
-          <!-- Marian S. -->
-          <div class="figma-landing-feedback-card">
-            <p class="figma-landing-feedback-quote">
-              &ldquo;Fast confirmation and the cement arrived on time. Great communication.&rdquo;
-            </p>
-            <div class="figma-landing-feedback-author">
-              <i class="bi bi-person-circle fs-5 text-secondary"></i>
-              <span>Marian S.</span>
-            </div>
-          </div>
-
-          <!-- Eugene R. -->
-          <div class="figma-landing-feedback-card">
-            <p class="figma-landing-feedback-quote">
-              &ldquo;Steel quality was consistent and delivery was smooth. Will order again.&rdquo;
-            </p>
-            <div class="figma-landing-feedback-author">
-              <i class="bi bi-person-circle fs-5 text-secondary"></i>
-              <span>Eugene R.</span>
-            </div>
-          </div>
-
-          <!-- Kaye L. -->
-          <div class="figma-landing-feedback-card">
-            <p class="figma-landing-feedback-quote">
-              &ldquo;Concrete mix was dependable and the staff helped us schedule correctly.&rdquo;
-            </p>
-            <div class="figma-landing-feedback-author">
-              <i class="bi bi-person-circle fs-5 text-secondary"></i>
-              <span>Kaye L.</span>
+            <div class="rml-promo-banner-content">
+              <h2 class="rml-promo-headline" id="promoHeading">LET'S BUILD SOMETHING GREAT.</h2>
+              <p class="rml-promo-desc">
+                Get the materials you need to bring your next construction project to life.
+              </p>
+              <a href="{{ url_for('main.customer_catalog') }}" class="rml-pill-btn rml-pill-btn-light">
+                SHOP ALL PRODUCTS
+              </a>
             </div>
           </div>
         </div>
       </section>
+    </main>
 
-      <!-- =====================================================================
-           SECTION 9 – FOOTER (Figma Node 172:12916)
-           ===================================================================== -->
-      <footer class="figma-landing-footer" id="contact">
-        <h3 class="figma-landing-footer-title">
-          RML Construction Supply &bull; Lipa, Batangas
-        </h3>
-        <p class="figma-landing-footer-text mb-1">
-          Materials: Cement &bull; Steel &bull; Aggregates &bull; Concrete
-        </p>
-        <p class="figma-landing-footer-text mb-1">
-          Contact: Call / Message for Quotes &middot; Business Hotline: 0917 555 0100 &middot; Email: logistics@rml.com
-        </p>
-        
-        <div class="figma-landing-footer-bottom">
+    <!-- =======================================================================
+         8. PROFESSIONAL FOOTER
+         ======================================================================= -->
+    <footer class="rml-store-footer" id="footer">
+      <div class="rml-store-container">
+        <div class="rml-footer-grid">
+          <!-- Column 1: Brand & Business Description -->
+          <div class="rml-footer-brand-col">
+            <a href="{{ url_for('main.home') }}" class="rml-footer-brand">
+              <span class="rml-store-brand-mark">RML</span>
+              <span class="rml-footer-brand-title">RML Construction Supply</span>
+            </a>
+            <p class="rml-footer-desc">
+              Your dependable partner for certified construction materials, hardware essentials, and scheduled site delivery across Lipa City and Batangas Province.
+            </p>
+            <div class="rml-footer-socials" aria-label="Social Media Links">
+              <a href="#footer" class="rml-footer-social-link" aria-label="Facebook"><i class="bi bi-facebook"></i></a>
+              <a href="mailto:logistics@rml.com" class="rml-footer-social-link" aria-label="Email Us"><i class="bi bi-envelope-fill"></i></a>
+              <a href="tel:09175550100" class="rml-footer-social-link" aria-label="Call Hotline"><i class="bi bi-telephone-fill"></i></a>
+            </div>
+          </div>
+
+          <!-- Column 2: Quick Navigation -->
           <div>
-            &copy; 2026 RML Construction Supply. All rights reserved.
+            <h3 class="rml-footer-heading">Quick Links</h3>
+            <ul class="rml-footer-list">
+              <li><a href="#top">Home</a></li>
+              <li><a href="{{ url_for('main.customer_catalog') }}">All Products</a></li>
+              <li><a href="#popular-supplies">Popular Supplies</a></li>
+              <li><a href="#spotlight">Spotlight Categories</a></li>
+              <li><a href="#why-rml">About RML</a></li>
+              {% if session.get('role') == 'customer' %}
+                <li><a href="{{ url_for('main.customer_dashboard') }}">Customer Dashboard</a></li>
+              {% else %}
+                <li><a href="{{ url_for('main.login') }}">Customer Sign In</a></li>
+                <li><a href="{{ url_for('main.register') }}">Create Account</a></li>
+              {% endif %}
+            </ul>
           </div>
-          <div class="d-flex align-items-center gap-3">
-            <a href="#" class="text-white-50 text-decoration-none" data-bs-toggle="modal" data-bs-target="#privacyModal">Privacy Policy</a>
-            <span>&middot;</span>
-            <a href="#" class="text-white-50 text-decoration-none" data-bs-toggle="modal" data-bs-target="#termsModal">Terms and Conditions</a>
+
+          <!-- Column 3: Product Categories -->
+          <div>
+            <h3 class="rml-footer-heading">Categories</h3>
+            <ul class="rml-footer-list">
+              <li><a href="{{ url_for('main.customer_catalog', category=1) }}">Cement &amp; Aggregates</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=3) }}">Steel Products</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=4) }}">Lumber &amp; Plywood</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', collection='roofing') }}">Roofing Materials</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=15) }}">Plumbing Supplies</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', collection='electrical') }}">Electrical Supplies</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=11) }}">Paint &amp; Finishing</a></li>
+            </ul>
+          </div>
+
+          <!-- Column 4: Contact Information -->
+          <div>
+            <h3 class="rml-footer-heading">Contact Us</h3>
+            <ul class="rml-footer-contact-list">
+              <li>
+                <i class="bi bi-geo-alt"></i>
+                <span>Lipa City, Batangas, Philippines</span>
+              </li>
+              <li>
+                <i class="bi bi-telephone"></i>
+                <a href="tel:09175550100">0917 555 0100</a>
+              </li>
+              <li>
+                <i class="bi bi-envelope"></i>
+                <a href="mailto:logistics@rml.com">logistics@rml.com</a>
+              </li>
+              <li>
+                <i class="bi bi-clock"></i>
+                <span>Mon &ndash; Sat: 7:00 AM &ndash; 5:00 PM</span>
+              </li>
+            </ul>
           </div>
         </div>
-      </footer>
 
-      <!-- Privacy Policy Modal -->
-      <div class="modal fade" id="privacyModal" tabindex="-1" aria-labelledby="privacyModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-          <div class="modal-content">
-            <div class="modal-header border-bottom">
-              <h5 class="modal-title fw-bold text-navy" id="privacyModalLabel">Privacy Policy</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body small text-muted">
-              <p><strong>RML Construction Supply</strong> values customer privacy and complies with the Data Privacy Act of 2012 (Republic Act No. 10173). Personal details provided during customer registration, such as contact numbers, email addresses, and delivery addresses, are securely processed solely for order fulfillment, payment verification, and fleet dispatch delivery services.</p>
-              <p class="mb-0">Delivery vehicle GPS telemetry is visible only to authorized accounts and is not shared with third parties.</p>
-            </div>
-            <div class="modal-footer border-top py-2">
-              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-            </div>
+        <div class="rml-footer-bottom">
+          <div class="rml-footer-copy">
+            <span>&copy; 2026 RML Construction Supply. All rights reserved.</span>
+            <span class="rml-footer-loc"><i class="bi bi-geo-alt-fill me-1"></i>Philippines</span>
+          </div>
+          <div class="rml-footer-legal">
+            <a href="#" data-bs-toggle="modal" data-bs-target="#privacyModal">Privacy Policy</a>
+            <a href="#" data-bs-toggle="modal" data-bs-target="#termsModal">Terms &amp; Conditions</a>
           </div>
         </div>
       </div>
+    </footer>
 
-      <!-- Terms and Conditions Modal -->
-      <div class="modal fade" id="termsModal" tabindex="-1" aria-labelledby="termsModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-          <div class="modal-content">
-            <div class="modal-header border-bottom">
-              <h5 class="modal-title fw-bold text-navy" id="termsModalLabel">Terms and Conditions</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body small text-muted">
-              <p><strong>1. Ordering &amp; Delivery Scheduling:</strong> All orders are subject to inventory availability and admin dispatch verification. Proposed delivery time slots (Morning or Afternoon) must be accepted by the customer before order confirmation.</p>
-              <p><strong>2. Payment Verification:</strong> For QR code or bank transfers, payment proofs must be verified by depot administration prior to delivery dispatch. Cash on Delivery (COD) is collected upon site arrival.</p>
-              <p class="mb-0"><strong>3. Unloading &amp; Site Access:</strong> The customer is responsible for ensuring clear, accessible roadways suitable for cargo and boom trucks at the specified delivery site.</p>
-            </div>
-            <div class="modal-footer border-top py-2">
-              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-            </div>
+    <!-- Privacy Policy Modal -->
+    <div class="modal fade" id="privacyModal" tabindex="-1" aria-labelledby="privacyModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title fw-bold text-navy" id="privacyModalLabel">Privacy Policy</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body small text-muted">
+            <p><strong>RML Construction Supply</strong> values customer privacy and complies with the Data Privacy Act of 2012 (Republic Act No. 10173). Personal details provided during customer registration, such as contact numbers, email addresses, and delivery addresses, are securely processed solely for order fulfillment, payment verification, and fleet dispatch delivery services.</p>
+            <p class="mb-0">Delivery vehicle GPS telemetry is visible only to authorized accounts and is not shared with third parties.</p>
+          </div>
+          <div class="modal-footer border-top py-2">
+            <button type="button" class="btn btn-dark btn-sm rounded-pill px-3" data-bs-dismiss="modal">Close</button>
           </div>
         </div>
       </div>
+    </div>
 
+    <!-- Terms and Conditions Modal -->
+    <div class="modal fade" id="termsModal" tabindex="-1" aria-labelledby="termsModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title fw-bold text-navy" id="termsModalLabel">Terms and Conditions</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body small text-muted">
+            <p><strong>1. Ordering &amp; Delivery Scheduling:</strong> All orders are subject to inventory availability and admin dispatch verification. Proposed delivery time slots (Morning or Afternoon) must be accepted by the customer before order confirmation.</p>
+            <p><strong>2. Payment Verification:</strong> For QR code or bank transfers, payment proofs must be verified by depot administration prior to delivery dispatch. Cash on Delivery (COD) is collected upon site arrival.</p>
+            <p class="mb-0"><strong>3. Unloading &amp; Site Access:</strong> The customer is responsible for ensuring clear, accessible roadways suitable for cargo and boom trucks at the specified delivery site.</p>
+          </div>
+          <div class="modal-footer border-top py-2">
+            <button type="button" class="btn btn-dark btn-sm rounded-pill px-3" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      (function () {
+        // 1. Sticky Header Subtle Elevation on Scroll
+        const header = document.getElementById('siteHeader');
+        if (header) {
+          window.addEventListener('scroll', function () {
+            header.classList.toggle('is-scrolled', window.scrollY > 12);
+          }, { passive: true });
+        }
+
+        // 2. Mobile Search Bar Toggle
+        const searchToggle = document.getElementById('mobileSearchToggle');
+        const searchBar = document.getElementById('mobileSearchBar');
+        const searchInput = document.getElementById('mobileSearchInput');
+        if (searchToggle && searchBar) {
+          searchToggle.addEventListener('click', function () {
+            const isHidden = searchBar.hasAttribute('hidden');
+            if (isHidden) {
+              searchBar.removeAttribute('hidden');
+              searchToggle.setAttribute('aria-expanded', 'true');
+              if (searchInput) searchInput.focus();
+            } else {
+              searchBar.setAttribute('hidden', '');
+              searchToggle.setAttribute('aria-expanded', 'false');
+            }
+          });
+        }
+
+        // 3. Close Mobile Drawer Automatically When Anchor Link Clicked
+        const mobileMenu = document.getElementById('rmlMobileMenu');
+        if (mobileMenu) {
+          mobileMenu.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+            anchor.addEventListener('click', function () {
+              if (window.bootstrap && window.bootstrap.Collapse) {
+                const instance = window.bootstrap.Collapse.getInstance(mobileMenu);
+                if (instance) instance.hide();
+              }
+            });
+          });
+        }
+
+        // 4. Horizontal Product Carousel Controls (Prev / Next + Scroll State)
+        const track = document.getElementById('popularCarouselTrack');
+        const prevBtn = document.getElementById('carouselPrevBtn');
+        const nextBtn = document.getElementById('carouselNextBtn');
+
+        function updateCarouselButtons() {
+          if (!track || !prevBtn || !nextBtn) return;
+          const maxScrollLeft = track.scrollWidth - track.clientWidth;
+          prevBtn.disabled = track.scrollLeft <= 4;
+          nextBtn.disabled = track.scrollLeft >= maxScrollLeft - 4;
+        }
+
+        function getScrollStep() {
+          if (!track) return 340;
+          const firstCard = track.querySelector('.rml-product-slide-card');
+          if (!firstCard) return Math.max(track.clientWidth * 0.8, 300);
+          const gap = parseFloat(window.getComputedStyle(track).columnGap || window.getComputedStyle(track).gap || '16') || 16;
+          const cardWidth = firstCard.getBoundingClientRect().width + gap;
+          const visibleCards = Math.max(1, Math.floor(track.clientWidth / cardWidth));
+          return cardWidth * Math.min(visibleCards, 3);
+        }
+
+        if (track && prevBtn && nextBtn) {
+          prevBtn.addEventListener('click', function () {
+            track.scrollBy({ left: -getScrollStep(), behavior: 'smooth' });
+          });
+          nextBtn.addEventListener('click', function () {
+            track.scrollBy({ left: getScrollStep(), behavior: 'smooth' });
+          });
+          track.addEventListener('scroll', updateCarouselButtons, { passive: true });
+          window.addEventListener('resize', updateCarouselButtons);
+          window.addEventListener('load', updateCarouselButtons);
+          updateCarouselButtons();
+        }
+
+        // 5. Subtle Section Reveal Animations (IntersectionObserver)
+        const revealEls = document.querySelectorAll('.rml-reveal');
+        if ('IntersectionObserver' in window && revealEls.length > 0) {
+          const observer = new IntersectionObserver(function (entries, obs) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                obs.unobserve(entry.target);
+              }
+            });
+          }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+          revealEls.forEach(function (el) {
+            observer.observe(el);
+          });
+        } else {
+          revealEls.forEach(function (el) {
+            el.classList.add('is-visible');
+          });
+        }
+      })();
+    </script>
   </body>
 </html>

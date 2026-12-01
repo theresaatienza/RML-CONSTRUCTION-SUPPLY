@@ -32,8 +32,11 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         resp = self.login_as("santos@example.com", "customer123")
         self.assertEqual(resp.status_code, 200)
         html = resp.data.decode("utf-8")
-        self.assertIn("Customer Portal", html)
-        self.assertIn("Welcome back, Santos Residence", html)
+        self.assertIn("CUSTOMER PORTAL", html)
+        self.assertIn("Welcome back, Santos!", html)
+        self.assertIn("Ready to build something great today?", html)
+        self.assertNotIn("Lipa City Distribution Hub", html)
+        self.assertNotIn("Monitor your orders, check admin delivery schedules", html)
 
         # Session verification
         with self.client.session_transaction() as sess:
@@ -53,12 +56,29 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.data.decode("utf-8")
 
-        # Must display customer name and metrics
-        self.assertIn("Welcome back, Monica", html)
+        # Must display simplified customer portal welcome banner with dynamic first name and metrics
+        self.assertIn("CUSTOMER PORTAL", html)
+        self.assertIn("Welcome back, Monica!", html)
+        self.assertIn("Ready to build something great today?", html)
+        self.assertNotIn("Lipa City Distribution Hub", html)
+        self.assertNotIn("Monitor your orders, check admin delivery schedules", html)
+        self.assertIn("Order Materials", html)
+        self.assertIn("My Orders", html)
+        self.assertIn("Track Deliveries", html)
+        self.assertIn("/customer/catalog", html)
+        self.assertIn("/customer/orders", html)
+        self.assertIn("/customer/tracking", html)
         self.assertIn("Total Orders", html)
         self.assertIn("Pending Orders", html)
         self.assertIn("In Processing", html)
         self.assertIn("Active Deliveries", html)
+
+        # Dynamic first-name extraction check across multi-word customer names
+        self.set_session(user_id=4, role="customer", user_name="John Doe", user_email="customer@rml.com")
+        resp_john = self.client.get("/customer/dashboard")
+        self.assertEqual(resp_john.status_code, 200)
+        self.assertIn("Welcome back, John!", resp_john.data.decode("utf-8"))
+        self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
 
         # CRITICAL: Must NOT contain editable profile fields or profile update forms on the dashboard
         self.assertNotIn('action="update_profile"', html)
@@ -132,14 +152,14 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         self.assertEqual(db_items[0]["quantity"], 5)
         conn.close()
 
-        # Step 4: Verify Cart page displays the item, price, subtotals, and delivery fee
+        # Step 4: Verify Cart page displays the item, price, subtotals, shipping fee, and ₱2,000 minimum notice
         resp_cart = self.client.get("/customer/cart")
         self.assertEqual(resp_cart.status_code, 200)
         html_cart = resp_cart.data.decode("utf-8")
         self.assertIn("KB Denatured Alcohol", html_cart)
         self.assertIn("Selected Materials", html_cart)
-        self.assertIn("Standard Delivery Fee", html_cart)
-        self.assertIn("Proceed to Checkout", html_cart)
+        self.assertIn("Estimated Shipping Fee", html_cart)
+        self.assertIn("Minimum Order", html_cart)
 
         # Step 5: Update quantity via cart_update
         resp_update = self.client.post("/customer/cart/update", data={"cart_item_id": cart_item_id, "quantity": 3}, follow_redirects=True)
@@ -206,8 +226,11 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         self.assertEqual(resp_empty_checkout.status_code, 200)
         self.assertIn("Your shopping cart is empty", resp_empty_checkout.data.decode("utf-8"))
 
-        # Step 2: Add 1 item 11 (KB Denatured Alcohol) to cart
-        self.client.post("/customer/cart/add", data={"product_id": 11, "quantity": 1}, follow_redirects=True)
+        # Step 2: Add 10 bags of Cement (product_id=175, ₱220 each = ₱2,200 subtotal >= ₱2,000 minimum)
+        conn = get_db()
+        orig_cement_stock = conn.execute("SELECT stock_quantity FROM products WHERE id = 175").fetchone()["stock_quantity"]
+        conn.close()
+        self.client.post("/customer/cart/add", data={"product_id": 175, "quantity": 10}, follow_redirects=True)
 
         # Step 3: Checkout page should now render properly with order review
         resp_checkout_get = self.client.get("/customer/checkout")
@@ -215,7 +238,7 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         html_checkout = resp_checkout_get.data.decode("utf-8")
         self.assertIn("Delivery &amp; Site Details", html_checkout)
         self.assertIn("Order Review", html_checkout)
-        self.assertIn("KB Denatured Alcohol", html_checkout)
+        self.assertIn("Cement", html_checkout)
         self.assertIn("Submit Order for Scheduling", html_checkout)
 
         test_order_id = None
@@ -247,16 +270,18 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
             conn.close()
 
         finally:
-            # Clean up test order to keep database pristine
+            # Clean up test order and restore exact cement stock to keep database pristine
+            conn = get_db()
             if test_order_id:
-                conn = get_db()
                 conn.execute("DELETE FROM order_items WHERE order_id = ?", (test_order_id,))
                 conn.execute("DELETE FROM deliveries WHERE order_id = ?", (test_order_id,))
                 conn.execute("DELETE FROM payments WHERE order_id = ?", (test_order_id,))
                 conn.execute("DELETE FROM notifications WHERE order_id = ?", (test_order_id,))
+                conn.execute("DELETE FROM inventory_logs WHERE remarks LIKE ?", (f"%{test_order_id}%",))
                 conn.execute("DELETE FROM orders WHERE id = ?", (test_order_id,))
-                conn.commit()
-                conn.close()
+            conn.execute("UPDATE products SET stock_quantity = ? WHERE id = 175", (orig_cement_stock,))
+            conn.commit()
+            conn.close()
 
     def test_06_and_07_viewing_order_history_and_details(self):
         """6 & 7. Viewing personal order history, details, and statuses."""
@@ -417,6 +442,98 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
         resp_driver = self.client.get("/driver/dashboard", follow_redirects=True)
         html_driver = resp_driver.data.decode("utf-8")
         self.assertIn("Access denied", html_driver)
+
+    def test_14_cart_distinct_product_counting(self):
+        """14. Cart badge and Selected Materials count distinct products, not total unit quantity."""
+        from app.services.cart_service import get_customer_cart_details
+
+        self.set_session(user_id=7, role="customer", user_name="Monica")
+
+        conn = get_db()
+        conn.execute("DELETE FROM cart_items WHERE user_id = 7")
+        conn.commit()
+        conn.close()
+
+        try:
+            # Scenario 1: 1 product with quantity 50 -> cart badge = 1, subtotal = 50 * 65.00 = 3,250.00
+            self.client.post("/customer/cart/add", data={"product_id": 12, "quantity": 50}, follow_redirects=True)
+
+            resp_cart = self.client.get("/customer/cart")
+            html_cart = resp_cart.data.decode("utf-8")
+            self.assertEqual(resp_cart.status_code, 200)
+            self.assertIn("Selected Materials (1)", html_cart)
+            self.assertIn("1 item (50 total units", html_cart)
+            self.assertIn("3,250.00", html_cart)
+
+            resp_catalog = self.client.get("/customer/catalog")
+            self.assertIn("Cart (1)", resp_catalog.data.decode("utf-8"))
+
+            resp_landing = self.client.get("/")
+            self.assertRegex(resp_landing.data.decode("utf-8"), r'class="rml-nav-cart-badge"[^>]*>\s*1\s*<')
+
+            # Scenario 2: 3 distinct products (qty 50, 10, 5) -> cart badge = 3 (not 65)
+            self.client.post("/customer/cart/add", data={"product_id": 13, "quantity": 10}, follow_redirects=True)
+            self.client.post("/customer/cart/add", data={"product_id": 167, "quantity": 5}, follow_redirects=True)
+
+            resp_cart = self.client.get("/customer/cart")
+            html_cart = resp_cart.data.decode("utf-8")
+            self.assertIn("Selected Materials (3)", html_cart)
+            self.assertIn("3 items (65 total units", html_cart)
+            # Subtotal = 50*65 + 10*45 + 5*95 = 3250 + 450 + 475 = 4,175.00
+            self.assertIn("4,175.00", html_cart)
+
+            resp_catalog = self.client.get("/customer/catalog")
+            self.assertIn("Cart (3)", resp_catalog.data.decode("utf-8"))
+
+            # Scenario 3: Adding an existing product again merges quantity without creating duplicate DB row
+            self.client.post("/customer/cart/add", data={"product_id": 12, "quantity": 5}, follow_redirects=True)
+            conn = get_db()
+            rows_p12 = conn.execute(
+                "SELECT id, quantity FROM cart_items WHERE user_id = 7 AND product_id = 12"
+            ).fetchall()
+            rows_p13 = conn.execute(
+                "SELECT id, quantity FROM cart_items WHERE user_id = 7 AND product_id = 13"
+            ).fetchone()
+            self.assertEqual(len(rows_p12), 1)
+            self.assertEqual(rows_p12[0]["quantity"], 55)
+
+            with self.app.test_request_context():
+                details_before = get_customer_cart_details(conn, 7)
+            conn.close()
+            self.assertEqual(details_before["distinct_items_count"], 3)
+            self.assertEqual(details_before["total_items_count"], 70)
+
+            # Scenario 4: Increasing/decreasing quantity keeps badge = 3 while updating financials
+            self.client.post(
+                "/customer/cart/update",
+                data={"cart_item_id": rows_p13["id"], "quantity": 20},
+                follow_redirects=True,
+            )
+            conn = get_db()
+            with self.app.test_request_context():
+                details_after_qty = get_customer_cart_details(conn, 7)
+            conn.close()
+            self.assertEqual(details_after_qty["distinct_items_count"], 3)
+            self.assertEqual(details_after_qty["total_items_count"], 80)
+            self.assertGreater(details_after_qty["subtotal"], details_before["subtotal"])
+            self.assertGreater(details_after_qty["total_amount"], details_before["total_amount"])
+
+            resp_catalog = self.client.get("/customer/catalog")
+            self.assertIn("Cart (3)", resp_catalog.data.decode("utf-8"))
+
+            # Scenario 5: Removing 1 product decreases cart count from 3 -> 2
+            self.client.post(f"/customer/cart/remove/{rows_p13['id']}", follow_redirects=True)
+            resp_cart_after = self.client.get("/customer/cart")
+            html_after = resp_cart_after.data.decode("utf-8")
+            self.assertIn("Selected Materials (2)", html_after)
+
+            resp_catalog_after = self.client.get("/customer/catalog")
+            self.assertIn("Cart (2)", resp_catalog_after.data.decode("utf-8"))
+        finally:
+            conn = get_db()
+            conn.execute("DELETE FROM cart_items WHERE user_id = 7")
+            conn.commit()
+            conn.close()
 
 
 if __name__ == "__main__":

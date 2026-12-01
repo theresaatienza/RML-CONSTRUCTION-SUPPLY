@@ -70,10 +70,12 @@ def api_gps_update(delivery_id=None):
     new_status = deliv["delivery_status"]
 
     # Auto-transition to en_route if start_transit requested or if authorized and starting movement
-    if start_transit or (new_status in ("assigned", "authorized", "loading") and start_transit):
+    if deliv["delivery_status"] not in ("delivered", "cancelled") and (start_transit or (new_status in ("assigned", "authorized", "loading") and start_transit)):
         new_status = "en_route"
         conn.execute("UPDATE deliveries SET delivery_status = 'en_route' WHERE id = ?", (del_id,))
         conn.execute("UPDATE orders SET order_status = 'out_for_delivery' WHERE id = ?", (deliv["order_id"],))
+        if deliv["truck_id"]:
+            conn.execute("UPDATE trucks SET status = 'in_transit' WHERE id = ? AND status != 'maintenance'", (deliv["truck_id"],))
         create_notification(
             conn,
             deliv["customer_id"],
@@ -162,10 +164,13 @@ def api_gps_track(delivery_id):
         conn.close()
         return jsonify({"ok": False, "error": "Delivery not found"}), 404
 
-    # Security check: Customer can only view their own order; Driver can view assigned; Admin can view all
+    # Security check: Customer can only view their own order; Driver can only view assigned; Admin/Staff can view all
     role = session.get("role")
     user_id = session.get("user_id")
     if role == "customer" and row["customer_id"] != user_id:
+        conn.close()
+        return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    if role == "driver" and row["driver_id"] != user_id:
         conn.close()
         return jsonify({"ok": False, "error": "Unauthorized"}), 403
 
@@ -243,7 +248,7 @@ def api_gps_order_location(order_id):
     row = conn.execute(
         """
         SELECT d.id, d.delivery_code, d.delivery_status, d.current_lat, d.current_lng, d.last_gps_update,
-               d.dest_lat, d.dest_lng, d.tracking_active,
+               d.dest_lat, d.dest_lng, d.tracking_active, d.driver_id,
                u.name AS driver_name, u.phone AS driver_phone,
                t.truck_code, t.plate_number,
                o.id AS order_id, o.order_code, o.delivery_address, o.customer_id
@@ -260,8 +265,11 @@ def api_gps_order_location(order_id):
         conn.close()
         return jsonify({"ok": False, "error": "No delivery registered for this order"}), 404
 
-    # Security check: Customer can only view their own order
+    # Security check: Customer can only view their own order; Driver can only view assigned delivery
     if session.get("role") == "customer" and row["customer_id"] != session.get("user_id"):
+        conn.close()
+        return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    if session.get("role") == "driver" and row["driver_id"] != session.get("user_id"):
         conn.close()
         return jsonify({"ok": False, "error": "Unauthorized"}), 403
 
@@ -304,8 +312,8 @@ def api_gps_get(delivery_id):
     row = conn.execute(
         """
         SELECT d.id, d.delivery_code, d.delivery_status, d.current_lat, d.current_lng, d.last_gps_update,
-               d.dest_lat, d.dest_lng, d.tracking_active,
-               u.name AS driver_name, t.truck_code, t.plate_number, o.order_code, o.delivery_address
+               d.dest_lat, d.dest_lng, d.tracking_active, d.driver_id,
+               u.name AS driver_name, t.truck_code, t.plate_number, o.order_code, o.delivery_address, o.customer_id
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
@@ -317,6 +325,12 @@ def api_gps_get(delivery_id):
     conn.close()
     if not row:
         return jsonify({"ok": False, "error": "Not found"}), 404
+    role = session.get("role")
+    uid = session.get("user_id")
+    if role == "customer" and row["customer_id"] != uid:
+        return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    if role == "driver" and row["driver_id"] != uid:
+        return jsonify({"ok": False, "error": "Unauthorized"}), 403
     return jsonify(dict(row))
 
 
@@ -496,7 +510,8 @@ def driver_schedule():
 
     query = """
         SELECT d.*, o.order_code, o.recipient_name, o.delivery_address, o.phone, o.order_status, o.total_amount,
-               t.truck_code, t.plate_number,
+               o.assigned_date, o.assigned_time_slot,
+               t.truck_code, t.plate_number, t.capacity AS truck_capacity,
                p.method AS payment_method, p.payment_status AS payment_status, p.amount AS payment_amount
         FROM deliveries d
         JOIN orders o ON d.order_id = o.id
@@ -504,26 +519,36 @@ def driver_schedule():
         LEFT JOIN payments p ON o.id = p.order_id
     """
     if session.get("role") == "admin":
-        deliveries = conn.execute(query + " ORDER BY d.id DESC").fetchall()
+        all_deliveries = conn.execute(query + " ORDER BY d.id DESC").fetchall()
     else:
-        deliveries = conn.execute(query + " WHERE d.driver_id = ? ORDER BY d.id DESC", (uid,)).fetchall()
+        all_deliveries = conn.execute(query + " WHERE d.driver_id = ? ORDER BY d.id DESC", (uid,)).fetchall()
 
-    delivered_count = sum(1 for d in deliveries if d["delivery_status"] == "delivered")
+    # Exclude cancelled orders/deliveries from active daily tasks while keeping history accessible
+    deliveries = [d for d in all_deliveries if d["delivery_status"] != "cancelled" and d["order_status"] not in ("cancelled", "rejected")]
+    delivered_history = [d for d in deliveries if d["delivery_status"] == "delivered"]
+    active_stops = [d for d in deliveries if d["delivery_status"] != "delivered"]
+
+    delivered_count = len(delivered_history)
     total_count = len(deliveries)
 
     # Find the current / next active delivery
     active_delivery = next(
-        (d for d in deliveries if d["delivery_status"] in ("en_route", "assigned", "authorized", "loading")),
-        deliveries[0] if deliveries else None,
+        (d for d in deliveries if d["delivery_status"] in ("en_route", "loading", "authorized", "assigned", "confirmed")),
+        None,
     )
+    primary_truck = next((d for d in deliveries if d["truck_code"]), None)
     conn.close()
 
     return render_template(
         "driver/schedule.html",
         deliveries=deliveries,
+        active_stops=active_stops,
+        delivered_history=delivered_history,
         delivered_count=delivered_count,
         total_count=total_count,
         active_delivery=active_delivery,
+        primary_truck=primary_truck,
+        today_label=datetime.now().strftime("%d %b %Y"),
     )
 
 
@@ -559,32 +584,54 @@ def driver_delivery_task(delivery_id):
     )
 
     if request.method == "POST":
+        if delivery_check["order_status"] in ("cancelled", "rejected") or delivery_check["delivery_status"] == "cancelled":
+            conn.close()
+            flash("Action blocked: This order has been cancelled and cannot be dispatched or modified.", "danger")
+            return redirect(url_for("main.driver_schedule"))
+
         action = request.form.get("action")
         if action == "update_status":
             new_status = request.form.get("delivery_status", "en_route")
+            if new_status not in ("loading", "en_route"):
+                conn.close()
+                flash("Invalid delivery status transition.", "danger")
+                return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+
+            if delivery_check["delivery_status"] == "delivered":
+                conn.close()
+                flash("This delivery has already been completed and cannot be reverted.", "warning")
+                return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
 
             # STRICT RESTRICTION: Driver CANNOT start delivery or load unless authorized by admin!
-            if not is_authorized and new_status in ("loading", "en_route"):
+            if not is_authorized:
                 conn.close()
                 flash("Dispatch Restricted: This delivery has NOT been authorized by the administrator. Driver cannot start delivery.", "danger")
                 return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
 
             conn.execute("UPDATE deliveries SET delivery_status = ? WHERE id = ?", (new_status, delivery_id))
-            if new_status == "en_route":
+            if new_status == "loading":
                 conn.execute(
-                    "UPDATE orders SET order_status = 'out_for_delivery' WHERE id = (SELECT order_id FROM deliveries WHERE id = ?)",
-                    (delivery_id,),
+                    "UPDATE orders SET order_status = 'ready_for_dispatch' WHERE id = ? AND order_status NOT IN ('out_for_delivery', 'delivered')",
+                    (delivery_check["order_id"],),
                 )
-                ord_cust = conn.execute("SELECT customer_id, order_code, id FROM orders WHERE id = (SELECT order_id FROM deliveries WHERE id = ?)", (delivery_id,)).fetchone()
-                if ord_cust:
-                    create_notification(
-                        conn,
-                        ord_cust["customer_id"],
-                        "Out for Delivery",
-                        f"Delivery truck is now en route with your materials for order {clean_order_code(ord_cust['order_code'])}. Live GPS tracking is active.",
-                        "delivery",
-                        ord_cust["id"],
+            elif new_status == "en_route":
+                conn.execute(
+                    "UPDATE orders SET order_status = 'out_for_delivery' WHERE id = ?",
+                    (delivery_check["order_id"],),
+                )
+                if delivery_check["truck_id"]:
+                    conn.execute(
+                        "UPDATE trucks SET status = 'in_transit' WHERE id = ? AND status != 'maintenance'",
+                        (delivery_check["truck_id"],),
                     )
+                create_notification(
+                    conn,
+                    delivery_check["customer_id"],
+                    "Out for Delivery",
+                    f"Delivery truck is now en route with your materials for order {clean_order_code(delivery_check['order_code'])}. Live GPS tracking is active.",
+                    "delivery",
+                    delivery_check["order_id"],
+                )
             conn.commit()
             flash(f"Delivery status updated to '{new_status.replace('_', ' ').title()}'.", "success")
 
@@ -594,7 +641,17 @@ def driver_delivery_task(delivery_id):
                 flash("Dispatch Restricted: Unauthorized delivery cannot be completed.", "danger")
                 return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
 
+            if delivery_check["delivery_status"] == "delivered":
+                conn.close()
+                flash("This delivery has already been confirmed as Delivered.", "info")
+                return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+
             recipient = request.form.get("recipient_received_by", "").strip()
+            if not recipient:
+                conn.close()
+                flash("Please enter the recipient's full name to confirm site delivery.", "warning")
+                return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+
             role = request.form.get("recipient_role", "").strip()
             notes = request.form.get("delivery_notes", "").strip()
             qty_recv = request.form.get("quantity_received", "").strip()
@@ -605,6 +662,7 @@ def driver_delivery_task(delivery_id):
                 """
                 UPDATE deliveries
                 SET delivery_status='delivered',
+                    tracking_active=0,
                     recipient_received_by=?,
                     recipient_role=?,
                     delivery_notes=?,
@@ -617,19 +675,28 @@ def driver_delivery_task(delivery_id):
                 (recipient, role, notes, qty_recv, completion_time, ack, delivery_id),
             )
             conn.execute(
-                "UPDATE orders SET order_status = 'delivered' WHERE id = (SELECT order_id FROM deliveries WHERE id = ?)",
-                (delivery_id,),
+                "UPDATE orders SET order_status = 'delivered' WHERE id = ?",
+                (delivery_check["order_id"],),
             )
-            ord_cust = conn.execute("SELECT customer_id, order_code, id FROM orders WHERE id = (SELECT order_id FROM deliveries WHERE id = ?)", (delivery_id,)).fetchone()
-            if ord_cust:
-                create_notification(
-                    conn,
-                    ord_cust["customer_id"],
-                    "Materials Delivered",
-                    f"Order {clean_order_code(ord_cust['order_code'])} has been successfully delivered and acknowledged on-site.",
-                    "delivery",
-                    ord_cust["id"],
-                )
+            if delivery_check["truck_id"]:
+                other_en_route = conn.execute(
+                    "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND id != ? AND delivery_status = 'en_route'",
+                    (delivery_check["truck_id"], delivery_id),
+                ).fetchone()[0]
+                if other_en_route == 0:
+                    conn.execute(
+                        "UPDATE trucks SET status = 'available' WHERE id = ? AND status != 'maintenance'",
+                        (delivery_check["truck_id"],),
+                    )
+
+            create_notification(
+                conn,
+                delivery_check["customer_id"],
+                "Materials Delivered",
+                f"Order {clean_order_code(delivery_check['order_code'])} has been successfully delivered and acknowledged on-site.",
+                "delivery",
+                delivery_check["order_id"],
+            )
 
             # NOTE: Delivery status and payment status are maintained independently.
             # Completing delivery on-site does NOT automatically mark payment as paid.

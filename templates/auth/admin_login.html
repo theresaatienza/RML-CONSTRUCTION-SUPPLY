@@ -1,48 +1,220 @@
 {% extends "base.html" %}
-{% block title %}Admin Login - RML Construction Supply{% endblock %}
+{% block title %}Administrator Login — RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="portal-login-page">
-  <div class="compact-portal-login">
-    <div class="mb-4">
-      <span class="badge text-bg-light border text-muted smaller mb-2">Admin / Staff Portal</span>
-      <h2 class="fw-bold text-navy mb-0" style="font-size: 1.5rem;">Admin sign in</h2>
+<div class="rml-auth-shell">
+  <!-- Left Side: Clean Solid Administrative Panel (Desktop) -->
+  <aside class="rml-auth-brand-panel rml-auth-brand-panel--admin" aria-label="RML Administration Overview">
+    <div class="rml-auth-panel-top">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-panel-logo">
+        <span class="rml-store-brand-mark">RML</span>
+        <span class="rml-auth-panel-logo-text">
+          <span class="rml-auth-panel-logo-name">RML Construction</span>
+          <span class="rml-auth-panel-logo-sub">Administration</span>
+        </span>
+      </a>
     </div>
 
-    <form method="POST" action="{{ url_for('main.admin_login') }}" id="adminLoginForm">
-      <div class="mb-3">
-        <label class="form-label" for="adminIdentifier">Staff ID or email</label>
-        <input type="text" name="identifier" id="adminIdentifier" class="form-control" required
-               placeholder="Enter your staff ID or email" value="{{ identifier_value or '' }}" autocomplete="username" autofocus>
+    <div class="rml-auth-panel-body">
+      <div class="rml-auth-role-pill">
+        <i class="bi bi-shield-lock-fill"></i>
+        <span>Operations &amp; Management</span>
       </div>
+      <h2 class="rml-auth-panel-headline">INVENTORY, ORDERS &amp;<br>DISPATCH CONTROL.</h2>
+      <p class="rml-auth-panel-desc">
+        Centralized administration workspace for managing customer orders, verifying payments, monitoring stock levels, and coordinating Batangas fleet deliveries.
+      </p>
+      <ul class="rml-auth-panel-points">
+        <li><i class="bi bi-clipboard2-check"></i><span>Order review, scheduling &amp; payment verification</span></li>
+        <li><i class="bi bi-boxes"></i><span>Warehouse inventory &amp; product catalog control</span></li>
+        <li><i class="bi bi-shield-check"></i><span>Role-verified access with rate-limited protection</span></li>
+      </ul>
+    </div>
 
-      <div class="mb-3">
-        <label class="form-label" for="adminPassword">Password</label>
-        <div class="input-group">
-          <input type="password" name="password" id="adminPassword" class="form-control" required
-                 placeholder="Enter your password" autocomplete="current-password">
-          <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('adminPassword', this)"
-                  aria-label="Show password" aria-pressed="false">
-            <i class="bi bi-eye"></i>
+    <div class="rml-auth-panel-foot">
+      <span>&copy; 2026 RML Construction Supply</span>
+      <span>Authorized Staff Console</span>
+    </div>
+  </aside>
+
+  <!-- Right Side: Clean White Administrator Login Card -->
+  <section class="rml-auth-form-stage">
+    <div class="rml-auth-stage-topbar">
+      <a href="{{ url_for('main.home') }}" class="rml-auth-back-link">
+        <i class="bi bi-arrow-left"></i>
+        <span>Back to Storefront</span>
+      </a>
+    </div>
+
+    <div class="rml-auth-card-wrap">
+      <div class="rml-auth-card">
+        <!-- RML Logo Positioned Above the Form -->
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <a href="{{ url_for('main.home') }}" class="rml-auth-card-brand mb-0" aria-label="RML Construction Supply Home">
+            <span class="rml-store-brand-mark">RML</span>
+            <span class="rml-auth-card-brand-name">RML Construction Supply</span>
+          </a>
+          <span class="rml-auth-card-badge rml-auth-card-badge--secure mb-0">
+            <i class="bi bi-lock-fill"></i> Restricted
+          </span>
+        </div>
+
+        <h1 class="rml-auth-heading">Administrator Login</h1>
+        <p class="rml-auth-subheading">
+          Access the RML Construction Supply administration portal.
+        </p>
+
+        <!-- Flash & Security Alerts -->
+        <div id="adminAlertContainer" aria-live="polite">
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show py-2 px-3 small mb-3 rounded-3" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
+        </div>
+
+        <form method="POST" action="{{ url_for('main.admin_login') }}" id="adminLoginForm" novalidate>
+          <!-- Admin Email or Staff ID -->
+          <div class="rml-auth-field">
+            <label class="rml-auth-label" for="adminIdentifier">Admin Email or Staff ID</label>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-person-badge rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="text"
+                     name="identifier"
+                     id="adminIdentifier"
+                     class="rml-auth-input"
+                     required
+                     placeholder="admin@rml.com or Staff ID"
+                     value="{{ identifier_value or '' }}"
+                     autocomplete="username"
+                     autofocus>
+            </div>
+            <div class="rml-auth-field-error" id="adminIdentifierError">Please enter your administrator email or Staff ID.</div>
+          </div>
+
+          <!-- Password -->
+          <div class="rml-auth-field">
+            <div class="rml-auth-label-row">
+              <label class="rml-auth-label" for="adminPassword">Password</label>
+              <button type="button"
+                      class="btn btn-link p-0 rml-auth-link border-0"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#adminRecoveryHelp"
+                      aria-expanded="false"
+                      aria-controls="adminRecoveryHelp">
+                Forgot password?
+              </button>
+            </div>
+            <div class="rml-auth-input-wrap">
+              <i class="bi bi-key rml-auth-input-icon" aria-hidden="true"></i>
+              <input type="password"
+                     name="password"
+                     id="adminPassword"
+                     class="rml-auth-input rml-auth-input--password"
+                     required
+                     placeholder="Enter your password"
+                     autocomplete="current-password">
+              <button type="button"
+                      class="rml-auth-pwd-toggle"
+                      onclick="togglePasswordVisibility('adminPassword', this)"
+                      aria-label="Show password"
+                      aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="rml-auth-field-error" id="adminPasswordError">Please enter your administrator password.</div>
+
+            <div class="collapse" id="adminRecoveryHelp">
+              <div class="rml-auth-help-collapse">
+                <strong>Administrator Credential Reset:</strong> For security compliance, staff and administrator passwords can only be reset by the primary System Administrator under <em>Access &amp; Roles</em> or via depot management (<a href="mailto:logistics@rml.com" class="text-dark fw-semibold">logistics@rml.com</a>).
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Login Button -->
+          <button type="submit" class="rml-auth-submit-btn rml-auth-submit-btn--admin mt-2" id="adminSubmitBtn">
+            <i class="bi bi-shield-lock" aria-hidden="true"></i>
+            <span>Login</span>
           </button>
+        </form>
+
+        <!-- Subtle Security Notice -->
+        <div class="rml-auth-security-note">
+          <i class="bi bi-shield-check" aria-hidden="true"></i>
+          <span>Authorized administrative and staff accounts only. Customer and driver credentials are not permitted on this console.</span>
+        </div>
+
+        <!-- Portal Switcher -->
+        <div class="rml-auth-portal-switcher" aria-label="Other Portals">
+          <a href="{{ url_for('main.login') }}">Customer Login</a>
+          <span>&middot;</span>
+          <a href="{{ url_for('main.driver_login') }}">Driver Portal</a>
         </div>
       </div>
-
-      <button type="submit" class="btn btn-navy w-100">Sign in</button>
-    </form>
-  </div>
+    </div>
+  </section>
 </div>
 
 <script>
 function togglePasswordVisibility(fieldId, btn) {
   const field = document.getElementById(fieldId);
+  if (!field) return;
   const icon = btn.querySelector('i');
   const isVisible = field.type === 'password';
   field.type = isVisible ? 'text' : 'password';
-  icon.classList.toggle('bi-eye', !isVisible);
-  icon.classList.toggle('bi-eye-slash', isVisible);
+  if (icon) {
+    icon.classList.toggle('bi-eye', !isVisible);
+    icon.classList.toggle('bi-eye-slash', isVisible);
+  }
   btn.setAttribute('aria-label', isVisible ? 'Hide password' : 'Show password');
   btn.setAttribute('aria-pressed', String(isVisible));
 }
+
+(function () {
+  const form = document.getElementById('adminLoginForm');
+  const idInput = document.getElementById('adminIdentifier');
+  const pwdInput = document.getElementById('adminPassword');
+  const idErr = document.getElementById('adminIdentifierError');
+  const pwdErr = document.getElementById('adminPasswordError');
+  const submitBtn = document.getElementById('adminSubmitBtn');
+
+  function clearErr(input, errEl) {
+    input.classList.remove('is-invalid');
+    if (errEl) errEl.classList.remove('is-visible');
+  }
+
+  if (idInput) idInput.addEventListener('input', function () { clearErr(idInput, idErr); });
+  if (pwdInput) pwdInput.addEventListener('input', function () { clearErr(pwdInput, pwdErr); });
+
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      let valid = true;
+      if (!(idInput.value || '').trim()) {
+        idInput.classList.add('is-invalid');
+        idErr.classList.add('is-visible');
+        valid = false;
+      }
+      if (!pwdInput.value) {
+        pwdInput.classList.add('is-invalid');
+        pwdErr.classList.add('is-visible');
+        valid = false;
+      }
+      if (!valid) {
+        e.preventDefault();
+        (idInput.classList.contains('is-invalid') ? idInput : pwdInput).focus();
+        return;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Authenticating...</span>';
+      }
+    });
+  }
+})();
 </script>
 {% endblock %}

@@ -1,15 +1,42 @@
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import flash, redirect, request, session, url_for
+from app.models.database import get_db
+
+
+def _verify_live_session_user():
+    """Verify the session user still exists and is active in the database, syncing live role."""
+    uid = session.get("user_id")
+    if not uid:
+        return None
+    conn = get_db()
+    user = conn.execute(
+        "SELECT id, name, email, role, is_active FROM users WHERE id = ?",
+        (uid,),
+    ).fetchone()
+    conn.close()
+    if not user or not user["is_active"]:
+        session.clear()
+        return None
+    if session.get("role") != user["role"]:
+        session["role"] = user["role"]
+    if user["name"] and session.get("user_name") != user["name"]:
+        session["user_name"] = user["name"]
+    return user
 
 
 def login_required(role=None):
-    """Ensure user is logged in, verify role, and prevent cross-portal access."""
+    """Ensure user is logged in, active in DB, verify role, and prevent cross-portal access."""
     def decorator(f):
         @wraps(f)
         def wrapped(*args, **kwargs):
-            if "user_id" not in session:
-                flash("Please sign in to continue.", "warning")
+            had_session = "user_id" in session
+            live_user = _verify_live_session_user()
+            if not live_user:
+                if had_session:
+                    flash("Your session ended because this account is inactive or suspended.", "danger")
+                else:
+                    flash("Please sign in to continue.", "warning")
                 if role in ("admin", "staff"):
                     return redirect(url_for("main.admin_login"))
                 elif role == "driver":
@@ -20,7 +47,7 @@ def login_required(role=None):
                         next_target = next_target[:-1]
                     return redirect(url_for("main.login", next=next_target))
 
-            user_role = session.get("role")
+            user_role = live_user["role"]
             if role:
                 if role in ("admin", "staff"):
                     if user_role not in ("admin", "staff"):
@@ -143,13 +170,13 @@ def log_access_event(conn, action, affected_user, performed_by_id, performed_by_
 def customer_required(f):
     @wraps(f)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+        live_user = _verify_live_session_user()
+        if not live_user:
             flash("Please sign in to continue.", "warning")
             return redirect(url_for("main.login"))
-        if session.get("role") not in ("customer", "admin"):
-            flash("Customer access required.", "danger")
+        if live_user["role"] != "customer":
+            flash("Customer account access required.", "danger")
             return redirect(url_for("main.home"))
         return f(*args, **kwargs)
 
     return wrapped
-

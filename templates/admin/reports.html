@@ -170,7 +170,7 @@
 </div>
 
 <!-- KPI Cards -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-3">
   <div class="col-12 col-md-4">
     <div class="card border-0 shadow-sm p-3 rounded-3 h-100 bg-white">
       <div class="d-flex align-items-center justify-content-between mb-2">
@@ -180,7 +180,7 @@
         </div>
       </div>
       <div class="fs-2 fw-bold text-rml mb-1">&#8369;{{ "{:,.2f}".format(total_sales) }}</div>
-      <div class="small text-muted">Excludes rejected orders</div>
+      <div class="small text-muted">Confirmed paid &amp; verified orders (excludes cancelled/unpaid)</div>
     </div>
   </div>
   <div class="col-12 col-md-4">
@@ -192,7 +192,7 @@
         </div>
       </div>
       <div class="fs-2 fw-bold text-warning mb-1">{{ low_stock_items|length }}</div>
-      <div class="small text-muted">Requires stock replenishment</div>
+      <div class="small text-muted">{{ total_active_products or 0 }} active SKUs &middot; {{ "{:,}".format(total_inventory_units or 0) }} total yard units</div>
     </div>
   </div>
   <div class="col-12 col-md-4">
@@ -204,7 +204,33 @@
         </div>
       </div>
       <div class="fs-2 fw-bold text-dark mb-1">{{ orders|length }}</div>
-      <div class="small text-muted">In selected report interval</div>
+      <div class="small text-muted">{{ completed_orders_count or 0 }} delivered &middot; {{ pending_orders_count or 0 }} active &middot; {{ cancelled_orders_count or 0 }} cancelled</div>
+    </div>
+  </div>
+</div>
+
+<!-- Secondary Operational Breakdown Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-6">
+    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
+      <div class="fw-bold small text-dark mb-2"><i class="bi bi-truck text-rml me-1"></i> Delivery Performance Summary</div>
+      <div class="d-flex justify-content-between flex-wrap gap-2 small">
+        <span>Total Scheduled: <strong>{{ delivery_stats.total_deliveries if delivery_stats else 0 }}</strong></span>
+        <span class="text-success">Completed: <strong>{{ delivery_stats.completed_deliveries if delivery_stats else 0 }}</strong></span>
+        <span class="text-primary">Active / Pending: <strong>{{ delivery_stats.active_deliveries if delivery_stats else 0 }}</strong></span>
+        <span class="text-danger">Cancelled: <strong>{{ delivery_stats.cancelled_deliveries if delivery_stats else 0 }}</strong></span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-md-6">
+    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
+      <div class="fw-bold small text-dark mb-2"><i class="bi bi-credit-card text-rml me-1"></i> Payment Reconciliation Summary</div>
+      <div class="d-flex justify-content-between flex-wrap gap-2 small">
+        <span class="text-success">Verified / Paid: <strong>{{ payment_stats.paid_count if payment_stats else 0 }}</strong></span>
+        <span class="text-warning-emphasis">Pending / COD Due: <strong>{{ payment_stats.pending_count if payment_stats else 0 }}</strong></span>
+        <span class="text-danger">Rejected: <strong>{{ payment_stats.rejected_count if payment_stats else 0 }}</strong></span>
+        <span class="text-secondary">Refunded: <strong>{{ payment_stats.refunded_count if payment_stats else 0 }}</strong></span>
+      </div>
     </div>
   </div>
 </div>
@@ -239,8 +265,8 @@
           <td>{{ o.customer_name or o.recipient_name }}</td>
           <td class="small text-muted">{{ o.created_at }}</td>
           <td>
-            <span class="badge {% if o.order_status in ('approved', 'in_transit', 'delivered') %}badge-instock{% elif o.order_status == 'rejected' %}badge-danger{% else %}badge-check{% endif %} text-uppercase">
-              {{ o.order_status }}
+            <span class="badge {% if o.order_status in ('approved', 'payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered') %}badge-instock{% elif o.order_status in ('cancelled', 'rejected', 'payment_rejected') %}badge-danger{% else %}badge-check{% endif %} text-uppercase">
+              {{ o.order_status|replace('_', ' ') }}
             </span>
           </td>
           <td>
@@ -318,9 +344,14 @@
             <strong>PDF / Print Document</strong>
           </div>
         </div>
-        <button onclick="window.print()" class="btn btn-rml w-100 py-2 fw-semibold">
-          <i class="bi bi-printer me-1"></i> Print / Download PDF
-        </button>
+        <div class="d-grid gap-2">
+          <a href="{{ url_for('main.admin_reports_export', start_date=start_date, end_date=end_date) }}" class="btn btn-outline-dark py-2 fw-semibold">
+            <i class="bi bi-filetype-csv me-1"></i> Download CSV Ledger
+          </a>
+          <button onclick="window.print()" class="btn btn-rml py-2 fw-semibold">
+            <i class="bi bi-printer me-1"></i> Print / Download PDF
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -1,18 +1,26 @@
 from datetime import datetime
 import random
 import re
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.models import get_db, create_notification, sync_customer_notifications
+from app.models import (
+    get_db,
+    create_notification,
+    sync_customer_notifications,
+    deduct_order_inventory,
+    restore_order_inventory,
+)
 from app.routes import main_bp
 from app.services import (
+    VEHICLE_CATEGORY_LABELS,
     expire_stale_reservations,
     find_and_reserve_delivery_slot,
     get_customer_cart_details,
 )
 from app.utils import (
     clean_order_code,
+    extract_first_name,
     format_notification_time,
     get_notification_date_group,
     login_required,
@@ -67,10 +75,15 @@ def customer_dashboard():
         (user_id,),
     ).fetchone()[0]
 
+    customer_first_name = extract_first_name(
+        customer["name"] if customer else session.get("user_name")
+    )
+
     conn.close()
     return render_template(
         "customer/dashboard.html",
         customer=customer,
+        customer_first_name=customer_first_name,
         total_orders_count=total_orders_count,
         pending_orders_count=pending_orders_count,
         processing_orders_count=processing_orders_count,
@@ -189,8 +202,11 @@ def customer_tracking():
 
     active_deliveries = [
         d for d in deliveries
-        if (d["delivery_status"] in ("en_route", "loading", "ready_for_dispatch", "authorized", "proposed", "assigned")
-            or d["order_status"] in ("ready_for_dispatch", "out_for_delivery", "in_transit", "scheduled", "schedule_confirmed"))
+        if d["order_status"] not in ("cancelled", "rejected", "delivered")
+        and (
+            d["delivery_status"] in ("en_route", "loading", "ready_for_dispatch", "authorized", "confirmed", "proposed", "assigned")
+            or d["order_status"] in ("ready_for_dispatch", "out_for_delivery", "in_transit", "scheduled", "schedule_confirmed", "pending_payment_verification", "payment_verified")
+        )
     ]
     completed_deliveries = [
         d for d in deliveries
@@ -316,6 +332,16 @@ def customer_cart():
         vat_amount=cart_data["vat_amount"],
         total_amount=cart_data["total_amount"],
         total_items_count=cart_data["total_items_count"],
+        has_out_of_stock=cart_data.get("has_out_of_stock", False),
+        min_order_amount=cart_data["min_order_amount"],
+        meets_min_order=cart_data["meets_min_order"],
+        min_order_shortfall=cart_data["min_order_shortfall"],
+        load_profile=cart_data["load_profile"],
+        distance_km=cart_data["distance_km"],
+        suitable_methods=cart_data["suitable_methods"],
+        selected_method=cart_data["selected_method"],
+        can_schedule=cart_data["can_schedule"],
+        unschedulable_reason=cart_data["unschedulable_reason"],
     )
 
 
@@ -333,12 +359,32 @@ def customer_catalog():
             next_target = next_target[:-1]
         return redirect(url_for("main.login", next=next_target))
 
+    conn_chk = get_db()
+    active_cust = conn_chk.execute("SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1", (session["user_id"],)).fetchone()
+    conn_chk.close()
+    if not active_cust:
+        session.clear()
+        flash("Your session ended because this account is inactive or suspended.", "danger")
+        return redirect(url_for("main.login"))
+
     search = request.args.get("q", "").strip() or request.args.get("search", "").strip()
     category_id = request.args.get("category", "").strip()
+    collection = request.args.get("collection", "").strip().lower()
+    focus_product_id = request.args.get("product", "").strip()
     stock_filter = request.args.get("stock", "").strip()
     sort_filter = request.args.get("sort", "").strip()
     min_price = request.args.get("min_price", "").strip()
     max_price = request.args.get("max_price", "").strip()
+
+    collection_labels = {
+        "materials": "Building Materials",
+        "tools": "Tools & Site Equipment",
+        "roofing": "Roofing Materials",
+        "electrical": "Electrical Supplies",
+        "construction-tools": "Construction Tools",
+        "hardware": "Hardware & Fasteners",
+        "safety": "Safety Equipment",
+    }
 
     conn = get_db()
     categories = conn.execute(
@@ -358,11 +404,25 @@ def customer_catalog():
     """
     params = []
     if search:
-        query += " AND (p.name LIKE ? OR p.description LIKE ?)"
-        params.extend([f"%{search}%", f"%{search}%"])
+        query += " AND (p.name LIKE ? OR p.description LIKE ? OR c.name LIKE ?)"
+        params.extend([f"%{search}%", f"%{search}%", f"%{search}%"])
     if category_id:
         query += " AND p.category_id = ?"
         params.append(category_id)
+    if collection == "materials":
+        query += " AND p.category_id IN (1, 2, 3, 4)"
+    elif collection == "tools":
+        query += " AND p.category_id IN (13, 16)"
+    elif collection == "roofing":
+        query += " AND p.name IN ('Yero', 'Plain Sheet', 'ElastoSeal', 'Vulcaseal')"
+    elif collection == "electrical":
+        query += " AND (p.category_id IN (5, 14) OR p.name = 'E Tape')"
+    elif collection == "construction-tools":
+        query += " AND p.name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush', 'Bistayan')"
+    elif collection == "hardware":
+        query += " AND (p.category_id IN (12, 13) OR p.name = 'Bisagra')"
+    elif collection == "safety":
+        query += " AND p.name IN ('Helmet', 'Rubber Gloves')"
     if stock_filter == "instock":
         query += " AND p.stock_quantity > 0"
     if min_price:
@@ -429,6 +489,9 @@ def customer_catalog():
         search=search,
         q=search,
         selected_category=category_id,
+        selected_collection=collection,
+        selected_collection_label=collection_labels.get(collection, ""),
+        focus_product_id=focus_product_id,
         stock_filter=stock_filter,
         sort_filter=sort_filter,
         min_price=min_price,
@@ -487,16 +550,18 @@ def cart_add():
         flash(f"Sorry, {display_name} is currently out of stock.", "warning")
         return redirect(request.referrer or url_for("main.customer_catalog"))
 
+    prod_id_int = int(prod["id"])
+
     # Check if item is already in user's cart in database
     if var_id_int:
         existing = conn.execute(
             "SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ? AND variation_id = ?",
-            (user_id, product_id, var_id_int)
+            (user_id, prod_id_int, var_id_int)
         ).fetchone()
     else:
         existing = conn.execute(
             "SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ? AND variation_id IS NULL",
-            (user_id, product_id)
+            (user_id, prod_id_int)
         ).fetchone()
 
     if existing:
@@ -652,23 +717,102 @@ def cart_clear():
     return redirect(url_for("main.customer_cart"))
 
 
+@main_bp.route("/api/shipping/quote", methods=["POST"])
+@login_required("customer")
+def api_shipping_quote():
+    """Calculate real-time driving distance, suitable vehicle categories, and shipping fees for checkout."""
+    user_id = session.get("user_id")
+    payload = request.get_json(silent=True) or request.form or {}
+    address = (payload.get("address") or "").strip()
+    preferred_cat = (payload.get("vehicle_category") or "").strip().lower() or None
+
+    conn = get_db()
+    cart_data = get_customer_cart_details(
+        conn,
+        user_id,
+        address_override=address or "Lipa City, Batangas",
+        preferred_vehicle_category=preferred_cat,
+    )
+    conn.close()
+
+    return jsonify({
+        "ok": True,
+        "subtotal": cart_data["subtotal"],
+        "min_order_amount": cart_data["min_order_amount"],
+        "meets_min_order": cart_data["meets_min_order"],
+        "distance_km": cart_data["distance_km"],
+        "total_weight_kg": cart_data["load_profile"]["total_weight_kg"],
+        "can_schedule": cart_data["can_schedule"],
+        "unschedulable_reason": cart_data["unschedulable_reason"],
+        "suitable_methods": cart_data["suitable_methods"],
+        "selected_method": cart_data["selected_method"],
+        "delivery_fee": cart_data["delivery_fee"],
+        "vat_amount": cart_data["vat_amount"],
+        "total_amount": cart_data["total_amount"],
+    })
+
+
 @main_bp.route("/customer/checkout", methods=["GET", "POST"])
 @login_required("customer")
 def customer_checkout():
     user_id = session.get("user_id")
     conn = get_db()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    default_addr = (user["address"] if user and user["address"] else "Lipa City, Batangas")
 
-    cart_data = get_customer_cart_details(conn, user_id)
+    requested_addr = request.form.get("delivery_address", "").strip() if request.method == "POST" else default_addr
+    requested_cat = request.form.get("vehicle_category", "").strip().lower() if request.method == "POST" else None
+
+    cart_data = get_customer_cart_details(
+        conn,
+        user_id,
+        address_override=requested_addr or default_addr,
+        preferred_vehicle_category=requested_cat or None,
+    )
     cart_items = cart_data["items"]
     subtotal = cart_data["subtotal"]
     delivery_fee = cart_data["delivery_fee"]
     vat_amount = cart_data["vat_amount"]
     total_amount = cart_data["total_amount"]
+    min_order_amount = cart_data["min_order_amount"]
 
     if not cart_items:
         conn.close()
         flash("Your shopping cart is empty. Browse our catalog and add construction materials to get started.", "warning")
         return redirect(url_for("main.customer_cart"))
+
+    if cart_data.get("has_out_of_stock"):
+        conn.close()
+        flash("One or more items in your cart are currently out of stock. Please remove unavailable items before checking out.", "danger")
+        return redirect(url_for("main.customer_cart"))
+
+    # Strict ₱2,000 minimum online order requirement across ALL vehicle types (based on product subtotal before shipping)
+    if not cart_data["meets_min_order"]:
+        conn.close()
+        flash(
+            f"Minimum online order is ₱{min_order_amount:,.2f} (product subtotal before shipping fees) for all delivery vehicles, including motorcycle and truck delivery. Your current subtotal is ₱{subtotal:,.2f}.",
+            "warning",
+        )
+        return redirect(url_for("main.customer_cart"))
+
+    def _render_checkout():
+        return render_template(
+            "customer/checkout.html",
+            cart_items=cart_items,
+            subtotal=subtotal,
+            delivery_fee=delivery_fee,
+            vat_amount=vat_amount,
+            total_amount=total_amount,
+            user=user,
+            min_order_amount=min_order_amount,
+            load_profile=cart_data["load_profile"],
+            distance_km=cart_data["distance_km"],
+            suitable_methods=cart_data["suitable_methods"],
+            selected_method=cart_data["selected_method"],
+            can_schedule=cart_data["can_schedule"],
+            unschedulable_reason=cart_data["unschedulable_reason"],
+            ineligible_reasons=cart_data["delivery_eval"]["ineligible_reasons"],
+        )
 
     if request.method == "POST":
         recipient_name = request.form.get("recipient_name", "").strip()
@@ -676,22 +820,51 @@ def customer_checkout():
         delivery_address = request.form.get("delivery_address", "").strip()
         special_instructions = request.form.get("special_instructions", "").strip()
 
-        if not recipient_name or not delivery_address:
-            flash("Please provide recipient name and delivery address.", "warning")
-            user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not recipient_name or not delivery_address or not phone:
+            flash("Please provide recipient name, contact phone number, and delivery address.", "warning")
             conn.close()
-            return render_template(
-                "customer/checkout.html",
-                cart_items=cart_items,
-                subtotal=subtotal,
-                delivery_fee=delivery_fee,
-                vat_amount=vat_amount,
-                total_amount=total_amount,
-                user=user,
-            )
+            return _render_checkout()
 
-        # Automatic Delivery Availability Check & Proposal
-        proposed_slot = find_and_reserve_delivery_slot(conn)
+        is_phone_valid, clean_phone = validate_ph_phone(phone)
+        if not is_phone_valid:
+            flash("Please enter a valid Philippine mobile number (e.g., 09171234567 or +639171234567).", "warning")
+            conn.close()
+            return _render_checkout()
+        phone = clean_phone
+
+        # Validate vehicle eligibility & capacity for this order and destination
+        suitable_keys = {m["category_key"] for m in cart_data["suitable_methods"]}
+        if requested_cat and requested_cat not in suitable_keys:
+            reject_why = cart_data["delivery_eval"]["ineligible_reasons"].get(
+                requested_cat,
+                "Selected vehicle category cannot accommodate this order.",
+            )
+            flash(f"Delivery Vehicle Restriction: {reject_why}", "danger")
+            conn.close()
+            return _render_checkout()
+
+        if not cart_data["can_schedule"] or not cart_data["selected_method"]:
+            flash(
+                cart_data["unschedulable_reason"]
+                or "This order cannot currently be scheduled for delivery because no suitable vehicle is available.",
+                "danger",
+            )
+            conn.close()
+            return _render_checkout()
+
+        chosen_method = cart_data["selected_method"]
+        chosen_category = chosen_method["category_key"]
+        distance_info = cart_data["delivery_eval"]["distance_info"]
+        delivery_fee = round(float(chosen_method["shipping_fee"]), 2)
+        total_amount = round(subtotal + delivery_fee + vat_amount, 2)
+
+        # Automatic Delivery Availability & Suitable Vehicle Proposal
+        proposed_slot = find_and_reserve_delivery_slot(
+            conn,
+            required_category=chosen_category,
+            allowed_vehicle_ids=chosen_method["fitting_unit_ids"],
+            load_profile=cart_data["load_profile"],
+        )
 
         if proposed_slot:
             order_status = "awaiting_confirmation"
@@ -699,128 +872,137 @@ def customer_checkout():
             assigned_date = proposed_slot["assigned_date"]
             assigned_time_slot = proposed_slot["assigned_time_slot"]
             reservation_expires_at = proposed_slot["expires_at"]
-            flash(
-                f"Your order has been submitted! We automatically proposed the next available delivery schedule: "
+            success_msg = (
+                f"Your order has been submitted ({chosen_method['display_name']} · {distance_info['distance_km']:.2f} km)! "
+                f"We automatically proposed the next available delivery schedule: "
                 f"{assigned_date} ({assigned_time_slot}). Please review and accept this schedule within "
-                f"{proposed_slot['timeout_hours']} hours to proceed to payment.",
-                "success",
+                f"{proposed_slot['timeout_hours']} hours to proceed to payment."
             )
+            success_cat = "success"
         else:
             order_status = "pending_scheduling"
             schedule_status = "unassigned"
             assigned_date = None
             assigned_time_slot = None
             reservation_expires_at = None
-            flash(
-                "Your order has been submitted! All immediate delivery schedules are currently fully booked. "
-                "Our administrator will review your order and assign a delivery schedule as soon as capacity opens.",
-                "info",
+            success_msg = (
+                f"Your order has been submitted ({chosen_method['display_name']})! All immediate schedule windows for this vehicle class are currently booked. "
+                "Our administrator will assign a delivery schedule as soon as capacity opens."
             )
+            success_cat = "info"
 
-        order_code = f"#{random.randint(1053, 9999)}"
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO orders (
-                order_code, customer_id, recipient_name, phone, delivery_address,
-                special_instructions, subtotal, delivery_fee, vat_amount, total_amount,
-                order_status, schedule_status, assigned_date, assigned_time_slot,
-                reservation_expires_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                order_code,
-                user_id,
-                recipient_name,
-                phone,
-                delivery_address,
-                special_instructions,
-                subtotal,
-                delivery_fee,
-                vat_amount,
-                total_amount,
-                order_status,
-                schedule_status,
-                assigned_date,
-                assigned_time_slot,
-                reservation_expires_at,
-            ),
-        )
-        order_id = cur.lastrowid
+        while True:
+            order_code = f"#{random.randint(1053, 9999)}"
+            if not conn.execute("SELECT id FROM orders WHERE order_code = ?", (order_code,)).fetchone():
+                break
 
-        for item in cart_items:
-            var_id = item["variation_id"]
-            var_name = item["variation_name"]
+        try:
+            cur = conn.cursor()
             cur.execute(
                 """
-                INSERT INTO order_items (order_id, product_id, variation_id, variation_name, quantity, unit_price, subtotal)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO orders (
+                    order_code, customer_id, recipient_name, phone, delivery_address,
+                    special_instructions, subtotal, delivery_fee, vat_amount, total_amount,
+                    order_status, schedule_status, assigned_date, assigned_time_slot,
+                    reservation_expires_at, stock_deducted, stock_restored,
+                    vehicle_category, delivery_distance_km, total_weight_kg, dest_lat, dest_lng
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
                 """,
-                (order_id, item["product_id"], var_id, var_name, item["quantity"], item["price"], item["line_total"]),
+                (
+                    order_code,
+                    user_id,
+                    recipient_name,
+                    phone,
+                    delivery_address,
+                    special_instructions,
+                    subtotal,
+                    delivery_fee,
+                    vat_amount,
+                    total_amount,
+                    order_status,
+                    schedule_status,
+                    assigned_date,
+                    assigned_time_slot,
+                    reservation_expires_at,
+                    chosen_category,
+                    distance_info["distance_km"],
+                    cart_data["load_profile"]["total_weight_kg"],
+                    distance_info["dest_lat"],
+                    distance_info["dest_lng"],
+                ),
             )
-            # Deduct stock
-            if var_id:
+            order_id = cur.lastrowid
+
+            for item in cart_items:
                 cur.execute(
-                    "UPDATE product_variations SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?",
-                    (item["quantity"], var_id),
+                    """
+                    INSERT INTO order_items (order_id, product_id, variation_id, variation_name, quantity, unit_price, subtotal)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (order_id, item["product_id"], item["variation_id"], item["variation_name"], item["quantity"], item["price"], item["line_total"]),
                 )
-            cur.execute(
-                "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?",
-                (item["quantity"], item["product_id"]),
-            )
 
-        if proposed_slot:
-            while True:
-                d_code = f"DLV-{datetime.now().strftime('%m%d')}-{random.randint(1000, 9999)}"
-                if not conn.execute("SELECT id FROM deliveries WHERE delivery_code = ?", (d_code,)).fetchone():
-                    break
-            cur.execute(
-                """
-                INSERT INTO deliveries (
-                    delivery_code, order_id, driver_id, truck_id, delivery_window,
-                    delivery_status, current_lat, current_lng
-                ) VALUES (?, ?, ?, ?, ?, 'proposed', 13.9411, 121.1631)
-                """,
-                (d_code, order_id, proposed_slot["driver_id"], proposed_slot["truck_id"], assigned_time_slot),
-            )
+            deduct_order_inventory(conn, order_id, actor_id=user_id, reason_prefix="Checkout")
 
-        create_notification(
-            conn,
-            user_id,
-            "Order Submitted Successfully",
-            f"Order {order_code} for ₱{total_amount:,.2f} has been submitted and is queued for scheduling.",
-            "order",
-            order_id,
-        )
-        if proposed_slot:
+            if proposed_slot:
+                while True:
+                    d_code = f"DLV-{datetime.now().strftime('%m%d')}-{random.randint(1000, 9999)}"
+                    if not conn.execute("SELECT id FROM deliveries WHERE delivery_code = ?", (d_code,)).fetchone():
+                        break
+                cur.execute(
+                    """
+                    INSERT INTO deliveries (
+                        delivery_code, order_id, driver_id, truck_id, delivery_window,
+                        delivery_status, current_lat, current_lng, dest_lat, dest_lng,
+                        estimated_distance_km, vehicle_category
+                    ) VALUES (?, ?, ?, ?, ?, 'proposed', 13.9411, 121.1631, ?, ?, ?, ?)
+                    """,
+                    (
+                        d_code,
+                        order_id,
+                        proposed_slot["driver_id"],
+                        proposed_slot["truck_id"],
+                        assigned_time_slot,
+                        distance_info["dest_lat"],
+                        distance_info["dest_lng"],
+                        distance_info["distance_km"],
+                        chosen_category,
+                    ),
+                )
+
             create_notification(
                 conn,
                 user_id,
-                "Delivery Schedule Proposed",
-                f"Delivery schedule for order {order_code} has been proposed: {assigned_date} ({assigned_time_slot}). Please review and accept.",
-                "schedule",
+                "Order Submitted Successfully",
+                f"Order {order_code} ({chosen_method['display_name']}, ₱{total_amount:,.2f}) has been submitted.",
+                "order",
                 order_id,
             )
+            if proposed_slot:
+                create_notification(
+                    conn,
+                    user_id,
+                    "Delivery Schedule Proposed",
+                    f"Delivery schedule for order {order_code} has been proposed: {assigned_date} ({assigned_time_slot}). Please review and accept.",
+                    "schedule",
+                    order_id,
+                )
 
-        # Clear customer's shopping cart in database and session only after order is placed
-        cur.execute("DELETE FROM cart_items WHERE user_id = ?", (user_id,))
-        session.pop("cart", None)
+            cur.execute("DELETE FROM cart_items WHERE user_id = ?", (user_id,))
+            session.pop("cart", None)
 
-        conn.commit()
-        conn.close()
-        return redirect(url_for("main.customer_order_confirmation", order_id=order_id))
+            conn.commit()
+            conn.close()
+            flash(success_msg, success_cat)
+            return redirect(url_for("main.customer_order_confirmation", order_id=order_id))
+        except ValueError as stock_err:
+            conn.rollback()
+            conn.close()
+            flash(str(stock_err), "danger")
+            return redirect(url_for("main.customer_cart"))
 
-    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     conn.close()
-    return render_template(
-        "customer/checkout.html",
-        cart_items=cart_items,
-        subtotal=subtotal,
-        delivery_fee=delivery_fee,
-        vat_amount=vat_amount,
-        total_amount=total_amount,
-        user=user,
-    )
+    return _render_checkout()
 
 
 @main_bp.route("/customer/orders/<int:order_id>/confirmation")
@@ -850,7 +1032,7 @@ def customer_order_confirmation(order_id):
 
     delivery = conn.execute(
         """
-        SELECT d.*, u.name AS driver_name, t.truck_code, t.plate_number
+        SELECT d.*, u.name AS driver_name, t.truck_code, t.plate_number, t.vehicle_category AS fleet_category, t.vehicle_name
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
@@ -865,6 +1047,7 @@ def customer_order_confirmation(order_id):
         order=order,
         items=items,
         delivery=delivery,
+        vehicle_labels=VEHICLE_CATEGORY_LABELS,
     )
 
 
@@ -923,6 +1106,12 @@ def customer_payment(order_id):
             return redirect(url_for("main.customer_payment", order_id=order_id, step=2, method=method))
 
         elif action == "review_receipt":
+            ref_val = (request.form.get("reference_number", "").strip() or request.form.get("reference_no", "").strip())
+            if method == "qr" and len(ref_val) < 4:
+                conn.close()
+                flash("Please provide a valid QR payment reference number (at least 4 characters).", "warning")
+                return redirect(url_for("main.customer_payment", order_id=order_id, step=2, method=method))
+
             # Pass details in session temporarily for preview
             session["payment_draft"] = {
                 "order_id": order_id,
@@ -930,10 +1119,10 @@ def customer_payment(order_id):
                 "payer_name": request.form.get("payer_name", "").strip() or order["recipient_name"],
                 "mobile_number": request.form.get("mobile_number", "").strip() or order["phone"],
                 "bank_used": request.form.get("bank_used", "").strip(),
-                "reference_number": request.form.get("reference_number", "").strip() or request.form.get("reference_no", "").strip(),
+                "reference_number": ref_val,
                 "receipt_note": request.form.get("receipt_note", "").strip(),
                 "payment_datetime": request.form.get("payment_datetime", "").strip() or datetime.now().strftime("%d %b %Y · %I:%M %p"),
-                "amount": float(request.form.get("amount", order["total_amount"]) or order["total_amount"]),
+                "amount": float(order["total_amount"]),
             }
             conn.close()
             return redirect(url_for("main.customer_payment", order_id=order_id, step=3, method=method))
@@ -942,12 +1131,17 @@ def customer_payment(order_id):
             draft = session.pop("payment_draft", {})
             payer_name = draft.get("payer_name") or request.form.get("payer_name") or order["recipient_name"]
             bank_used = draft.get("bank_used") or request.form.get("bank_used", "")
-            ref = draft.get("reference_number") or request.form.get("reference_number") or request.form.get("reference_no", "")
+            ref = (draft.get("reference_number") or request.form.get("reference_number") or request.form.get("reference_no", "")).strip()
             note = draft.get("receipt_note") or request.form.get("receipt_note", "")
+
+            if method == "qr" and len(ref) < 4:
+                conn.close()
+                flash("A valid QR transaction reference number is required to submit online payment.", "danger")
+                return redirect(url_for("main.customer_payment", order_id=order_id, step=2, method="qr"))
 
             if method == "cash":
                 ref = ref or f"COD-{clean_order_code(order['order_code']).replace('#', '')}"
-                new_payment_status = "payment_due"
+                new_payment_status = "pending"
                 flash_msg = "Cash on Delivery arrangement confirmed! Awaiting administrator approval before release for delivery."
             else:
                 new_payment_status = "pending_verification"
@@ -1136,33 +1330,34 @@ def customer_cancel_order(order_id):
         (cancellation_reason, order_id),
     )
 
-    # 2. Release assigned delivery resources (truck & driver)
+    # 2. Release assigned delivery resources (truck & driver) while preserving audit trail
     delivery = conn.execute("SELECT * FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
     if delivery:
         if delivery["truck_id"]:
             other_active = conn.execute(
-                "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND id != ? AND delivery_status IN ('assigned', 'loading', 'en_route')",
+                "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND id != ? AND delivery_status IN ('assigned', 'authorized', 'loading', 'en_route')",
                 (delivery["truck_id"], delivery["id"]),
             ).fetchone()[0]
             if other_active == 0:
                 conn.execute("UPDATE trucks SET status = 'available' WHERE id = ?", (delivery["truck_id"],))
-        conn.execute("DELETE FROM deliveries WHERE id = ?", (delivery["id"],))
+        conn.execute("UPDATE deliveries SET delivery_status = 'cancelled', tracking_active = 0 WHERE id = ?", (delivery["id"],))
 
-    # 3. Restore inventory if stock was previously deducted
-    logs = conn.execute(
-        "SELECT * FROM inventory_logs WHERE remarks LIKE ?",
-        (f"%Order {clean_order_code(order['order_code'])}%",),
-    ).fetchall()
-    if logs:
-        order_items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-        for item in order_items:
+    # 3. Restore inventory atomically if stock was previously deducted (including variations)
+    restore_order_inventory(conn, order_id, actor_id=session.get("user_id"), reason="Customer Cancelled")
+
+    # 4. Handle associated payment record cleanly
+    payment = conn.execute("SELECT * FROM payments WHERE order_id = ?", (order_id,)).fetchone()
+    if payment:
+        now_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if payment["payment_status"] in ("verified", "paid"):
             conn.execute(
-                "UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?",
-                (item["quantity"], item["product_id"]),
+                "UPDATE payments SET receipt_note = COALESCE(receipt_note, '') || ? WHERE id = ?",
+                (f" [FLAGGED FOR REFUND REVIEW: Order cancelled on {now_time}]", payment["id"]),
             )
+        elif payment["payment_status"] in ("pending", "pending_verification", "payment_due", "unpaid"):
             conn.execute(
-                "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'stock_in', ?, ?, ?)",
-                (item["product_id"], item["quantity"], f"Cancelled Order {clean_order_code(order['order_code'])} stock restored", session.get("user_id")),
+                "UPDATE payments SET payment_status = 'failed', receipt_note = COALESCE(receipt_note, '') || ? WHERE id = ?",
+                (f" [Voided upon order cancellation on {now_time}]", payment["id"]),
             )
 
     create_notification(
@@ -1248,9 +1443,40 @@ def customer_payment_history():
     return render_template("customer/payment_history.html", payments=payments)
 
 
-@main_bp.route("/customer/support")
+@main_bp.route("/customer/support", methods=["GET", "POST"])
 @login_required("customer")
 def customer_support():
+    if request.method == "POST":
+        subject = request.form.get("subject", "").strip() or "Customer Support Inquiry"
+        order_ref = request.form.get("order_code", "").strip()
+        message = request.form.get("message", "").strip()
+        if not message:
+            flash("Please enter your message or inquiry details before submitting.", "warning")
+            return redirect(url_for("main.customer_support"))
+
+        conn = get_db()
+        cust = conn.execute("SELECT id, name, email FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+        admins = conn.execute("SELECT id FROM users WHERE role = 'admin' AND is_active = 1").fetchall()
+        ref_str = f" (Order {order_ref})" if order_ref else ""
+        for adm in admins:
+            create_notification(
+                conn,
+                adm["id"],
+                f"Support Inquiry: {subject}",
+                f"From {cust['name']} ({cust['email']}){ref_str}: {message}",
+                "general",
+            )
+        create_notification(
+            conn,
+            session["user_id"],
+            "Support Request Received",
+            f"We received your inquiry '{subject}'{ref_str}. Our Lipa depot team will assist you shortly.",
+            "general",
+        )
+        conn.commit()
+        conn.close()
+        flash("Your inquiry has been submitted to RML Construction Supply support.", "success")
+        return redirect(url_for("main.customer_support"))
     return render_template("customer/support.html")
 
 

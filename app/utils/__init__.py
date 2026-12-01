@@ -9,6 +9,7 @@ from app.utils.helpers import (
     _validate_ph_phone,
     _validate_name,
     _validate_id_number,
+    extract_first_name,
 )
 from app.utils.security import (
     login_required,
@@ -30,6 +31,7 @@ __all__ = [
     "_validate_ph_phone",
     "_validate_name",
     "_validate_id_number",
+    "extract_first_name",
     "login_required",
     "customer_required",
     "check_login_rate_limit",

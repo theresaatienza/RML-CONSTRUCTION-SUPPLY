@@ -276,6 +276,21 @@
                     <i class="bi bi-eye me-1"></i>Details
                   </button>
 
+                  <!-- Edit Account Button -->
+                  <button type="button"
+                          class="btn btn-outline-primary btn-sm px-2 py-1 rounded-2"
+                          onclick="openEditAccountModal(this)"
+                          data-id="{{ u.id }}"
+                          data-staffid="{{ u.staff_id or '' }}"
+                          data-name="{{ u.name }}"
+                          data-email="{{ u.email }}"
+                          data-phone="{{ u.phone or '' }}"
+                          data-address="{{ u.address or '' }}"
+                          data-role="{{ u.role }}"
+                          title="Edit account profile or reset password">
+                    <i class="bi bi-pencil me-1"></i>Edit
+                  </button>
+
                   <!-- Suspend / Activate Action Button -->
                   {% if is_self %}
                     <button type="button"
@@ -778,6 +793,63 @@
 </div>
 
 <!-- ================================================================= -->
+<!-- MODAL: EDIT USER ACCOUNT                                          -->
+<!-- ================================================================= -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="{{ url_for('main.admin_access') }}" class="modal-content border-0 shadow">
+      <input type="hidden" name="action" value="edit_user">
+      <input type="hidden" name="target_tab" value="accounts">
+      <input type="hidden" name="user_id" id="editUserId" value="">
+
+      <div class="modal-header border-bottom">
+        <h5 class="modal-title fw-bold text-dark" id="editUserModalLabel">Edit Account Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-4">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold text-secondary">Full Name *</label>
+          <input type="text" name="name" id="editUserName" class="form-control" required>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold text-secondary">Email Address *</label>
+            <input type="email" name="email" id="editUserEmail" class="form-control" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold text-secondary">Phone Number</label>
+            <input type="tel" name="phone" id="editUserPhone" class="form-control" placeholder="0917 555 0100">
+          </div>
+        </div>
+
+        <div class="mb-3" id="editStaffIdGroup">
+          <label class="form-label small fw-semibold text-secondary">Staff ID</label>
+          <input type="text" name="staff_id" id="editUserStaffId" class="form-control" placeholder="RML-DRV-021">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold text-secondary">Address / Depot</label>
+          <input type="text" name="address" id="editUserAddress" class="form-control" placeholder="Default site or depot address">
+        </div>
+
+        <div class="mb-1">
+          <label class="form-label small fw-semibold text-secondary">Reset Password (Optional)</label>
+          <input type="password" name="new_password" id="editUserPassword" class="form-control" placeholder="Leave blank to keep current password">
+          <small class="text-muted">Minimum 8 characters if resetting password.</small>
+        </div>
+      </div>
+
+      <div class="modal-footer border-top bg-light">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-rml btn-sm px-4">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ================================================================= -->
 <!-- MODAL: CONFIRM ACTION (SUSPEND / ACTIVATE)                         -->
 <!-- ================================================================= -->
 <div class="modal fade" id="confirmActionModal" tabindex="-1" aria-labelledby="confirmActionModalLabel" aria-hidden="true">
@@ -975,6 +1047,39 @@
     nextLi.innerHTML = `<button class="page-link" type="button" aria-label="Next">&raquo;</button>`;
     nextLi.onclick = () => { if (currentPage < totalPages) { currentPage++; applyFilters(); } };
     nav.appendChild(nextLi);
+  }
+
+  // -------------------------------------------------------------
+  // Edit Account Modal Populator
+  // -------------------------------------------------------------
+  function openEditAccountModal(btn) {
+    const id = btn.getAttribute('data-id');
+    const staffid = btn.getAttribute('data-staffid') || '';
+    const name = btn.getAttribute('data-name') || '';
+    const email = btn.getAttribute('data-email') || '';
+    const phone = btn.getAttribute('data-phone') || '';
+    const address = btn.getAttribute('data-address') || '';
+    const role = btn.getAttribute('data-role') || 'customer';
+
+    document.getElementById('editUserId').value = id;
+    document.getElementById('editUserName').value = name;
+    document.getElementById('editUserEmail').value = email;
+    document.getElementById('editUserPhone').value = phone;
+    document.getElementById('editUserAddress').value = address;
+    document.getElementById('editUserStaffId').value = staffid;
+    document.getElementById('editUserPassword').value = '';
+
+    const staffGroup = document.getElementById('editStaffIdGroup');
+    if (staffGroup) {
+      if (role === 'customer') {
+        staffGroup.classList.add('d-none');
+      } else {
+        staffGroup.classList.remove('d-none');
+      }
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('editUserModal'));
+    modal.show();
   }
 
   // -------------------------------------------------------------

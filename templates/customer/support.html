@@ -62,11 +62,11 @@
         <span class="smaller text-muted">We usually reply within one business day</span>
       </div>
 
-      <form onsubmit="event.preventDefault(); alert('Thank you! Your inquiry has been submitted. Our logistics coordinator will reply via your account email.'); this.reset();">
+      <form method="POST" action="{{ url_for('main.customer_support') }}">
         <div class="row g-3">
           <div class="col-md-6">
             <label class="figma-auth-label" for="supportTopic">Topic <span class="text-danger">*</span></label>
-            <select class="form-select" id="supportTopic" required>
+            <select class="form-select" id="supportTopic" name="topic" required>
               <option value="" selected disabled>Select assistance topic...</option>
               <option value="order">Order Inquiry / Modification</option>
               <option value="delivery">Delivery Scheduling &amp; Truck Access</option>
@@ -78,17 +78,17 @@
 
           <div class="col-md-6">
             <label class="figma-auth-label" for="supportOrderNo">Order Number (Optional)</label>
-            <input type="text" id="supportOrderNo" class="figma-auth-input" placeholder="#RML-9042">
+            <input type="text" id="supportOrderNo" name="order_code" class="figma-auth-input" placeholder="#RML-9042">
           </div>
 
           <div class="col-12">
             <label class="figma-auth-label" for="supportSubject">Subject <span class="text-danger">*</span></label>
-            <input type="text" id="supportSubject" class="figma-auth-input" required placeholder="Briefly describe your concern">
+            <input type="text" id="supportSubject" name="subject" class="figma-auth-input" required placeholder="Briefly describe your concern">
           </div>
 
           <div class="col-12">
             <label class="figma-auth-label" for="supportMessage">Message <span class="text-danger">*</span></label>
-            <textarea id="supportMessage" class="form-control" rows="4" required placeholder="Include relevant order or job site details and how our team can help you..."></textarea>
+            <textarea id="supportMessage" name="message" class="form-control" rows="4" required placeholder="Include relevant order or job site details and how our team can help you..."></textarea>
           </div>
 
           <div class="col-12">

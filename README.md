@@ -114,13 +114,14 @@ The application initializes and migrates its database automatically on startup v
 
 ## Running the Flask Application
 
-From the project root directory:
+Activate the virtual environment from the project root directory and run `run.py` (which replaced the legacy `app.py` entry point when `app/` became a Python package):
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 python run.py
 ```
 
-*(On Windows, you can also double-click or run `.\run_app.bat`.)*
+*(Alternatively, run via Flask CLI with `python -m flask run`, or on Windows launch `.\run_app.bat`.)*
 
 The server starts on `http://127.0.0.1:5000`:
 - **Customer Portal / Landing:** `http://127.0.0.1:5000/`

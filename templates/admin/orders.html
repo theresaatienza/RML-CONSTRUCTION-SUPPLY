@@ -1,18 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Order Processing · RML Construction Supply{% endblock %}
+{% block title %}Orders Management &middot; RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-  <div class="text-muted small">Ops Console &middot; Orders</div>
-  <h2 class="fw-bold mb-1">Order Processing &amp; Dispatch Scheduling</h2>
-  <p class="text-muted small">Review incoming orders, verify stock availability, assign delivery schedules, and authorize dispatches.</p>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+  <div>
+    <div class="text-muted small">Operations Console &middot; Orders Management</div>
+    <h2 class="fw-bold mb-1">Orders &amp; Dispatch Workflow</h2>
+    <p class="text-muted small mb-0">Manage order confirmation, fleet scheduling, dispatch authorization, and delivery progress across every stage.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="btn btn-outline-primary btn-sm fw-semibold">
+      <i class="bi bi-shield-check me-1"></i> Payment Verification ({{ counts.payment_verification }})
+    </a>
+    <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-rml btn-sm fw-semibold">
+      <i class="bi bi-truck me-1"></i> Fleet &amp; Deliveries
+    </a>
+  </div>
 </div>
 
-<!-- Workflow Tabs -->
-<ul class="nav nav-pills mb-3 flex-wrap gap-1">
+<!-- 8-Stage Clean Workflow Tabs -->
+<ul class="nav nav-pills mb-3 flex-wrap gap-1" role="tablist">
   <li class="nav-item">
-    <a class="nav-link {% if tab in ('pending', 'pending_scheduling') %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='pending') }}">
-      Pending Scheduling ({{ counts.pending }})
+    <a class="nav-link {% if tab == 'payment_verification' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='payment_verification') }}">
+      Payment Verification ({{ counts.payment_verification }})
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'confirmed' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='confirmed') }}">
+      Confirmed Orders ({{ counts.confirmed }})
     </a>
   </li>
   <li class="nav-item">
@@ -21,27 +36,22 @@
     </a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% if tab == 'awaiting_confirmation' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='awaiting_confirmation') }}">
-      Awaiting Confirmation ({{ counts.awaiting_confirmation }})
+    <a class="nav-link {% if tab == 'ready_for_dispatch' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='ready_for_dispatch') }}">
+      Ready for Dispatch ({{ counts.ready_for_dispatch }})
     </a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% if tab == 'payment_verification' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='payment_verification') }}">
-      Payment Verification ({{ counts.payment_verification }})
+    <a class="nav-link {% if tab == 'in_transit' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='in_transit') }}">
+      In Transit ({{ counts.in_transit }})
     </a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% if tab == 'ready_authorization' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='ready_authorization') }}">
-      Ready for Authorization ({{ counts.ready_authorization }})
+    <a class="nav-link {% if tab == 'completed' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='completed') }}">
+      Completed ({{ counts.completed }})
     </a>
   </li>
   <li class="nav-item">
-    <a class="nav-link {% if tab in ('scheduled', 'ready', 'ready_for_dispatch') %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='scheduled') }}">
-      Dispatched / In Transit ({{ counts.scheduled }})
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab in ('cancelled', 'rejected') %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='cancelled') }}">
+    <a class="nav-link {% if tab == 'cancelled' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_orders', tab='cancelled') }}">
       Cancelled ({{ counts.cancelled }})
     </a>
   </li>
@@ -52,131 +62,192 @@
   </li>
 </ul>
 
+{% if tab == 'payment_verification' %}
+<div class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3">
+  <span class="small text-muted">
+    <i class="bi bi-shield-check text-primary me-1"></i>
+    Customer payments are reviewed, approved, or rejected in the dedicated <strong>Payment Verification</strong> workspace to avoid duplicate payment actions.
+  </span>
+  <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="btn btn-sm btn-primary fw-semibold">
+    Open Payments Workspace &rarr;
+  </a>
+</div>
+{% endif %}
+
 <div class="card border-0 shadow-sm mb-4 overflow-hidden">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.3px;">
         <tr>
-          <th>Order</th>
+          <th class="ps-3">Order Number</th>
           <th>Customer</th>
-          <th>Assigned Delivery Schedule</th>
-          <th>Total</th>
-          <th>Payment</th>
+          <th>Order Date</th>
+          <th class="text-end">Product Subtotal</th>
+          <th class="text-end">Shipping Fee</th>
+          <th class="text-end">Total Amount</th>
+          <th>Payment Status</th>
           <th>Order Status</th>
-          <th class="text-end">Action</th>
+          <th>Delivery Schedule</th>
+          <th>Assigned Driver / Vehicle</th>
+          <th class="text-end pe-3">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for o in orders %}
+          {% set d = deliveries_by_order.get(o.id) %}
           <tr>
-            <td class="fw-bold">{{ o.order_code|order_code }}</td>
-            <td>
-              <div class="fw-semibold">{{ o.customer_name }}</div>
-              <small class="text-muted">{{ o.delivery_address|truncate(35) }}</small>
-            </td>
-            <td>
-              {% if o.assigned_date %}
-                <div class="fw-semibold small text-dark">{{ o.assigned_date }}</div>
-                <div class="text-muted smaller">{{ o.assigned_time_slot }}</div>
-                {% set d = deliveries_by_order.get(o.id) %}
-                {% if d and d.truck_code %}
-                  <span class="badge text-bg-light border smaller mt-1">{{ d.truck_code }} &middot; {{ d.driver_name }}</span>
-                {% endif %}
-              {% else %}
-                <span class="badge text-bg-light border text-muted smaller">
-                  <i class="bi bi-clock me-1"></i> Not Assigned
+            <td class="ps-3">
+              <div class="fw-bold text-navy">{{ o.order_code|order_code }}</div>
+              {% if o.vehicle_category %}
+                <span class="badge text-bg-light border text-muted" style="font-size: 0.68rem;">
+                  {{ vehicle_labels.get(o.vehicle_category, o.vehicle_category|title) }}
                 </span>
               {% endif %}
             </td>
-            <td class="fw-semibold">&#8369;{{ "{:,.2f}".format(o.total_amount) }}</td>
+            <td>
+              <div class="fw-semibold text-dark">{{ o.customer_name }}</div>
+              <div class="text-muted text-truncate" style="max-width: 170px; font-size: 0.74rem;" title="{{ o.delivery_address }}">
+                {{ o.delivery_address }}
+              </div>
+            </td>
+            <td class="text-muted text-nowrap">
+              {{ o.created_at[:10] if o.created_at else '--' }}
+            </td>
+            <td class="text-end text-nowrap">
+              &#8369;{{ "{:,.2f}".format(o.subtotal or 0) }}
+            </td>
+            <td class="text-end text-nowrap">
+              <div>&#8369;{{ "{:,.2f}".format(o.delivery_fee or 0) }}</div>
+              {% if o.delivery_distance_km %}
+                <span class="text-muted" style="font-size: 0.7rem;">{{ "{:.1f}".format(o.delivery_distance_km) }} km</span>
+              {% endif %}
+            </td>
+            <td class="text-end fw-bold text-navy text-nowrap">
+              &#8369;{{ "{:,.2f}".format(o.total_amount or 0) }}
+            </td>
             <td>
               {% if o.payment_method %}
-                <div class="small fw-semibold text-capitalize">{{ 'Cash on Delivery (COD)' if o.payment_method == 'cash' else 'Online QR' }}</div>
-                {% if o.payment_method == 'cash' %}
-                  {% if o.payment_status == 'paid' %}
-                    <span class="badge badge-instock smaller"><i class="bi bi-check-circle-fill"></i> COD Paid (Collected)</span>
-                  {% elif o.payment_status == 'payment_due' %}
-                    <span class="badge bg-warning text-dark smaller"><i class="bi bi-hourglass-split"></i> COD Due on Site</span>
-                  {% else %}
-                    <span class="badge badge-check smaller"><i class="bi bi-clock-history"></i> COD Pending Approval</span>
-                  {% endif %}
+                <div class="fw-semibold text-dark" style="font-size: 0.76rem;">
+                  {{ 'Cash on Delivery' if o.payment_method == 'cash' else 'Online QR' }}
+                </div>
+                {% if o.payment_status in ('pending', 'pending_verification') %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                    <i class="bi bi-clock-history me-1"></i>Awaiting Verification
+                  </span>
+                {% elif o.payment_status in ('verified', 'paid') %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    <i class="bi bi-check-circle me-1"></i>{{ 'Paid' if o.payment_status == 'paid' else 'Verified' }}
+                  </span>
+                {% elif o.payment_status == 'payment_due' %}
+                  <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                    <i class="bi bi-cash-coin me-1"></i>Verified (COD Due)
+                  </span>
+                {% elif o.payment_status == 'rejected' %}
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Rejected</span>
+                {% elif o.payment_status == 'refunded' %}
+                  <span class="badge bg-info text-dark">Refunded</span>
+                {% elif o.payment_status == 'failed' %}
+                  <span class="badge bg-secondary">Voided</span>
                 {% else %}
-                  {% if o.payment_status in ('verified', 'paid') %}
-                    <span class="badge badge-instock smaller"><i class="bi bi-check-circle"></i> Paid / Verified</span>
-                  {% elif o.payment_status in ('pending', 'pending_verification') %}
-                    <span class="badge badge-check smaller"><i class="bi bi-clock-history"></i> Verification Pending</span>
-                  {% elif o.payment_status == 'rejected' %}
-                    <span class="badge badge-danger smaller">Payment Rejected</span>
-                  {% else %}
-                    <span class="badge text-bg-light border smaller text-muted">{{ o.payment_status|title }}</span>
-                  {% endif %}
+                  <span class="badge text-bg-light border text-muted">{{ o.payment_status|replace('_', ' ')|title }}</span>
                 {% endif %}
               {% else %}
-                <span class="badge text-bg-light border text-muted smaller">Unpaid</span>
+                <span class="badge text-bg-light border text-muted">Pending Payment</span>
               {% endif %}
             </td>
             <td>
-              {% if o.order_status in ('pending', 'pending_scheduling') %}
-                <span class="badge badge-check">Pending Scheduling</span>
-              {% elif o.order_status == 'for_scheduling' %}
-                <span class="badge bg-info text-dark">For Scheduling</span>
-              {% elif o.order_status == 'awaiting_confirmation' %}
-                <span class="badge bg-warning text-dark">Awaiting Customer</span>
-              {% elif o.order_status in ('scheduled', 'schedule_confirmed') %}
-                <span class="badge bg-secondary text-white">Schedule Confirmed</span>
-              {% elif o.order_status in ('pending_payment', 'pending_payment_verification') %}
-                <span class="badge bg-warning text-dark">Payment Verification</span>
-              {% elif o.order_status == 'payment_verified' %}
-                <span class="badge bg-primary text-white">Ready for Authorization</span>
-              {% elif o.order_status == 'ready_for_dispatch' %}
-                <span class="badge bg-success text-white">Authorized &middot; Ready</span>
-              {% elif o.order_status in ('out_for_delivery', 'in_transit') %}
-                <span class="badge badge-transit">Out for Delivery</span>
+              {% if o.order_status in ('cancelled', 'rejected') %}
+                <span class="badge bg-danger text-white">Cancelled</span>
               {% elif o.order_status == 'delivered' %}
-                <span class="badge badge-instock">Delivered</span>
+                <span class="badge bg-success text-white">Completed</span>
+              {% elif o.order_status in ('out_for_delivery', 'in_transit') or (d and d.delivery_status in ('en_route', 'out_for_delivery')) %}
+                <span class="badge bg-primary text-white"><i class="bi bi-truck me-1"></i>In Transit</span>
+              {% elif o.payment_status in ('pending', 'pending_verification') %}
+                <span class="badge bg-warning text-dark">Awaiting Payment Verification</span>
+              {% elif o.order_status in ('ready_for_dispatch', 'scheduled') %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Ready for Dispatch</span>
+              {% elif o.order_status == 'payment_verified' and o.assigned_date and d and d.truck_id and d.driver_id %}
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Ready for Dispatch</span>
+              {% elif o.order_status in ('pending_scheduling', 'for_scheduling', 'payment_verified') %}
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">For Scheduling</span>
+              {% elif o.order_status == 'awaiting_confirmation' %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Awaiting Customer Schedule</span>
               {% elif o.order_status == 'payment_rejected' %}
-                <span class="badge bg-danger text-white">Payment Rejected</span>
-              {% elif o.order_status in ('cancelled', 'rejected') %}
-                <span class="badge badge-danger">Cancelled</span>
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Payment Rejected</span>
+              {% elif o.order_status in ('schedule_confirmed', 'pending_payment') %}
+                <span class="badge bg-light text-navy border">Confirmed &middot; Awaiting Payment</span>
               {% else %}
-                <span class="badge bg-secondary text-uppercase">{{ o.order_status }}</span>
+                <span class="badge bg-secondary-subtle text-dark border">Confirmed</span>
               {% endif %}
             </td>
-            <td class="text-end">
-              <div class="d-flex justify-content-end align-items-center gap-1">
-                {% if o.order_status == 'payment_verified' %}
-                  <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=o.id) }}" class="d-inline">
-                    <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Authorize for Dispatch">
-                      <i class="bi bi-send-check me-1"></i> Authorize
+            <td>
+              {% if o.assigned_date %}
+                <div class="fw-semibold text-dark text-nowrap">{{ o.assigned_date }}</div>
+                <div class="text-muted" style="font-size: 0.72rem;">{{ o.assigned_time_slot or 'Standard Window' }}</div>
+              {% else %}
+                <span class="badge text-bg-light border text-muted">Unscheduled</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if d and (d.driver_name or d.truck_code) %}
+                <div class="fw-semibold text-dark">{{ d.driver_name or 'Driver Unassigned' }}</div>
+                <div class="text-muted" style="font-size: 0.72rem;">
+                  {{ d.truck_code or 'No Vehicle' }}{% if d.truck_category %} &middot; {{ vehicle_labels.get(d.truck_category, d.truck_category) }}{% endif %}
+                </div>
+              {% else %}
+                <span class="text-muted">Unassigned</span>
+              {% endif %}
+            </td>
+            <td class="text-end pe-3 text-nowrap">
+              <div class="d-inline-flex align-items-center gap-1">
+                {% if o.workflow_stage == 'payment_verification' %}
+                  <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="btn btn-sm btn-outline-primary fw-semibold">
+                    Verify &rarr;
+                  </a>
+                {% elif o.workflow_stage == 'confirmed' and (o.stock_deducted == 0 or o.order_status in ('pending', 'pending_review', 'approved', 'preparing')) %}
+                  <form method="POST" action="{{ url_for('main.admin_order_decision', order_id=o.id) }}" class="d-inline">
+                    <input type="hidden" name="decision" value="approve">
+                    <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Validate stock and move to scheduling">
+                      <i class="bi bi-check2-circle me-1"></i> Confirm
                     </button>
                   </form>
+                {% elif o.workflow_stage == 'for_scheduling' %}
+                  <button class="btn btn-sm btn-rml fw-semibold" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
+                    Schedule &rarr;
+                  </button>
+                {% elif o.workflow_stage == 'ready_for_dispatch' %}
+                  {% if o.order_status == 'payment_verified' %}
+                    <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=o.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                        <i class="bi bi-send-check me-1"></i> Authorize
+                      </button>
+                    </form>
+                  {% elif d %}
+                    <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-sm btn-outline-primary fw-semibold">
+                      Track
+                    </a>
+                  {% endif %}
+                {% elif o.workflow_stage == 'in_transit' and d %}
+                  <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-sm btn-primary fw-semibold">
+                    <i class="bi bi-geo-alt me-1"></i> Live Track
+                  </a>
+                {% elif o.workflow_stage == 'completed' %}
+                  <a href="{{ url_for('main.order_invoice', order_id=o.id) }}" class="btn btn-sm btn-outline-secondary" target="_blank" title="View Invoice">
+                    <i class="bi bi-receipt"></i>
+                  </a>
                 {% endif %}
 
-                {% if o.order_status in ('pending', 'pending_scheduling', 'for_scheduling') %}
-                  <button class="btn btn-sm btn-rml" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
-                    Assign Schedule &rarr;
-                  </button>
-                {% elif o.order_status == 'awaiting_confirmation' %}
-                  <button class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
-                    Review / Reschedule
-                  </button>
-                {% elif o.order_status in ('pending_payment', 'pending_payment_verification') %}
-                  <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="btn btn-sm btn-outline-primary">
-                    Verify Payment &rarr;
-                  </a>
-                {% else %}
-                  <button class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
-                    Details &rarr;
-                  </button>
-                {% endif %}
+                <button class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
+                  Details
+                </button>
               </div>
             </td>
           </tr>
         {% else %}
           <tr>
-            <td colspan="7" class="text-center py-5 text-muted">
+            <td colspan="11" class="text-center py-5 text-muted">
               <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-              No orders found in this section.
+              No orders in this stage.
             </td>
           </tr>
         {% endfor %}
@@ -209,7 +280,7 @@
           <tr>
             <th>Date</th>
             <th>Time Slot</th>
-            <th>Assigned Truck</th>
+            <th>Assigned Vehicle</th>
             <th>Assigned Driver</th>
             <th>Order Code</th>
             <th>Status</th>
@@ -236,8 +307,9 @@
   </div>
 </div>
 
-<!-- Modals Placed Safely OUTSIDE the Table DOM to prevent broken HTML structure -->
+<!-- Modals Placed Safely OUTSIDE the Table DOM -->
 {% for o in orders %}
+  {% set d = deliveries_by_order.get(o.id) %}
   <div class="modal fade" id="orderModal{{ o.id }}" tabindex="-1" aria-labelledby="orderModalLabel{{ o.id }}" aria-hidden="true">
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
@@ -246,37 +318,66 @@
             <h5 class="modal-title fw-bold" id="orderModalLabel{{ o.id }}">
               Order {{ o.order_code|order_code }} &middot; {{ o.customer_name }}
             </h5>
-            <div class="small text-muted">Review materials availability, assign delivery slot, verify payment, and manage dispatch.</div>
+            <div class="small text-muted">Inspect customer payment, verify stock availability, schedule delivery fleet, and authorize dispatch.</div>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
 
         <div class="modal-body p-4">
-          <!-- Customer & Site Details -->
+          <!-- Customer, Totals & Payment Inspection Card -->
           <div class="bg-light p-3 rounded border mb-4 small">
-            <div class="row g-2">
+            <div class="row g-3">
               <div class="col-sm-6">
                 <strong>Recipient:</strong> {{ o.recipient_name or o.customer_name }}<br>
                 <strong>Phone:</strong> {{ o.phone or o.customer_phone or 'No phone' }}<br>
-                <strong>Delivery Address:</strong> {{ o.delivery_address }}
-              </div>
-              <div class="col-sm-6">
-                <strong>Order Total:</strong> &#8369;{{ "{:,.2f}".format(o.total_amount) }}<br>
-                <strong>Payment Method:</strong> {{ 'Cash on Delivery (COD)' if o.payment_method == 'cash' else ('Online QR Payment' if o.payment_method == 'qr' else 'Unselected') }}<br>
-                <strong>Payment Status:</strong>
-                <span class="badge {% if o.payment_status in ('verified', 'paid') %}badge-instock{% elif o.payment_status == 'payment_due' %}bg-info text-dark{% elif o.payment_status in ('pending', 'pending_verification') %}badge-check{% else %}bg-secondary{% endif %}">
-                  {{ o.payment_status or 'Unpaid' }}
-                </span>
+                <strong>Delivery Address:</strong> {{ o.delivery_address }}<br>
+                <strong>Subtotal:</strong> &#8369;{{ "{:,.2f}".format(o.subtotal or 0) }} &middot;
+                <strong>Shipping:</strong> &#8369;{{ "{:,.2f}".format(o.delivery_fee or 0) }} &middot;
+                <strong>Total:</strong> <span class="fw-bold text-navy">&#8369;{{ "{:,.2f}".format(o.total_amount or 0) }}</span>
+                {% if o.vehicle_category %}
+                  <br><strong>Matched Vehicle:</strong> {{ vehicle_labels.get(o.vehicle_category, o.vehicle_category|title) }}{% if o.total_weight_kg %} ({{ "{:,.2f}".format(o.total_weight_kg) }} kg){% endif %}{% if o.delivery_distance_km %} &middot; {{ "{:.2f}".format(o.delivery_distance_km) }} km{% endif %}
+                {% endif %}
                 {% if o.special_instructions %}
                   <br><strong>Site Notes:</strong> <span class="text-danger">{{ o.special_instructions }}</span>
                 {% endif %}
               </div>
+              <div class="col-sm-6">
+                <strong>Payment Method:</strong> {{ 'Cash on Delivery (COD)' if o.payment_method == 'cash' else ('Online QR Payment' if o.payment_method == 'qr' else 'Pending Selection') }}<br>
+                <strong>Payment Status:</strong>
+                <span class="badge {% if o.payment_status in ('verified', 'paid') %}badge-instock{% elif o.payment_status == 'payment_due' %}bg-info text-dark{% elif o.payment_status in ('pending', 'pending_verification') %}badge-check{% elif o.payment_status == 'rejected' %}badge-danger{% else %}bg-secondary{% endif %}">
+                  {{ o.payment_status|replace('_', ' ')|title if o.payment_status else 'Pending Payment' }}
+                </span><br>
+                {% if o.payment_ref %}
+                  <strong>Reference #:</strong> <code>{{ o.payment_ref }}</code><br>
+                {% endif %}
+                {% if o.payment_payer_name %}
+                  <strong>Payer:</strong> {{ o.payment_payer_name }}{% if o.payment_bank_used %} ({{ o.payment_bank_used }}){% endif %}<br>
+                {% endif %}
+                {% if o.payment_receipt_note %}
+                  <strong>Payment Note:</strong> {{ o.payment_receipt_note }}<br>
+                {% endif %}
+                {% if o.payment_proof_file %}
+                  <strong>Uploaded Proof:</strong> <a href="{{ o.payment_proof_file }}" target="_blank">View Proof</a><br>
+                {% endif %}
+                <a href="{{ url_for('main.admin_payments', tab='awaiting' if o.payment_status in ('pending', 'pending_verification') else 'all') }}" class="btn btn-sm btn-outline-primary mt-2">
+                  <i class="bi bi-credit-card me-1"></i> Open in Payments Workspace &rarr;
+                </a>
+              </div>
             </div>
           </div>
 
-          <!-- Stock Availability Table -->
-          <h6 class="fw-bold mb-2">Stock Verification</h6>
-          <div class="table-responsive mb-4">
+          <!-- Stock Availability Verification -->
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">Stock Availability &amp; Reservation</h6>
+            {% if o.stock_deducted == 1 %}
+              <span class="badge bg-success-subtle text-success border border-success-subtle">Stock Deducted / Reserved</span>
+            {% elif o.all_in_stock %}
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">All Items In Stock (Awaiting Confirmation)</span>
+            {% else %}
+              <span class="badge bg-danger text-white">Insufficient Stock Detected</span>
+            {% endif %}
+          </div>
+          <div class="table-responsive mb-3">
             <table class="table table-bordered table-sm align-middle mb-0">
               <thead class="table-light">
                 <tr>
@@ -284,7 +385,7 @@
                   <th>Requested</th>
                   <th>In Yard Stock</th>
                   <th>Result</th>
-                  <th>Stock After Dispatch</th>
+                  <th>Stock After</th>
                 </tr>
               </thead>
               <tbody>
@@ -299,7 +400,9 @@
                     <td>{{ item.quantity }} {{ item.unit }}</td>
                     <td>{{ item.stock_quantity }} {{ item.unit }}</td>
                     <td>
-                      {% if item.is_available %}
+                      {% if item.stock_deducted == 1 %}
+                        <span class="badge badge-instock">Reserved</span>
+                      {% elif item.is_available %}
                         <span class="badge badge-instock">Available</span>
                       {% else %}
                         <span class="badge badge-danger">Insufficient</span>
@@ -312,69 +415,101 @@
             </table>
           </div>
 
-          <!-- READY FOR DISPATCH AUTHORIZATION PANEL (Core Requirement) -->
-          {% if o.order_status == 'payment_verified' %}
-            <div class="card border-success bg-success bg-opacity-10 p-3 mb-4">
-              <div class="d-flex align-items-center gap-3 mb-3">
-                <i class="bi bi-shield-check text-success fs-1"></i>
-                <div>
-                  <h6 class="fw-bold text-success mb-1">Payment Verified &middot; Ready for Delivery Authorization</h6>
-                  <p class="small text-dark mb-0">
-                    Payment has been officially confirmed and the delivery schedule is locked. Authorize this order to release the dispatch task to the assigned driver.
-                  </p>
-                </div>
-              </div>
-
-              {% set d = deliveries_by_order.get(o.id) %}
-              <div class="row g-2 small bg-white p-3 rounded border mb-3">
-                <div class="col-sm-6">
-                  <strong>Delivery Date &amp; Slot:</strong> {{ o.assigned_date }} ({{ o.assigned_time_slot }})<br>
-                  <strong>Destination:</strong> {{ o.delivery_address }}
-                </div>
-                <div class="col-sm-6">
-                  <strong>Assigned Vehicle:</strong> {{ d.truck_code if d else 'None' }} ({{ d.plate_number if d else 'N/A' }})<br>
-                  <strong>Assigned Driver:</strong> {{ d.driver_name if d else 'Unassigned' }}
-                </div>
-              </div>
-
-              <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=o.id) }}">
-                <button type="submit" class="btn btn-success fw-bold w-100 py-2">
-                  <i class="bi bi-send-check me-1"></i> Authorize Delivery &amp; Release for Dispatch
+          {% if o.order_status not in ('cancelled', 'rejected', 'delivered', 'out_for_delivery', 'in_transit') and (o.stock_deducted == 0 or o.order_status in ('pending', 'pending_review', 'approved', 'preparing')) %}
+            <div class="d-flex justify-content-end mb-4">
+              <form method="POST" action="{{ url_for('main.admin_order_decision', order_id=o.id) }}">
+                <input type="hidden" name="decision" value="approve">
+                <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                  <i class="bi bi-check2-circle me-1"></i> Confirm Stock &amp; Move to Scheduling
                 </button>
               </form>
             </div>
-          {% elif o.order_status == 'ready_for_dispatch' %}
-            <div class="alert alert-success d-flex align-items-center gap-2 mb-3">
-              <i class="bi bi-check-circle-fill fs-4 text-success"></i>
-              <div>
-                <strong>Delivery Authorized!</strong><br>
-                <small class="text-muted">
-                  Released by {{ o.authorized_by_name or 'Administrator' }} at {{ o.authorized_at or 'Recently' }}. Driver may load materials and begin route.
-                </small>
+          {% endif %}
+
+          <!-- Dispatch Authorization Panel (Step 4) -->
+          {% if o.order_status == 'payment_verified' %}
+            {% if o.assigned_date and d and d.truck_id and d.driver_id and o.schedule_status == 'accepted' and o.stock_deducted == 1 %}
+              <div class="card border-success bg-success bg-opacity-10 p-3 mb-4">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                  <i class="bi bi-shield-check text-success fs-1"></i>
+                  <div>
+                    <h6 class="fw-bold text-success mb-1">Verified &amp; Scheduled &middot; Ready for Dispatch Authorization</h6>
+                    <p class="small text-dark mb-0">
+                      Payment is cleared, stock is reserved, and fleet assignment is complete. Authorize dispatch to release this task to the driver.
+                    </p>
+                  </div>
+                </div>
+                <div class="row g-2 small bg-white p-3 rounded border mb-3">
+                  <div class="col-sm-6">
+                    <strong>Delivery Date &amp; Slot:</strong> {{ o.assigned_date }} ({{ o.assigned_time_slot }})<br>
+                    <strong>Destination:</strong> {{ o.delivery_address }}
+                  </div>
+                  <div class="col-sm-6">
+                    <strong>Assigned Vehicle:</strong> {{ d.truck_code }} ({{ d.plate_number or 'N/A' }})<br>
+                    <strong>Assigned Driver:</strong> {{ d.driver_name }}
+                  </div>
+                </div>
+                <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=o.id) }}">
+                  <button type="submit" class="btn btn-success fw-bold w-100 py-2">
+                    <i class="bi bi-send-check me-1"></i> Authorize Delivery &amp; Release for Dispatch
+                  </button>
+                </form>
               </div>
+            {% else %}
+              <div class="alert alert-info small mb-4">
+                <strong>Next Step &middot; Scheduling Required:</strong> Payment is verified, but complete delivery arrangements (date, vehicle, and driver) must be assigned below before dispatch authorization.
+              </div>
+            {% endif %}
+          {% elif o.order_status == 'ready_for_dispatch' %}
+            <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <div>
+                <strong>Authorized for Dispatch</strong><br>
+                <small class="text-muted">Released by {{ o.authorized_by_name or 'Administrator' }} at {{ o.authorized_at or 'Recently' }}.</small>
+              </div>
+              {% if d %}
+                <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-sm btn-outline-success fw-semibold">
+                  Open Live Tracking &rarr;
+                </a>
+              {% endif %}
             </div>
           {% endif %}
 
-          <!-- Admin Delivery Scheduling Section -->
-          {% if o.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'scheduled', 'schedule_confirmed') %}
+          <!-- In Transit / Completed Delivery Proof Summary -->
+          {% if d and (o.order_status in ('out_for_delivery', 'in_transit', 'delivered') or d.delivery_status in ('en_route', 'delivered')) %}
+            <div class="card border-primary-subtle bg-light p-3 mb-3 small">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0"><i class="bi bi-truck text-primary me-1"></i> Delivery Execution &amp; Tracking</h6>
+                <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-sm btn-primary">
+                  Open Live Tracking
+                </a>
+              </div>
+              <div><strong>Delivery Code:</strong> <code>{{ d.delivery_code }}</code> &middot; <strong>Driver:</strong> {{ d.driver_name or 'N/A' }} &middot; <strong>Vehicle:</strong> {{ d.truck_code or 'N/A' }}</div>
+              {% if d.delivery_status == 'delivered' or o.order_status == 'delivered' %}
+                <div class="mt-2 pt-2 border-top">
+                  <strong>Received By:</strong> {{ d.recipient_received_by or o.recipient_name }} {% if d.recipient_role %}({{ d.recipient_role }}){% endif %}<br>
+                  <strong>Completed At:</strong> {{ d.delivered_at or d.completion_time or 'Confirmed' }}
+                  {% if d.delivery_notes %}<br><strong>Delivery Notes:</strong> {{ d.delivery_notes }}{% endif %}
+                </div>
+              {% endif %}
+            </div>
+          {% endif %}
+
+          <!-- Admin Delivery Scheduling & Fleet Assignment (Step 3) -->
+          {% if o.order_status not in ('cancelled', 'rejected', 'delivered', 'out_for_delivery', 'in_transit', 'ready_for_dispatch') %}
             <div class="card border border-primary-subtle bg-light p-3 mb-3">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold mb-0 text-dark">
                   <i class="bi bi-calendar-event text-rml me-1"></i>
-                  {% if o.assigned_date %}Reschedule Delivery Schedule{% else %}Assign Delivery Schedule &amp; Fleet{% endif %}
+                  {% if o.assigned_date %}Update Delivery Schedule &amp; Fleet{% else %}Assign Delivery Schedule &amp; Fleet{% endif %}
                 </h6>
-                {% if o.schedule_status == 'accepted' or o.order_status in ('scheduled', 'schedule_confirmed') %}
-                  <span class="badge bg-success-subtle text-success border border-success-subtle">
-                    <i class="bi bi-check2-circle"></i> Customer Confirmed
-                  </span>
-                {% elif o.schedule_status == 'proposed' or o.order_status == 'awaiting_confirmation' %}
-                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                    <i class="bi bi-clock"></i> Awaiting Customer Confirmation
-                  </span>
+                {% if o.schedule_status == 'accepted' %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">Schedule Confirmed</span>
+                {% elif o.schedule_status == 'proposed' %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Proposed to Customer</span>
                 {% endif %}
               </div>
               <p class="small text-muted mb-3">
-                Select an available delivery date, time slot, truck, and driver. Backend validation will prevent overlapping truck or driver assignments.
+                Select an available date, time slot, vehicle matching load capacity, and active driver. Overlapping vehicle or driver bookings are blocked automatically.
               </p>
 
               <form method="POST" action="{{ url_for('main.admin_order_assign_schedule', order_id=o.id) }}" id="schedForm{{ o.id }}">
@@ -396,13 +531,12 @@
                     </select>
                   </div>
                   <div class="col-md-6">
-                    {% set d = deliveries_by_order.get(o.id) %}
-                    <label class="form-label small fw-semibold">Assign Delivery Truck *</label>
+                    <label class="form-label small fw-semibold">Assign Delivery Vehicle *</label>
                     <select name="truck_id" class="form-select form-select-sm" required>
-                      <option value="" disabled {% if not d %}selected{% endif %}>Choose vehicle...</option>
+                      <option value="" disabled {% if not d or not d.truck_id %}selected{% endif %}>Choose vehicle...</option>
                       {% for t in trucks %}
-                        <option value="{{ t.id }}" {% if d and d.truck_id == t.id %}selected{% endif %}>
-                          {{ t.truck_code }} &middot; {{ t.plate_number }} ({{ t.capacity }})
+                        <option value="{{ t.id }}" {% if d and d.truck_id == t.id %}selected{% endif %} {% if t.status == 'maintenance' %}disabled{% endif %}>
+                          {{ t.truck_code }} &middot; {{ vehicle_labels.get(t.vehicle_category, t.vehicle_category|title) }} (Max {{ "{:,.0f}".format(t.max_weight_kg or 0) }} kg){% if t.status == 'maintenance' %} [Maintenance]{% endif %}
                         </option>
                       {% endfor %}
                     </select>
@@ -410,7 +544,7 @@
                   <div class="col-md-6">
                     <label class="form-label small fw-semibold">Assign Driver *</label>
                     <select name="driver_id" class="form-select form-select-sm" required>
-                      <option value="" disabled {% if not d %}selected{% endif %}>Choose driver...</option>
+                      <option value="" disabled {% if not d or not d.driver_id %}selected{% endif %}>Choose driver...</option>
                       {% for drv in drivers %}
                         <option value="{{ drv.id }}" {% if d and d.driver_id == drv.id %}selected{% endif %}>
                           {{ drv.name }} ({{ drv.staff_id }})
@@ -419,7 +553,7 @@
                     </select>
                   </div>
                   <div class="col-12 mt-2">
-                    <label class="form-label small fw-semibold">Internal Dispatch / Approval Notes</label>
+                    <label class="form-label small fw-semibold">Internal Dispatch Notes</label>
                     <input type="text" name="approval_notes" class="form-control form-control-sm"
                            placeholder="e.g. Call site foreman 30 mins prior to arrival"
                            value="{{ o.approval_notes or '' }}">
@@ -429,14 +563,14 @@
                 <div class="d-flex justify-content-end gap-2 mt-3">
                   <button type="submit" class="btn btn-rml btn-sm fw-semibold">
                     <i class="bi bi-calendar-check me-1"></i>
-                    {% if o.assigned_date %}Update Schedule &amp; Notify Customer{% else %}Assign Schedule &amp; Propose to Customer{% endif %}
+                    {% if o.assigned_date %}Save Schedule &amp; Logistics{% else %}Assign Schedule &amp; Fleet{% endif %}
                   </button>
                 </div>
               </form>
             </div>
           {% endif %}
 
-          <!-- Admin Cancel Order Section for Eligible Orders -->
+          <!-- Admin Cancel Order Section -->
           {% set is_cancellable = o.order_status not in ('out_for_delivery', 'in_transit', 'delivered', 'cancelled', 'rejected') %}
           {% if is_cancellable %}
             <div class="card border border-danger-subtle bg-danger bg-opacity-10 p-3 mb-3 rounded-2">
@@ -446,7 +580,7 @@
                     <i class="bi bi-x-circle me-1"></i> Cancel Customer Order
                   </h6>
                   <p class="small text-muted mb-0">
-                    Eligible for administrative cancellation prior to road dispatch. Restores yard stock, releases fleet reservations, and notifies customer.
+                    Restores reserved yard stock, releases fleet assignments, and records cancellation reason.
                   </p>
                 </div>
                 <button type="button" class="btn btn-outline-danger btn-sm fw-semibold"
@@ -492,12 +626,11 @@
         <h5 class="modal-title fw-bold text-dark" id="adminCancelModalLabel">
           <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i> Cancel Customer Order
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body p-4">
-        <!-- Order & Customer Summary Box -->
-        <div class="p-3 bg-light rounded-3 border mb-3">
+        <div class="bg-light p-3 rounded border mb-3">
           <div class="d-flex justify-content-between align-items-center mb-1">
             <span class="text-muted small">Order Number:</span>
             <strong class="text-dark font-monospace" id="cancelModalOrderCode">#0000</strong>
@@ -516,7 +649,6 @@
           Cancelling this order will release reserved delivery vehicle resources, restore deducted yard stock back to inventory, and notify the customer with the cancellation reason.
         </p>
 
-        <!-- Suggested Reasons Dropdown -->
         <div class="mb-3">
           <label class="form-label small fw-semibold text-secondary">Cancellation Reason *</label>
           <select name="reason_category" id="cancelReasonCategorySelect" class="form-select form-select-sm" required onchange="toggleCustomReasonField()">
@@ -530,13 +662,11 @@
           </select>
         </div>
 
-        <!-- Additional Notes / Custom Reason -->
         <div class="mb-3">
           <label class="form-label small fw-semibold text-secondary" id="cancelNotesLabel">Additional Notes (Optional)</label>
           <textarea name="cancellation_notes" id="cancelNotesTextarea" class="form-control form-control-sm" rows="2" placeholder="Explain the reason for cancellation (included in customer notification)..."></textarea>
         </div>
 
-        <!-- Mandatory Confirmation Checkbox -->
         <div class="form-check p-3 bg-danger bg-opacity-10 rounded border border-danger-subtle ms-0">
           <input class="form-check-input ms-0 me-2" type="checkbox" id="adminCancelConfirmCheck" required>
           <label class="form-check-label small fw-bold text-danger" for="adminCancelConfirmCheck">
@@ -559,7 +689,6 @@
 {% block scripts %}
 <script>
   function triggerAdminCancelModal(orderId, orderCode, customerName, currentStatus) {
-    // Hide any currently open order modal
     const openModals = document.querySelectorAll('.modal.show');
     openModals.forEach(m => {
       const bsModal = bootstrap.Modal.getInstance(m);

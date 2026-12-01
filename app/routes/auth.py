@@ -4,7 +4,11 @@ import math
 import os
 import re
 import secrets
-from flask import flash, jsonify, redirect, render_template, request, session, url_for
+import sqlite3
+import time
+from urllib.parse import urlencode
+from flask import current_app, flash, jsonify, redirect, render_template, request, session, url_for
+import requests as http_requests
 from werkzeug.security import check_password_hash, generate_password_hash
 
 try:
@@ -41,18 +45,59 @@ def home():
         return redirect(url_for("main.driver_dashboard"))
 
     conn = get_db()
-    featured_products = conn.execute(
+
+    # Fetch dynamic Popular Construction Supplies from the live database,
+    # prioritizing core construction staples across key categories while
+    # automatically including any active products from inventory.
+    popular_raw = conn.execute(
         """
         SELECT p.*, c.name AS category_name,
                (SELECT COUNT(*) FROM product_variations pv WHERE pv.product_id = p.id AND pv.is_available = 1) AS var_count,
-               (SELECT MIN(pv.price) FROM product_variations pv WHERE pv.product_id = p.id AND pv.is_available = 1) AS min_var_price
+               (SELECT MIN(pv.price) FROM product_variations pv WHERE pv.product_id = p.id AND pv.is_available = 1 AND pv.price > 0) AS min_var_price
         FROM products p
         JOIN categories c ON p.category_id = c.id
         WHERE p.is_active = 1
-        ORDER BY CASE WHEN p.stock_quantity > 0 THEN 0 ELSE 1 END, p.id ASC
-        LIMIT 6
+        ORDER BY
+            CASE p.name
+                WHEN 'Cement' THEN 1
+                WHEN 'Bakal' THEN 2
+                WHEN 'Neltex pvc pipe (orange)' THEN 3
+                WHEN 'Yero' THEN 4
+                WHEN 'Marine Plywood' THEN 5
+                WHEN 'G.I Wire' THEN 6
+                WHEN 'CENTRO Varnish' THEN 7
+                WHEN 'E Tape' THEN 8
+                WHEN 'Cut off Blade' THEN 9
+                WHEN 'Solignum Wood Preservative' THEN 10
+                WHEN 'Opple LED Bulb' THEN 11
+                WHEN 'Helmet' THEN 12
+                ELSE 50
+            END ASC,
+            CASE WHEN p.stock_quantity > 0 THEN 0 ELSE 1 END ASC,
+            CASE WHEN p.image_url LIKE '/static/%' THEN 0 ELSE 1 END ASC,
+            p.id ASC
+        LIMIT 12
         """
     ).fetchall()
+
+    popular_products = []
+    for row in popular_raw:
+        item = dict(row)
+        display_price = item["min_var_price"] if item.get("min_var_price") else item["price"]
+        item["display_price"] = float(display_price or 0)
+        if item.get("var_count", 0) > 0:
+            var_rows = conn.execute(
+                "SELECT variation_name FROM product_variations WHERE product_id = ? AND is_available = 1 ORDER BY price ASC LIMIT 3",
+                (item["id"],),
+            ).fetchall()
+            sample_names = ", ".join(v["variation_name"] for v in var_rows)
+            if item["var_count"] > 3:
+                item["variant_label"] = f"{item['var_count']} options ({sample_names}, ...)"
+            else:
+                item["variant_label"] = sample_names
+        else:
+            item["variant_label"] = item.get("category_name") or f"Per {item.get('unit', 'unit')}"
+        popular_products.append(item)
 
     categories = conn.execute(
         """
@@ -63,9 +108,77 @@ def home():
         ORDER BY c.id ASC
         """
     ).fetchall()
+
+    # Resolve live product imagery from the database for the 10 Spotlight categories
+    def _pick_product_image(where_clause, params=(), fallback="/static/images/products/cement-fortune.jpg"):
+        r = conn.execute(
+            f"SELECT image_url FROM products WHERE is_active = 1 AND ({where_clause}) ORDER BY CASE WHEN image_url LIKE '/static/%' THEN 0 ELSE 1 END, id ASC LIMIT 1",
+            params,
+        ).fetchone()
+        return r["image_url"] if (r and r["image_url"]) else fallback
+
+    spotlight_categories = [
+        {
+            "name": "Cement",
+            "image_url": _pick_product_image("name = 'Cement' OR category_id = 1", fallback="/static/images/products/cement-fortune.jpg"),
+            "href": url_for("main.customer_catalog", category=1),
+        },
+        {
+            "name": "Steel Products",
+            "image_url": _pick_product_image("name = 'Bakal' OR category_id = 3", fallback="/static/images/products/bakal.jpg"),
+            "href": url_for("main.customer_catalog", category=3),
+        },
+        {
+            "name": "Lumber and Plywood",
+            "image_url": _pick_product_image("name = 'Marine Plywood' OR category_id = 4", fallback="/static/images/products/marine-plywood.jpg"),
+            "href": url_for("main.customer_catalog", category=4),
+        },
+        {
+            "name": "Roofing Materials",
+            "image_url": _pick_product_image("name IN ('Yero', 'Plain Sheet')", fallback="/static/images/products/yero.jpg"),
+            "href": url_for("main.customer_catalog", collection="roofing"),
+        },
+        {
+            "name": "Plumbing Supplies",
+            "image_url": _pick_product_image("name LIKE 'Neltex pvc pipe%' OR category_id = 15", fallback="/static/images/products/neltex-pvc-pipe-orange.jpg"),
+            "href": url_for("main.customer_catalog", category=15),
+        },
+        {
+            "name": "Electrical Supplies",
+            "image_url": _pick_product_image("name = 'Opple LED Bulb' OR category_id = 14", fallback="/static/images/products/opple-led-bulb.jpg"),
+            "href": url_for("main.customer_catalog", collection="electrical"),
+        },
+        {
+            "name": "Paint and Finishing",
+            "image_url": _pick_product_image("name = 'CENTRO Varnish' OR category_id = 11", fallback="/static/images/products/centro-varnish.jpg"),
+            "href": url_for("main.customer_catalog", category=11),
+        },
+        {
+            "name": "Construction Tools",
+            "image_url": _pick_product_image("name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush')", fallback="/static/images/products/cut-off-blade.jpg"),
+            "href": url_for("main.customer_catalog", collection="construction-tools"),
+        },
+        {
+            "name": "Hardware and Fasteners",
+            "image_url": _pick_product_image("name IN ('Bisagra', 'G.I Wire')", fallback="/static/images/products/bisagra.jpg"),
+            "href": url_for("main.customer_catalog", collection="hardware"),
+        },
+        {
+            "name": "Safety Equipment",
+            "image_url": _pick_product_image("name IN ('Helmet', 'Rubber Gloves')", fallback="/static/images/products/helmet.jpg"),
+            "href": url_for("main.customer_catalog", collection="safety"),
+        },
+    ]
+
     conn.close()
 
-    return render_template("customer/landing.html", featured_products=featured_products, categories=categories)
+    return render_template(
+        "customer/landing.html",
+        featured_products=popular_products[:6],
+        popular_products=popular_products,
+        categories=categories,
+        spotlight_categories=spotlight_categories,
+    )
 
 
 @main_bp.route("/login", methods=["GET", "POST"])
@@ -106,13 +219,14 @@ def login():
             if is_locked:
                 conn.close()
                 flash(f"Account temporarily locked due to too many failed attempts. Please try again in {rem_min} minute(s).", "danger")
-                return render_template("auth/login.html")
+                return render_template("auth/login.html", identifier_value=identifier, google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""))
 
             if check_password_hash(user["password_hash"], password):
                 reset_login_failures(conn, user["id"])
                 session["user_id"] = user["id"]
                 session["role"] = user["role"]
                 session["user_name"] = user["name"]
+                session.permanent = bool(request.form.get("remember_me"))
                 conn.close()
                 flash(f"Welcome back, {user['name']}!", "success")
                 next_url = request.form.get("next") or request.args.get("next")
@@ -123,174 +237,156 @@ def login():
                 record_login_failure(conn, user["id"])
                 conn.close()
                 flash("Invalid email or password.", "danger")
-                return render_template("auth/login.html")
+                return render_template("auth/login.html", identifier_value=identifier, google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""))
         else:
             conn.close()
             flash("Invalid email or password.", "danger")
+            return render_template("auth/login.html", identifier_value=identifier)
 
-    return render_template("auth/login.html", google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""))
+    return render_template("auth/login.html")
 
 
-@main_bp.route("/auth/google", methods=["POST"])
-def google_auth():
-    """Verify Google OAuth 2.0 ID token and authenticate or register customer account."""
-    is_ajax = (
-        request.is_json
-        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        or "application/json" in request.headers.get("Accept", "")
-    )
+def _sanitize_next_url(next_url):
+    """Allow only safe relative application redirect targets and avoid auth redirect loops."""
+    candidate = (next_url or "").strip()
+    if not candidate or not candidate.startswith("/") or candidate.startswith("//") or "\\" in candidate:
+        return ""
+    lower_path = candidate.split("?", 1)[0].lower()
+    if lower_path in ("/login", "/logout", "/register", "/auth/google", "/auth/google/login", "/auth/google/callback"):
+        return ""
+    return candidate
 
-    # 1. Extract payload & token
-    credential = None
-    g_csrf_token_body = None
-    next_url = None
 
-    if request.is_json:
-        data = request.get_json(silent=True) or {}
-        credential = (data.get("credential") or data.get("id_token") or "").strip()
-        g_csrf_token_body = (data.get("g_csrf_token") or "").strip()
-        next_url = data.get("next")
-    else:
-        credential = (request.form.get("credential") or request.form.get("id_token") or "").strip()
-        g_csrf_token_body = (request.form.get("g_csrf_token") or "").strip()
-        next_url = request.form.get("next")
+def _get_google_oauth_config():
+    """Return active Google OAuth 2.0 client credentials and callback redirect URI."""
+    client_id = (os.environ.get("GOOGLE_CLIENT_ID") or current_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+    client_secret = (os.environ.get("GOOGLE_CLIENT_SECRET") or current_app.config.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    configured_redirect = (os.environ.get("GOOGLE_REDIRECT_URI") or current_app.config.get("GOOGLE_REDIRECT_URI") or "").strip()
+    redirect_uri = configured_redirect or url_for("main.google_auth_callback", _external=True)
+    return client_id, client_secret, redirect_uri
 
-    if not credential:
-        msg = "Missing Google ID token credential."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
 
-    # 2. CSRF Token verification if provided by Google Identity Services
-    g_csrf_cookie = request.cookies.get("g_csrf_token")
-    if g_csrf_cookie and g_csrf_token_body:
-        if g_csrf_cookie != g_csrf_token_body:
-            msg = "CSRF verification failed for Google Sign-In request."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg}), 400
-            flash(msg, "danger")
-            return redirect(url_for("main.login"))
-
-    # 3. Verify ID Token using Google's official authentication library
-    google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-
+def _verify_google_id_token_strict(credential, expected_client_id):
+    """Validate Google ID token signature, issuer, audience, expiration, and verified email claim."""
+    if not expected_client_id:
+        return None, ("Google OAuth Client ID is not configured on the server.", 503)
     if not HAS_GOOGLE_AUTH:
-        msg = "Google authentication service library is not installed on the server."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 500
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+        return None, ("Google authentication service library is not installed on the server.", 500)
 
     try:
         transport_req = google_transport_requests.Request()
-        # verify_oauth2_token validates cryptographic signature against Google's certs,
-        # checks expiration (exp), and verifies audience (aud) if client_id is provided
         id_info = google_id_token.verify_oauth2_token(
             credential,
             transport_req,
-            audience=google_client_id if google_client_id else None,
+            audience=expected_client_id,
         )
     except ValueError as val_err:
-        msg = f"Invalid Google ID token: {str(val_err)}"
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+        return None, (f"Invalid or expired Google authentication token: {str(val_err)}", 400)
     except Exception as err:
-        msg = f"Google token verification failed: {str(err)}"
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+        return None, (f"Google token verification failed: {str(err)}", 400)
 
-    # 4. Validate Issuer explicitly
-    issuer = id_info.get("iss", "")
+    if not isinstance(id_info, dict):
+        return None, ("Invalid Google token payload.", 400)
+
+    issuer = str(id_info.get("iss", "")).strip()
     if issuer not in ("accounts.google.com", "https://accounts.google.com"):
-        msg = "Invalid token issuer. Token was not issued by Google."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+        return None, ("Invalid token issuer. Token was not issued by Google.", 400)
 
-    # 5. Validate Audience explicitly if configured
-    if google_client_id and id_info.get("aud") != google_client_id:
-        msg = "Token audience does not match configured Google OAuth Client ID."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+    aud = str(id_info.get("aud", "")).strip()
+    if aud != expected_client_id:
+        return None, ("Token audience does not match configured Google OAuth Client ID.", 400)
 
-    # 6. Retrieve verified email, name, and profile picture
+    exp = id_info.get("exp")
+    if exp is not None:
+        try:
+            if float(exp) < time.time():
+                return None, ("Google authentication token has expired. Please sign in again.", 400)
+        except (TypeError, ValueError):
+            return None, ("Malformed expiration claim in Google token.", 400)
+
     email = (id_info.get("email") or "").strip().lower()
     if not email:
-        msg = "Verified Google token does not contain an email address."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+        return None, ("Verified Google token does not contain an email address.", 400)
 
-    # Validate that Google verified the email address
-    is_verified_by_google = id_info.get("email_verified")
-    if not is_verified_by_google:
-        msg = "Your Google account email has not been verified by Google. Unverified emails cannot be linked."
-        if is_ajax:
-            return jsonify({"success": False, "error": msg}), 400
-        flash(msg, "danger")
-        return redirect(url_for("main.login"))
+    if id_info.get("email_verified") is not True:
+        return None, ("Your Google account email has not been verified by Google. Unverified emails cannot be linked.", 400)
 
+    google_sub = str(id_info.get("sub", "")).strip()
+    if not google_sub:
+        return None, ("Google token is missing the unique subject identifier.", 400)
+
+    return id_info, None
+
+
+def _authenticate_or_create_google_customer(id_info, next_url="", is_ajax=False):
+    """Safely authenticate existing customer or create a new customer from verified Google claims."""
+    email = (id_info.get("email") or "").strip().lower()
     google_sub = str(id_info.get("sub", "")).strip()
     full_name = (id_info.get("name") or id_info.get("given_name") or email.split("@")[0]).strip()
     profile_pic = (id_info.get("picture") or "").strip()
 
-    # 7. Check whether email exists in the database
-    conn = get_db()
-    user = conn.execute("SELECT * FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+    def _error_response(msg, status=400, redirect_endpoint="main.login", category="danger"):
+        if is_ajax:
+            payload = {"success": False, "error": msg}
+            if redirect_endpoint != "main.login":
+                payload["redirect"] = url_for(redirect_endpoint)
+            return jsonify(payload), status
+        flash(msg, category)
+        safe_next = _sanitize_next_url(next_url)
+        if redirect_endpoint == "main.login" and safe_next:
+            return redirect(url_for(redirect_endpoint, next=safe_next))
+        return redirect(url_for(redirect_endpoint))
 
-    # 8. Role protection: Never allow Google Sign-In to assign Admin or Driver privileges
+    conn = get_db()
+    # Look up by verified Google provider ID first, then by verified email
+    user = conn.execute("SELECT * FROM users WHERE google_id = ?", (google_sub,)).fetchone()
+    if not user:
+        user = conn.execute("SELECT * FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+
+    is_new_customer = False
     if user:
+        # Strict Role Protection: Google OAuth never grants Admin/Staff/Driver access
         if user["role"] in ("admin", "staff"):
             conn.close()
-            msg = "Admin and staff accounts must sign in using credentials via the restricted Admin Portal."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg, "redirect": url_for("main.admin_login")}), 403
-            flash(msg, "warning")
-            return redirect(url_for("main.admin_login"))
-        elif user["role"] == "driver":
+            return _error_response(
+                "Admin and staff accounts must sign in using credentials via the restricted Admin Portal.",
+                status=403,
+                redirect_endpoint="main.admin_login",
+                category="warning",
+            )
+        if user["role"] == "driver":
             conn.close()
-            msg = "Driver accounts must sign in using credentials via the restricted Driver Portal."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg, "redirect": url_for("main.driver_login")}), 403
-            flash(msg, "warning")
-            return redirect(url_for("main.driver_login"))
-        elif user["role"] != "customer":
+            return _error_response(
+                "Driver accounts must sign in using credentials via the restricted Driver Portal.",
+                status=403,
+                redirect_endpoint="main.driver_login",
+                category="warning",
+            )
+        if user["role"] != "customer":
             conn.close()
-            msg = "Google Sign-In is only permitted for customer accounts."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg}), 403
-            flash(msg, "danger")
-            return redirect(url_for("main.login"))
+            return _error_response("Google Sign-In is only permitted for customer accounts.", status=403)
 
-        # Account status check
         if not user["is_active"]:
             conn.close()
-            msg = "Your customer account is currently inactive. Please contact support."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg}), 403
-            flash(msg, "danger")
-            return redirect(url_for("main.login"))
+            return _error_response("Your customer account is currently inactive. Please contact support.", status=403)
 
-        # Rate limiting check
+        # Prevent overwriting another Google identity linked to this email
+        existing_gid = (user["google_id"] or "").strip()
+        if existing_gid and existing_gid != google_sub:
+            conn.close()
+            return _error_response(
+                "This email address is already linked to a different Google account.",
+                status=403,
+            )
+
         is_locked, rem_min = check_login_rate_limit(conn, user)
         if is_locked:
             conn.close()
-            msg = f"Account temporarily locked due to too many failed attempts. Please try again in {rem_min} minute(s)."
-            if is_ajax:
-                return jsonify({"success": False, "error": msg}), 429
-            flash(msg, "danger")
-            return redirect(url_for("main.login"))
+            return _error_response(
+                f"Account temporarily locked due to too many failed attempts. Please try again in {rem_min} minute(s).",
+                status=429,
+            )
 
-        # Safe customer authentication: update google_id and avatar_url, reset failed attempts
         reset_login_failures(conn, user["id"])
         conn.execute(
             """
@@ -307,49 +403,59 @@ def google_auth():
         user_name = user["name"]
         conn.close()
     else:
-        # 9. New customer: automatically create customer account
-        # Generate secure random unguessable password hash to satisfy NOT NULL constraint
+        is_new_customer = True
         pwd_hash = generate_password_hash(secrets.token_urlsafe(32))
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO users (name, email, phone, address, password_hash, role, is_active, is_verified, google_id, avatar_url, auth_provider)
-            VALUES (?, ?, '', '', ?, 'customer', 1, 1, ?, ?, 'google')
-            """,
-            (full_name, email, pwd_hash, google_sub, profile_pic),
-        )
-        user_id = cur.lastrowid
-        user_name = full_name
-        conn.commit()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO users (name, email, phone, address, password_hash, role, is_active, is_verified, google_id, avatar_url, auth_provider)
+                VALUES (?, ?, '', '', ?, 'customer', 1, 1, ?, ?, 'google')
+                """,
+                (full_name, email, pwd_hash, google_sub, profile_pic),
+            )
+            user_id = cur.lastrowid
+            user_name = full_name
+            create_notification(
+                conn,
+                user_id,
+                "Welcome to RML Construction Supply!",
+                "Your customer account was successfully created via Google Sign-In. You can now browse our catalog, place orders, and track site deliveries.",
+                "account",
+            )
+            conn.commit()
+            conn.close()
+        except sqlite3.IntegrityError:
+            # Handle race condition cleanly without duplicate creation
+            existing = conn.execute(
+                "SELECT id, name, role, is_active FROM users WHERE google_id = ? OR LOWER(email) = ?",
+                (google_sub, email),
+            ).fetchone()
+            conn.close()
+            if not existing or existing["role"] != "customer" or not existing["is_active"]:
+                return _error_response("Unable to complete Google registration due to an account conflict.", status=409)
+            is_new_customer = False
+            user_id = existing["id"]
+            user_name = existing["name"]
 
-        # Send welcome notification to new customer
-        create_notification(
-            conn,
-            user_id,
-            "Welcome to RML Construction Supply!",
-            "Your customer account was successfully created via Google Sign-In. You can now browse our catalog, place orders, and track site deliveries.",
-            "account",
-        )
-        conn.commit()
-        conn.close()
-
-    # 10. Establish authenticated Flask session
+    # Preserve any guest session cart across session rotation
+    guest_cart = session.get("cart")
     session.clear()
+    if guest_cart:
+        session["cart"] = guest_cart
     session["user_id"] = user_id
     session["role"] = "customer"
     session["user_name"] = user_name
     session.permanent = True
 
-    # 11. Redirect customer to customer dashboard
-    target_url = next_url or request.args.get("next")
-    if not target_url or not target_url.startswith("/") or target_url.startswith("//"):
-        target_url = url_for("main.customer_dashboard")
+    safe_target = _sanitize_next_url(next_url) or url_for("main.customer_dashboard")
+    greeting = f"Welcome to RML Construction Supply, {user_name}!" if is_new_customer else f"Welcome back, {user_name}!"
 
     if is_ajax:
         return jsonify({
             "success": True,
-            "message": f"Welcome back, {user_name}!" if user else f"Welcome to RML Construction Supply, {user_name}!",
-            "redirect_url": target_url,
+            "message": greeting,
+            "redirect_url": safe_target,
             "user": {
                 "id": user_id,
                 "name": user_name,
@@ -357,9 +463,167 @@ def google_auth():
                 "role": "customer",
             },
         })
+
+    flash(greeting, "success")
+    return redirect(safe_target)
+
+
+@main_bp.route("/auth/google/login")
+def google_auth_login():
+    """Initiate standard OAuth 2.0 Authorization Code flow with Google."""
+    next_url = _sanitize_next_url(request.args.get("next", ""))
+    role = session.get("role")
+    if role == "customer":
+        return redirect(next_url or url_for("main.customer_dashboard"))
+    if role in ("admin", "staff"):
+        return redirect(url_for("main.admin_dashboard"))
+    if role == "driver":
+        return redirect(url_for("main.driver_dashboard"))
+
+    client_id, client_secret, redirect_uri = _get_google_oauth_config()
+    if not client_id or not client_secret:
+        flash(
+            "Google Sign-In is not configured on this server yet (missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). "
+            "Please configure OAuth credentials in .env or sign in with your email and password.",
+            "warning",
+        )
+        return redirect(url_for("main.login", next=next_url) if next_url else url_for("main.login"))
+
+    state = secrets.token_urlsafe(32)
+    session["google_oauth_state"] = state
+    session["google_oauth_next"] = next_url
+    session["google_oauth_redirect_uri"] = redirect_uri
+
+    params = urlencode({
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "access_type": "online",
+        "prompt": "select_account",
+    })
+    return redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+
+
+@main_bp.route("/auth/google/callback")
+def google_auth_callback():
+    """Handle Google OAuth 2.0 authorization callback, validate CSRF state, exchange code, and verify ID token."""
+    expected_state = session.pop("google_oauth_state", None)
+    next_url = _sanitize_next_url(session.pop("google_oauth_next", ""))
+    stored_redirect_uri = session.pop("google_oauth_redirect_uri", "")
+    login_redirect = url_for("main.login", next=next_url) if next_url else url_for("main.login")
+
+    oauth_error = (request.args.get("error") or "").strip()
+    if oauth_error:
+        if oauth_error == "access_denied":
+            flash("Google authentication was cancelled. Please try again or sign in with email and password.", "info")
+        else:
+            err_desc = (request.args.get("error_description") or oauth_error).strip()
+            flash(f"Google authentication failed: {err_desc}", "danger")
+        return redirect(login_redirect)
+
+    returned_state = (request.args.get("state") or "").strip()
+    if not expected_state or not returned_state or not secrets.compare_digest(expected_state, returned_state):
+        flash("Security validation failed (invalid or expired OAuth state). Please try signing in again.", "danger")
+        return redirect(login_redirect)
+
+    code = (request.args.get("code") or "").strip()
+    if not code:
+        flash("Authorization code was not returned by Google. Please try again.", "danger")
+        return redirect(login_redirect)
+
+    client_id, client_secret, default_redirect_uri = _get_google_oauth_config()
+    if not client_id or not client_secret:
+        flash("Google OAuth credentials are not configured on this server.", "danger")
+        return redirect(login_redirect)
+
+    redirect_uri = stored_redirect_uri or default_redirect_uri
+
+    try:
+        token_resp = http_requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=12,
+        )
+        token_payload = token_resp.json() if token_resp.content else {}
+    except Exception:
+        flash("Unable to reach Google authentication servers to verify your login. Please try again.", "danger")
+        return redirect(login_redirect)
+
+    if token_resp.status_code != 200 or token_payload.get("error"):
+        err_msg = token_payload.get("error_description") or token_payload.get("error") or "Token exchange failed"
+        flash(f"Google Sign-In could not be completed ({err_msg}). Please try again.", "danger")
+        return redirect(login_redirect)
+
+    raw_id_token = (token_payload.get("id_token") or "").strip()
+    if not raw_id_token:
+        flash("Google did not return a valid ID token. Please check OAuth scopes.", "danger")
+        return redirect(login_redirect)
+
+    id_info, err = _verify_google_id_token_strict(raw_id_token, client_id)
+    if err:
+        err_msg, _ = err
+        flash(err_msg, "danger")
+        return redirect(login_redirect)
+
+    return _authenticate_or_create_google_customer(id_info, next_url=next_url, is_ajax=False)
+
+
+@main_bp.route("/auth/google", methods=["POST"])
+def google_auth():
+    """Verify Google OAuth 2.0 ID token submitted via Google Identity Services and sign in/register customer."""
+    is_ajax = (
+        request.is_json
+        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        credential = (data.get("credential") or data.get("id_token") or "").strip()
+        g_csrf_token_body = (data.get("g_csrf_token") or "").strip()
+        next_url = _sanitize_next_url(data.get("next") or "")
     else:
-        flash(f"Welcome back, {user_name}!" if user else f"Welcome to RML Construction Supply, {user_name}!", "success")
-        return redirect(target_url)
+        credential = (request.form.get("credential") or request.form.get("id_token") or "").strip()
+        g_csrf_token_body = (request.form.get("g_csrf_token") or "").strip()
+        next_url = _sanitize_next_url(request.form.get("next") or "")
+
+    if not credential:
+        msg = "Missing Google ID token credential."
+        if is_ajax:
+            return jsonify({"success": False, "error": msg}), 400
+        flash(msg, "danger")
+        return redirect(url_for("main.login", next=next_url) if next_url else url_for("main.login"))
+
+    g_csrf_cookie = request.cookies.get("g_csrf_token")
+    if g_csrf_cookie and g_csrf_token_body and g_csrf_cookie != g_csrf_token_body:
+        msg = "CSRF verification failed for Google Sign-In request."
+        if is_ajax:
+            return jsonify({"success": False, "error": msg}), 400
+        flash(msg, "danger")
+        return redirect(url_for("main.login", next=next_url) if next_url else url_for("main.login"))
+
+    google_client_id, _, _ = _get_google_oauth_config()
+    id_info, err = _verify_google_id_token_strict(credential, google_client_id)
+    if err:
+        err_msg, status_code = err
+        if is_ajax:
+            return jsonify({"success": False, "error": err_msg}), status_code
+        flash(err_msg, "danger")
+        return redirect(url_for("main.login", next=next_url) if next_url else url_for("main.login"))
+
+    return _authenticate_or_create_google_customer(
+        id_info,
+        next_url=next_url or _sanitize_next_url(request.args.get("next", "")),
+        is_ajax=is_ajax,
+    )
 
 
 @main_bp.route("/register", methods=["GET", "POST"])
@@ -523,13 +787,13 @@ def admin_login():
             if user["role"] not in ("admin", "staff"):
                 conn.close()
                 flash("Access denied. Authorized administrative personnel only.", "danger")
-                return render_template("auth/admin_login.html")
+                return render_template("auth/admin_login.html", identifier_value=identifier)
 
             is_locked, rem_min = check_login_rate_limit(conn, user)
             if is_locked:
                 conn.close()
                 flash(f"Account locked due to multiple failed login attempts. Try again in {rem_min} minute(s).", "danger")
-                return render_template("auth/admin_login.html")
+                return render_template("auth/admin_login.html", identifier_value=identifier)
 
             if check_password_hash(user["password_hash"], password):
                 reset_login_failures(conn, user["id"])
@@ -543,10 +807,11 @@ def admin_login():
                 record_login_failure(conn, user["id"])
                 conn.close()
                 flash("Invalid administrator credentials.", "danger")
-                return render_template("auth/admin_login.html")
+                return render_template("auth/admin_login.html", identifier_value=identifier)
         else:
             conn.close()
             flash("Invalid administrator credentials.", "danger")
+            return render_template("auth/admin_login.html", identifier_value=identifier)
 
     return render_template("auth/admin_login.html")
 
@@ -577,13 +842,13 @@ def driver_login():
             if user["role"] != "driver":
                 conn.close()
                 flash("Access denied. Authorized delivery drivers only.", "danger")
-                return render_template("auth/driver_login.html")
+                return render_template("auth/driver_login.html", identifier_value=identifier)
 
             is_locked, rem_min = check_login_rate_limit(conn, user)
             if is_locked:
                 conn.close()
                 flash(f"Account locked due to multiple failed attempts. Try again in {rem_min} minute(s).", "danger")
-                return render_template("auth/driver_login.html")
+                return render_template("auth/driver_login.html", identifier_value=identifier)
 
             if check_password_hash(user["password_hash"], password):
                 reset_login_failures(conn, user["id"])
@@ -597,10 +862,11 @@ def driver_login():
                 record_login_failure(conn, user["id"])
                 conn.close()
                 flash("Invalid driver credentials.", "danger")
-                return render_template("auth/driver_login.html")
+                return render_template("auth/driver_login.html", identifier_value=identifier)
         else:
             conn.close()
             flash("Invalid driver credentials.", "danger")
+            return render_template("auth/driver_login.html", identifier_value=identifier)
 
     return render_template("auth/driver_login.html")
 

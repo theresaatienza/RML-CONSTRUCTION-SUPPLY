@@ -154,3 +154,18 @@ def _validate_id_number(id_number):
         return "ID Number contains invalid characters."
     return None
 
+
+_NAME_HONORIFICS = {"mr", "mrs", "ms", "dr", "engr", "arch", "atty", "prof"}
+
+
+def extract_first_name(full_name, fallback="there"):
+    """Extract the customer's first name from a stored full name."""
+    cleaned = " ".join(str(full_name or "").strip().split())
+    if not cleaned:
+        return fallback
+    parts = cleaned.split(" ")
+    if len(parts) > 1 and parts[0].rstrip(".").lower() in _NAME_HONORIFICS:
+        return parts[1].strip(",.") or parts[0]
+    return parts[0].strip(",.") or fallback
+
+

@@ -8,13 +8,56 @@
   <p class="text-muted small">Maintain official catalog products, exact sizes, variations, prices, and warehouse yard stock.</p>
 </div>
 
-<div class="d-flex gap-2 mb-3">
+<div class="d-flex flex-wrap gap-2 mb-3">
   <button class="btn btn-rml btn-sm" data-bs-toggle="modal" data-bs-target="#stockModal">
     <i class="bi bi-box-arrow-in-down me-1"></i> Log Stock Movement
   </button>
   <button class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#productModal" onclick="resetProductModal()">
     <i class="bi bi-plus-lg me-1"></i> Add Product
   </button>
+  <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#categoryModal">
+    <i class="bi bi-tags me-1"></i> Manage Categories ({{ categories|length }})
+  </button>
+</div>
+
+<!-- Search & Filter Toolbar -->
+<div class="card border-0 shadow-sm p-3 mb-3 bg-white">
+  <form method="GET" action="{{ url_for('main.admin_inventory') }}" class="row g-2 align-items-end">
+    <div class="col-12 col-md-5">
+      <label class="form-label smaller fw-semibold text-muted mb-1">Search Products</label>
+      <div class="input-group input-group-sm">
+        <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+        <input type="text" name="q" value="{{ search_q or '' }}" class="form-control" placeholder="Search by product name or description...">
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label smaller fw-semibold text-muted mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="all" {% if (category_filter or 'all') == 'all' %}selected{% endif %}>All Categories</option>
+        {% for c in categories %}
+          <option value="{{ c.id }}" {% if category_filter|string == c.id|string %}selected{% endif %}>
+            {{ c.name }} ({{ c.product_count }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label smaller fw-semibold text-muted mb-1">Stock / Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="active" {% if (status_filter or 'active') == 'active' %}selected{% endif %}>All Active</option>
+        <option value="instock" {% if status_filter == 'instock' %}selected{% endif %}>In Stock</option>
+        <option value="lowstock" {% if status_filter == 'lowstock' %}selected{% endif %}>Low Stock</option>
+        <option value="outofstock" {% if status_filter == 'outofstock' %}selected{% endif %}>Out of Stock</option>
+        <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option>
+      </select>
+    </div>
+    <div class="col-12 col-md-2 d-flex gap-1">
+      <button type="submit" class="btn btn-dark btn-sm w-100 fw-semibold">Filter</button>
+      {% if search_q or (category_filter and category_filter != 'all') or (status_filter and status_filter != 'active') %}
+        <a href="{{ url_for('main.admin_inventory') }}" class="btn btn-outline-secondary btn-sm" title="Reset filters"><i class="bi bi-x-lg"></i></a>
+      {% endif %}
+    </div>
+  </form>
 </div>
 
 {% if low_stock_count > 0 %}
@@ -57,6 +100,16 @@
                     {% endif %}
                   </div>
                   <div class="small text-muted text-truncate" style="max-width: 320px;">{{ p.description }}</div>
+                  <div class="mt-1 d-flex flex-wrap gap-1 align-items-center smaller text-muted">
+                    <span class="badge bg-light text-dark border smaller">
+                      {{ "{:,.2f}".format(p.weight_kg or 1.0) }} kg &middot; {{ "{:.0f}".format(p.length_cm or 25) }}&times;{{ "{:.0f}".format(p.width_cm or 20) }}&times;{{ "{:.0f}".format(p.height_cm or 15) }} cm
+                    </span>
+                    {% if p.requires_truck %}
+                      <span class="badge bg-secondary-subtle text-dark border smaller"><i class="bi bi-truck me-1"></i>Truck Only</span>
+                    {% else %}
+                      <span class="badge bg-success-subtle text-success border border-success-subtle smaller"><i class="bi bi-bicycle me-1"></i>Moto / Truck</span>
+                    {% endif %}
+                  </div>
 
                   <!-- Variations Pills Preview -->
                   {% if p.variations and p.variations|length > 0 %}
@@ -81,7 +134,9 @@
             </td>
             <td class="fw-bold fs-6">{{ p.stock_quantity }}</td>
             <td>
-              {% if p.stock_quantity == 0 %}
+              {% if p.is_active == 0 %}
+                <span class="badge bg-secondary">Archived</span>
+              {% elif p.stock_quantity == 0 %}
                 <span class="badge text-bg-danger">Out of Stock</span>
               {% elif p.stock_quantity <= p.low_stock_threshold %}
                 <span class="badge badge-lowstock">Low Stock</span>
@@ -104,9 +159,31 @@
                   data-stock="{{ p.stock_quantity }}"
                   data-threshold="{{ p.low_stock_threshold }}"
                   data-image="{{ p.image_url }}"
+                  data-weight="{{ p.weight_kg or 1.0 }}"
+                  data-length="{{ p.length_cm or 25.0 }}"
+                  data-width="{{ p.width_cm or 20.0 }}"
+                  data-height="{{ p.height_cm or 15.0 }}"
+                  data-reqtruck="{{ 1 if p.requires_truck else 0 }}"
                   onclick="openEditProductModalFromBtn(this)">
                   <i class="bi bi-pencil"></i> Edit
                 </button>
+                {% if p.is_active == 1 %}
+                  <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline" onsubmit="return confirm('Archive this product from the customer storefront?');">
+                    <input type="hidden" name="action" value="archive_product">
+                    <input type="hidden" name="product_id" value="{{ p.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Archive Product">
+                      <i class="bi bi-archive"></i>
+                    </button>
+                  </form>
+                {% else %}
+                  <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline">
+                    <input type="hidden" name="action" value="restore_product">
+                    <input type="hidden" name="product_id" value="{{ p.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-success" title="Restore Product">
+                      <i class="bi bi-arrow-counterclockwise"></i> Restore
+                    </button>
+                  </form>
+                {% endif %}
               </div>
             </td>
           </tr>
@@ -254,7 +331,7 @@
           <tr>
             <td class="fw-semibold">{{ l.product_name }}</td>
             <td>
-              <span class="badge {% if l.movement_type == 'stock_in' %}bg-success{% else %}bg-secondary{% endif %} text-uppercase">
+              <span class="badge {% if l.movement_type == 'stock_in' %}bg-success{% elif l.movement_type == 'adjustment' %}bg-info text-dark{% else %}bg-secondary{% endif %} text-uppercase">
                 {{ l.movement_type|replace('_', ' ') }}
               </span>
             </td>
@@ -283,21 +360,25 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body p-4">
-        <p class="text-muted small mb-3">Log stock-in (supplier arrivals) or stock-out (sales/dispatch usage).</p>
+        <p class="text-muted small mb-3">Log stock-in (supplier arrivals), stock-out (usage/damaged), or exact physical count adjustments.</p>
 
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label small fw-semibold">Movement Type</label>
             <select name="movement_type" id="movType" class="form-select" onchange="updateMovementPreview()">
               <option value="stock_in">Stock-In (Replenishment)</option>
-              <option value="stock_out">Stock-Out (Usage / Adjustment)</option>
+              <option value="stock_out">Stock-Out (Usage / Deduct)</option>
+              <option value="adjustment">Adjustment (Set Exact Stock)</option>
             </select>
           </div>
           <div class="col-md-6">
             <label class="form-label small fw-semibold">Product</label>
-            <select name="product_id" id="movProduct" class="form-select" required onchange="updateMovementPreview()">
-              {% for p in products %}
-                <option value="{{ p.id }}" data-stock="{{ p.stock_quantity }}" data-unit="{{ p.unit }}">
+            <select name="product_id" id="movProduct" class="form-select" required onchange="onMovProductChange()">
+              {% for p in (all_active_products or products) %}
+                <option value="{{ p.id }}"
+                        data-stock="{{ p.stock_quantity }}"
+                        data-unit="{{ p.unit }}"
+                        data-vars='{{ (p.variations or [])|tojson|forceescape }}'>
                   {{ p.name }} (Current: {{ p.stock_quantity }} {{ p.unit }})
                 </option>
               {% endfor %}
@@ -305,10 +386,16 @@
           </div>
         </div>
 
+        <div class="mb-3 d-none" id="movVariationWrapper">
+          <label class="form-label small fw-semibold">Specific Variation / Size *</label>
+          <select name="variation_id" id="movVariation" class="form-select" onchange="updateMovementPreview()">
+          </select>
+        </div>
+
         <div class="row g-3 mb-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Quantity</label>
-            <input type="number" name="quantity" id="movQty" min="1" class="form-control" value="50" required oninput="updateMovementPreview()">
+            <label class="form-label small fw-semibold" id="movQtyLabel">Quantity</label>
+            <input type="number" name="quantity" id="movQty" min="0" class="form-control" value="50" required oninput="updateMovementPreview()">
           </div>
           <div class="col-md-6">
             <label class="form-label small fw-semibold">Reference / Supplier / Order ID</label>
@@ -318,7 +405,7 @@
 
         <div class="mb-3">
           <label class="form-label small fw-semibold">Remarks</label>
-          <input type="text" name="remarks" class="form-control" placeholder="Weekly supplier restock or damaged adjustment" required>
+          <input type="text" name="remarks" class="form-control" placeholder="Weekly supplier restock or physical inventory count" required>
         </div>
 
         <!-- Preview Impact Card -->
@@ -344,6 +431,97 @@
         <button type="submit" class="btn btn-rml">Save Movement</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Modal: Manage Categories -->
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-labelledby="categoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold" id="categoryModalLabel"><i class="bi bi-tags text-rml me-1"></i> Manage Product Categories</h5>
+          <div class="small text-muted">Create, rename, or remove unused product categories.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <!-- Create New Category Form -->
+        <div class="card border border-primary-subtle bg-light p-3 mb-4">
+          <h6 class="fw-bold mb-2 text-dark"><i class="bi bi-plus-circle text-primary me-1"></i> Add New Category</h6>
+          <form method="POST" action="{{ url_for('main.admin_inventory') }}">
+            <input type="hidden" name="action" value="add_category">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label smaller fw-semibold mb-1">Category Name *</label>
+                <input type="text" name="category_name" class="form-control form-control-sm" placeholder="e.g. Roofing & Insulation" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label smaller fw-semibold mb-1">Description</label>
+                <input type="text" name="category_description" class="form-control form-control-sm" placeholder="Short description for catalog grouping">
+              </div>
+              <div class="col-md-2">
+                <button type="submit" class="btn btn-rml btn-sm w-100 fw-semibold">
+                  <i class="bi bi-plus-lg"></i> Create
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Existing Categories Table -->
+        <h6 class="fw-bold mb-2">Existing Categories ({{ categories|length }})</h6>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Category Name</th>
+                <th>Description</th>
+                <th class="text-center" style="width: 90px;">Products</th>
+                <th style="width: 145px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for c in categories %}
+                <tr>
+                  <form method="POST" action="{{ url_for('main.admin_inventory') }}">
+                    <input type="hidden" name="action" value="update_category">
+                    <input type="hidden" name="category_id" value="{{ c.id }}">
+                    <td>
+                      <input type="text" name="category_name" value="{{ c.name }}" class="form-control form-control-sm" required>
+                    </td>
+                    <td>
+                      <input type="text" name="category_description" value="{{ c.description or '' }}" class="form-control form-control-sm">
+                    </td>
+                    <td class="text-center small fw-semibold">
+                      {{ c.product_count or 0 }}
+                    </td>
+                    <td>
+                      <div class="d-flex gap-1">
+                        <button type="submit" class="btn btn-sm btn-outline-success py-1" title="Save Category">
+                          <i class="bi bi-check-lg"></i> Save
+                        </button>
+                  </form>
+                  <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline" onsubmit="return confirm('Delete category {{ c.name }}?');">
+                    <input type="hidden" name="action" value="delete_category">
+                    <input type="hidden" name="category_id" value="{{ c.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger py-1"
+                            {% if (c.total_product_count or 0) > 0 %}disabled title="Cannot delete category referenced by {{ c.total_product_count }} product(s)"{% else %}title="Delete empty category"{% endif %}>
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                      </div>
+                    </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -400,6 +578,37 @@
           </div>
         </div>
 
+        <div class="p-3 bg-light rounded border mb-3">
+          <div class="small fw-bold text-dark mb-2">
+            <i class="bi bi-box2 me-1 text-rml"></i> Physical Weight, Cargo Dimensions &amp; Vehicle Eligibility
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6 col-md-3">
+              <label class="form-label smaller fw-semibold">Weight (kg) *</label>
+              <input type="number" step="0.01" min="0.01" name="weight_kg" id="prodWeight" class="form-control form-control-sm" value="1.0" required>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label smaller fw-semibold">Length (cm) *</label>
+              <input type="number" step="0.1" min="1" name="length_cm" id="prodLength" class="form-control form-control-sm" value="25.0" required>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label smaller fw-semibold">Width (cm) *</label>
+              <input type="number" step="0.1" min="1" name="width_cm" id="prodWidth" class="form-control form-control-sm" value="20.0" required>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label smaller fw-semibold">Height (cm) *</label>
+              <input type="number" step="0.1" min="1" name="height_cm" id="prodHeight" class="form-control form-control-sm" value="15.0" required>
+            </div>
+          </div>
+          <input type="hidden" name="requires_truck_present" value="1">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="requires_truck" value="1" id="prodReqTruck">
+            <label class="form-check-label smaller fw-semibold text-dark" for="prodReqTruck">
+              Requires Truck Delivery (Heavy or oversized — exclude from motorcycle delivery)
+            </label>
+          </div>
+        </div>
+
         <div class="mb-2">
           <label class="form-label small fw-semibold">Image Path or URL (Optional)</label>
           <input type="text" name="image_url" id="prodImage" class="form-control" placeholder="/static/images/products/example.jpg or https://...">
@@ -415,15 +624,60 @@
 
 {% block scripts %}
 <script>
+  function onMovProductChange() {
+    const sel = document.getElementById("movProduct");
+    const varWrap = document.getElementById("movVariationWrapper");
+    const varSel = document.getElementById("movVariation");
+    if (!sel || !varWrap || !varSel) return;
+
+    const opt = sel.options[sel.selectedIndex];
+    varSel.innerHTML = "";
+    let vars = [];
+    try {
+      vars = JSON.parse(opt ? (opt.getAttribute("data-vars") || "[]") : "[]");
+    } catch (e) {
+      vars = [];
+    }
+
+    if (vars.length > 0) {
+      varWrap.classList.remove("d-none");
+      vars.forEach(v => {
+        const o = document.createElement("option");
+        o.value = v.id;
+        o.setAttribute("data-stock", v.stock_quantity || 0);
+        o.setAttribute("data-unit", v.unit || opt.getAttribute("data-unit") || "");
+        o.textContent = `${v.variation_name} (Current: ${v.stock_quantity} ${v.unit || opt.getAttribute("data-unit") || ""})`;
+        varSel.appendChild(o);
+      });
+    } else {
+      varWrap.classList.add("d-none");
+    }
+    updateMovementPreview();
+  }
+
   function updateMovementPreview() {
     const sel = document.getElementById("movProduct");
+    if (!sel || !sel.options.length) return;
     const opt = sel.options[sel.selectedIndex];
     if (!opt) return;
 
-    const curStock = parseInt(opt.getAttribute("data-stock") || 0);
-    const unit = opt.getAttribute("data-unit") || "";
+    const varWrap = document.getElementById("movVariationWrapper");
+    const varSel = document.getElementById("movVariation");
+    let curStock = parseInt(opt.getAttribute("data-stock") || 0);
+    let unit = opt.getAttribute("data-unit") || "";
+
+    if (varWrap && !varWrap.classList.contains("d-none") && varSel && varSel.options.length > 0) {
+      const vOpt = varSel.options[varSel.selectedIndex];
+      if (vOpt) {
+        curStock = parseInt(vOpt.getAttribute("data-stock") || 0);
+        unit = vOpt.getAttribute("data-unit") || unit;
+      }
+    }
+
     const type = document.getElementById("movType").value;
-    const qty = parseInt(document.getElementById("movQty").value || 0);
+    const qtyInput = document.getElementById("movQty");
+    const qtyLabel = document.getElementById("movQtyLabel");
+    const qty = parseInt(qtyInput.value || 0);
 
     const prevCurrent = document.getElementById("prevCurrent");
     const prevTypeLabel = document.getElementById("prevTypeLabel");
@@ -432,11 +686,23 @@
 
     prevCurrent.textContent = curStock + " " + unit;
     if (type === "stock_in") {
+      if (qtyLabel) qtyLabel.textContent = "Quantity to Add";
+      qtyInput.min = "1";
       prevTypeLabel.textContent = "Stock-In";
       prevDelta.className = "fs-5 fw-bold text-success";
       prevDelta.textContent = "+" + qty + " " + unit;
       prevNew.textContent = (curStock + qty) + " " + unit;
+    } else if (type === "adjustment") {
+      if (qtyLabel) qtyLabel.textContent = "Exact New Stock Count";
+      qtyInput.min = "0";
+      const diff = qty - curStock;
+      prevTypeLabel.textContent = "Adjustment";
+      prevDelta.className = "fs-5 fw-bold text-primary";
+      prevDelta.textContent = (diff >= 0 ? "+" : "") + diff + " " + unit;
+      prevNew.textContent = Math.max(0, qty) + " " + unit;
     } else {
+      if (qtyLabel) qtyLabel.textContent = "Quantity to Deduct";
+      qtyInput.min = "1";
       prevTypeLabel.textContent = "Stock-Out";
       prevDelta.className = "fs-5 fw-bold text-danger";
       prevDelta.textContent = "-" + qty + " " + unit;
@@ -450,6 +716,11 @@
     document.getElementById("productModalTitle").textContent = "Add New Material";
     document.getElementById("prodSubmitBtn").textContent = "Save Product";
     document.getElementById("productForm").reset();
+    document.getElementById("prodWeight").value = "1.0";
+    document.getElementById("prodLength").value = "25.0";
+    document.getElementById("prodWidth").value = "20.0";
+    document.getElementById("prodHeight").value = "15.0";
+    document.getElementById("prodReqTruck").checked = false;
   }
 
   function openEditProductModalFromBtn(btn) {
@@ -466,13 +737,18 @@
     document.getElementById("prodStock").value = btn.getAttribute("data-stock") || "0";
     document.getElementById("prodThreshold").value = btn.getAttribute("data-threshold") || "20";
     document.getElementById("prodImage").value = btn.getAttribute("data-image") || "";
+    document.getElementById("prodWeight").value = btn.getAttribute("data-weight") || "1.0";
+    document.getElementById("prodLength").value = btn.getAttribute("data-length") || "25.0";
+    document.getElementById("prodWidth").value = btn.getAttribute("data-width") || "20.0";
+    document.getElementById("prodHeight").value = btn.getAttribute("data-height") || "15.0";
+    document.getElementById("prodReqTruck").checked = btn.getAttribute("data-reqtruck") === "1";
 
     const modal = new bootstrap.Modal(document.getElementById("productModal"));
     modal.show();
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    updateMovementPreview();
+    onMovProductChange();
   });
 </script>
 {% endblock %}

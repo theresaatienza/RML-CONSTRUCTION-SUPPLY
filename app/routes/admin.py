@@ -1,17 +1,30 @@
+import csv
 from datetime import datetime, timedelta
+import io
 import random
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import Response, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import generate_password_hash
 
-from app.models import get_db, create_notification
+from app.models import (
+    get_db,
+    create_notification,
+    sync_product_from_variations,
+    deduct_order_inventory,
+    restore_order_inventory,
+)
 from app.routes import main_bp
 from app.services import (
     RML_DEPOT_ADDRESS,
     RML_DEPOT_LAT,
     RML_DEPOT_LNG,
     RML_DEPOT_NAME,
+    VEHICLE_CATEGORY_LABELS,
+    check_vehicle_fits_load,
     expire_stale_reservations,
     get_delivery_setting,
+    get_min_online_order_amount,
+    get_order_load_profile_from_db,
+    get_vehicle_types,
     is_gps_stale,
     resolve_delivery_coords,
 )
@@ -20,6 +33,8 @@ from app.utils import (
     log_access_event,
     login_required,
     normalize_image_url,
+    validate_email_format,
+    validate_ph_phone,
 )
 
 
@@ -115,39 +130,138 @@ def admin_delivery_live_tracking(delivery_id):
 @login_required("admin")
 def admin_dashboard():
     conn = get_db()
+    expire_stale_reservations(conn)
     total_orders = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
     total_products = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
     total_customers = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'customer' AND is_active = 1").fetchone()[0]
-    total_revenue = conn.execute("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE order_status IN ('payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered')").fetchone()[0]
-    pending_orders = conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('pending', 'pending_scheduling')").fetchone()[0]
-    low_stock = conn.execute("SELECT COUNT(*) FROM products WHERE stock_quantity <= low_stock_threshold").fetchone()[0]
-    in_progress_deliveries = conn.execute("SELECT COUNT(*) FROM deliveries WHERE delivery_status IN ('assigned', 'loading', 'en_route')").fetchone()[0]
+    total_revenue = conn.execute(
+        """
+        SELECT COALESCE(SUM(o.total_amount), 0)
+        FROM orders o
+        JOIN payments p ON p.order_id = o.id
+        WHERE o.order_status NOT IN ('cancelled', 'rejected')
+          AND p.payment_status IN ('verified', 'paid')
+        """
+    ).fetchone()[0]
+    pending_orders = conn.execute(
+        f"""
+        SELECT COUNT(*)
+        FROM orders o
+        LEFT JOIN payments p ON o.id = p.order_id
+        LEFT JOIN deliveries d ON o.id = d.order_id
+        WHERE ({_STAGE_CASE_SQL}) = 'for_scheduling'
+        """
+    ).fetchone()[0]
+    low_stock = conn.execute(
+        "SELECT COUNT(*) FROM products WHERE is_active = 1 AND stock_quantity <= low_stock_threshold"
+    ).fetchone()[0]
+    in_progress_deliveries = conn.execute(
+        """
+        SELECT COUNT(*)
+        FROM deliveries d
+        JOIN orders o ON d.order_id = o.id
+        WHERE o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
+          AND d.delivery_status IN ('assigned', 'confirmed', 'authorized', 'loading', 'en_route')
+        """
+    ).fetchone()[0]
     stock_in = conn.execute("SELECT COALESCE(SUM(quantity), 0) FROM inventory_logs WHERE movement_type = 'stock_in'").fetchone()[0]
     stock_out = conn.execute("SELECT COALESCE(SUM(quantity), 0) FROM inventory_logs WHERE movement_type = 'stock_out'").fetchone()[0]
     payments_count = conn.execute("SELECT COUNT(*) FROM payments").fetchone()[0]
     ready_dispatch = conn.execute(
         "SELECT COUNT(*) FROM orders WHERE order_status IN ('for_scheduling', 'approved', 'awaiting_confirmation', 'schedule_confirmed', 'scheduled')"
     ).fetchone()[0]
-    pending_receipts = conn.execute("SELECT COUNT(*) FROM payments WHERE payment_status = 'pending'").fetchone()[0]
-
-    recent_orders = conn.execute(
+    pending_payment_verifications = conn.execute(
         """
-        SELECT o.*, u.name AS customer_name, p.method AS payment_method, p.payment_status
+        SELECT COUNT(*)
+        FROM payments p
+        JOIN orders o ON p.order_id = o.id
+        WHERE o.order_status NOT IN ('cancelled', 'rejected')
+          AND p.payment_status IN ('pending', 'pending_verification')
+        """
+    ).fetchone()[0]
+
+    # Order Status Distribution matching Admin Orders 7 workflow stages
+    stage_dist_rows = conn.execute(
+        f"""
+        SELECT ({_STAGE_CASE_SQL}) AS stage, COUNT(*) AS cnt
         FROM orders o
-        JOIN users u ON o.customer_id = u.id
         LEFT JOIN payments p ON o.id = p.order_id
-        ORDER BY o.id DESC LIMIT 6
+        LEFT JOIN deliveries d ON o.id = d.order_id
+        GROUP BY stage
+        """
+    ).fetchall()
+    stage_dist_map = {r["stage"]: int(r["cnt"] or 0) for r in stage_dist_rows}
+    stage_specs = [
+        ("payment_verification", "Payment Verification", "#D97706", url_for("main.admin_orders", tab="payment_verification")),
+        ("confirmed", "Confirmed Orders", "#475569", url_for("main.admin_orders", tab="confirmed")),
+        ("for_scheduling", "For Scheduling", "#0284C7", url_for("main.admin_orders", tab="for_scheduling")),
+        ("ready_for_dispatch", "Ready for Dispatch", "#16A34A", url_for("main.admin_orders", tab="ready_for_dispatch")),
+        ("in_transit", "In Transit", "#2563EB", url_for("main.admin_orders", tab="in_transit")),
+        ("completed", "Completed", "#059669", url_for("main.admin_orders", tab="completed")),
+        ("cancelled", "Cancelled", "#DC2626", url_for("main.admin_orders", tab="cancelled")),
+    ]
+    order_distribution = []
+    for key, label, color, link in stage_specs:
+        cnt = stage_dist_map.get(key, 0)
+        pct = round((cnt / total_orders) * 100, 1) if total_orders > 0 else 0.0
+        order_distribution.append(
+            {
+                "key": key,
+                "label": label,
+                "count": cnt,
+                "pct": pct,
+                "color": color,
+                "url": link,
+            }
+        )
+
+    # Low-stock inventory alerts (active products at or below threshold)
+    low_stock_items = conn.execute(
+        """
+        SELECT p.id, p.name, p.unit, p.stock_quantity, p.low_stock_threshold, c.name AS category_name
+        FROM products p
+        LEFT JOIN categories c ON p.category_id = c.id
+        WHERE p.is_active = 1 AND p.stock_quantity <= p.low_stock_threshold
+        ORDER BY CASE WHEN p.stock_quantity <= 0 THEN 0 ELSE 1 END ASC, p.stock_quantity ASC, p.name ASC
+        LIMIT 6
         """
     ).fetchall()
 
+    # Delivery & Fleet activity overview
+    deliv_status_rows = conn.execute(
+        """
+        SELECT d.delivery_status, COUNT(*) AS cnt
+        FROM deliveries d
+        JOIN orders o ON d.order_id = o.id
+        WHERE o.order_status NOT IN ('cancelled', 'rejected')
+        GROUP BY d.delivery_status
+        """
+    ).fetchall()
+    deliv_counts = {r["delivery_status"]: int(r["cnt"] or 0) for r in deliv_status_rows}
+    delivery_summary = {
+        "queued_or_ready": deliv_counts.get("authorized", 0) + deliv_counts.get("loading", 0) + deliv_counts.get("assigned", 0) + deliv_counts.get("confirmed", 0) + deliv_counts.get("proposed", 0),
+        "en_route": deliv_counts.get("en_route", 0),
+        "delivered": deliv_counts.get("delivered", 0),
+    }
+
+    fleet_rows = conn.execute("SELECT status, COUNT(*) AS cnt FROM trucks GROUP BY status").fetchall()
+    fleet_map = {r["status"]: int(r["cnt"] or 0) for r in fleet_rows}
+    fleet_summary = {
+        "available": fleet_map.get("available", 0),
+        "in_transit": fleet_map.get("in_transit", 0),
+        "maintenance": fleet_map.get("maintenance", 0),
+        "total": sum(fleet_map.values()),
+    }
+
     recent_deliveries = conn.execute(
         """
-        SELECT d.*, o.order_code, o.delivery_address, t.truck_code, u.name AS driver_name
+        SELECT d.*, o.order_code, o.delivery_address, o.assigned_date,
+               t.truck_code, t.vehicle_category, u.name AS driver_name
         FROM deliveries d
         JOIN orders o ON d.order_id = o.id
         LEFT JOIN trucks t ON d.truck_id = t.id
         LEFT JOIN users u ON d.driver_id = u.id
-        ORDER BY d.id DESC LIMIT 4
+        ORDER BY d.id DESC LIMIT 5
         """
     ).fetchall()
 
@@ -166,72 +280,144 @@ def admin_dashboard():
         stock_out=stock_out,
         payments_count=payments_count,
         ready_dispatch=ready_dispatch,
-        pending_receipts=pending_receipts,
-        recent_orders=recent_orders,
+        pending_receipts=pending_payment_verifications,
+        pending_payment_verifications=pending_payment_verifications,
+        order_distribution=order_distribution,
+        low_stock_items=low_stock_items,
+        delivery_summary=delivery_summary,
+        fleet_summary=fleet_summary,
         recent_deliveries=recent_deliveries,
+        vehicle_labels=VEHICLE_CATEGORY_LABELS,
     )
+
+
+_STAGE_CASE_SQL = """
+CASE
+    WHEN o.order_status IN ('cancelled', 'rejected') THEN 'cancelled'
+    WHEN o.order_status = 'delivered' THEN 'completed'
+    WHEN o.order_status IN ('out_for_delivery', 'in_transit')
+         OR COALESCE(d.delivery_status, '') IN ('en_route', 'out_for_delivery') THEN 'in_transit'
+    WHEN COALESCE(p.payment_status, '') IN ('pending', 'pending_verification') THEN 'payment_verification'
+    WHEN o.order_status IN ('ready_for_dispatch', 'scheduled')
+         OR (o.order_status = 'payment_verified'
+             AND COALESCE(o.stock_deducted, 0) = 1
+             AND o.assigned_date IS NOT NULL
+             AND COALESCE(d.truck_id, 0) > 0
+             AND COALESCE(d.driver_id, 0) > 0) THEN 'ready_for_dispatch'
+    WHEN o.order_status IN ('pending_scheduling', 'for_scheduling')
+         OR (o.order_status IN ('payment_verified', 'approved', 'preparing')
+             AND COALESCE(o.stock_deducted, 0) = 1
+             AND (o.assigned_date IS NULL OR COALESCE(d.truck_id, 0) = 0 OR COALESCE(d.driver_id, 0) = 0)) THEN 'for_scheduling'
+    ELSE 'confirmed'
+END
+"""
+
+_LEGACY_TAB_MAP = {
+    "payment_verification": "payment_verification",
+    "confirmed": "confirmed",
+    "awaiting_confirmation": "confirmed",
+    "pending": "for_scheduling",
+    "pending_scheduling": "for_scheduling",
+    "for_scheduling": "for_scheduling",
+    "ready_authorization": "ready_for_dispatch",
+    "ready_for_dispatch": "ready_for_dispatch",
+    "ready": "ready_for_dispatch",
+    "scheduled": "ready_for_dispatch",
+    "in_transit": "in_transit",
+    "dispatched": "in_transit",
+    "completed": "completed",
+    "delivered": "completed",
+    "cancelled": "cancelled",
+    "rejected": "cancelled",
+    "all": "all",
+}
 
 
 @main_bp.route("/admin/orders")
 @login_required("admin")
 def admin_orders():
-    tab = request.args.get("tab", "pending")
+    raw_tab = request.args.get("tab", "all").strip().lower()
+    tab = _LEGACY_TAB_MAP.get(raw_tab, "all")
     conn = get_db()
     expire_stale_reservations(conn)
 
-    base_sql = """
+    base_sql = f"""
         SELECT o.*, u.name AS customer_name, u.phone AS customer_phone,
-               p.method AS payment_method, p.payment_status, p.reference_number AS payment_ref,
+               p.id AS payment_id, p.method AS payment_method, p.payment_status,
+               p.reference_number AS payment_ref, p.payer_name AS payment_payer_name,
+               p.bank_used AS payment_bank_used, p.receipt_note AS payment_receipt_note,
+               p.proof_file AS payment_proof_file, p.paid_at AS payment_paid_at,
+               p.verified_at AS payment_verified_at,
                p.rejection_reason AS payment_rejection_reason,
                u_auth.name AS authorized_by_name,
-               MIN(CASE WHEN pr.stock_quantity >= oi.quantity THEN 1 ELSE 0 END) AS all_in_stock
+               ({_STAGE_CASE_SQL}) AS workflow_stage,
+               MIN(CASE WHEN COALESCE(pv.stock_quantity, pr.stock_quantity) >= oi.quantity THEN 1 ELSE 0 END) AS all_in_stock
         FROM orders o
         JOIN users u ON o.customer_id = u.id
         LEFT JOIN payments p ON o.id = p.order_id
+        LEFT JOIN deliveries d ON o.id = d.order_id
         LEFT JOIN users u_auth ON o.authorized_by = u_auth.id
         LEFT JOIN order_items oi ON o.id = oi.order_id
         LEFT JOIN products pr ON oi.product_id = pr.id
+        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
     """
-    if tab in ("pending", "pending_scheduling"):
-        where = " WHERE o.order_status IN ('pending', 'pending_scheduling')"
-    elif tab == "for_scheduling":
-        where = " WHERE o.order_status IN ('for_scheduling', 'approved')"
-    elif tab == "awaiting_confirmation":
-        where = " WHERE o.order_status = 'awaiting_confirmation'"
-    elif tab == "payment_verification":
-        where = " WHERE o.order_status IN ('schedule_confirmed', 'pending_payment', 'pending_payment_verification')"
-    elif tab == "ready_authorization":
-        where = " WHERE o.order_status = 'payment_verified'"
-    elif tab in ("scheduled", "ready", "ready_for_dispatch"):
-        where = " WHERE o.order_status IN ('ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit', 'preparing')"
-    elif tab in ("cancelled", "rejected"):
-        where = " WHERE o.order_status IN ('cancelled', 'rejected')"
+    if tab != "all":
+        where = f" WHERE ({_STAGE_CASE_SQL}) = ?"
+        params = (tab,)
     else:
         where = ""
+        params = ()
 
     orders = conn.execute(
-        base_sql + where + " GROUP BY o.id ORDER BY o.id DESC"
+        base_sql + where + " GROUP BY o.id ORDER BY o.id DESC",
+        params,
     ).fetchall()
 
+    stage_rows = conn.execute(
+        f"""
+        SELECT ({_STAGE_CASE_SQL}) AS stage, COUNT(*) AS cnt
+        FROM orders o
+        LEFT JOIN payments p ON o.id = p.order_id
+        LEFT JOIN deliveries d ON o.id = d.order_id
+        GROUP BY stage
+        """
+    ).fetchall()
     counts = {
-        "pending": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('pending', 'pending_scheduling')").fetchone()[0],
-        "for_scheduling": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('for_scheduling', 'approved')").fetchone()[0],
-        "awaiting_confirmation": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status='awaiting_confirmation'").fetchone()[0],
-        "payment_verification": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('schedule_confirmed', 'pending_payment', 'pending_payment_verification')").fetchone()[0],
-        "ready_authorization": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status = 'payment_verified'").fetchone()[0],
-        "scheduled": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit', 'preparing')").fetchone()[0],
-        "cancelled": conn.execute("SELECT COUNT(*) FROM orders WHERE order_status IN ('cancelled', 'rejected')").fetchone()[0],
-        "all": conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+        "payment_verification": 0,
+        "confirmed": 0,
+        "for_scheduling": 0,
+        "ready_for_dispatch": 0,
+        "in_transit": 0,
+        "completed": 0,
+        "cancelled": 0,
+        "all": 0,
     }
+    for row in stage_rows:
+        st = row["stage"]
+        cnt = int(row["cnt"] or 0)
+        if st in counts:
+            counts[st] = cnt
+        counts["all"] += cnt
 
     items_by_order = {}
     all_items = conn.execute(
         """
-        SELECT oi.*, p.name, p.unit, p.stock_quantity,
-               (p.stock_quantity >= oi.quantity) AS is_available,
-               MAX(0, p.stock_quantity - oi.quantity) AS remaining_after
+        SELECT oi.*, p.name, COALESCE(pv.unit, p.unit) AS unit,
+               COALESCE(pv.stock_quantity, p.stock_quantity) AS stock_quantity,
+               o.stock_deducted,
+               CASE
+                   WHEN o.stock_deducted = 1 THEN 1
+                   WHEN COALESCE(pv.stock_quantity, p.stock_quantity) >= oi.quantity THEN 1
+                   ELSE 0
+               END AS is_available,
+               CASE
+                   WHEN o.stock_deducted = 1 THEN COALESCE(pv.stock_quantity, p.stock_quantity)
+                   ELSE MAX(0, COALESCE(pv.stock_quantity, p.stock_quantity) - oi.quantity)
+               END AS remaining_after
         FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
         JOIN products p ON oi.product_id = p.id
+        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
         """
     ).fetchall()
     for item in all_items:
@@ -242,7 +428,8 @@ def admin_orders():
 
     deliv_rows = conn.execute(
         """
-        SELECT d.*, t.truck_code, t.plate_number, t.capacity AS truck_capacity, u.name AS driver_name, u.phone AS driver_phone
+        SELECT d.*, t.truck_code, t.plate_number, t.capacity AS truck_capacity, t.vehicle_category AS truck_category,
+               u.name AS driver_name, u.phone AS driver_phone
         FROM deliveries d
         LEFT JOIN trucks t ON d.truck_id = t.id
         LEFT JOIN users u ON d.driver_id = u.id
@@ -270,17 +457,12 @@ def admin_orders():
         orders=orders,
         tab=tab,
         counts=counts,
-        pending_count=counts["pending"],
-        for_scheduling_count=counts["for_scheduling"],
-        awaiting_count=counts["awaiting_confirmation"],
-        scheduled_count=counts["scheduled"],
-        cancelled_count=counts["cancelled"],
-        all_count=counts["all"],
         items_by_order=items_by_order,
         trucks=trucks,
         drivers=drivers,
         deliveries_by_order=deliveries_by_order,
         existing_schedules=existing_schedules,
+        vehicle_labels=VEHICLE_CATEGORY_LABELS,
     )
 
 
@@ -308,6 +490,30 @@ def admin_order_assign_schedule(order_id):
         conn.close()
         flash("Order not found.", "danger")
         return redirect(url_for("main.admin_orders"))
+
+    if order["order_status"] in ("cancelled", "rejected", "delivered", "out_for_delivery", "in_transit"):
+        conn.close()
+        flash(f"Cannot assign schedule to an order in '{order['order_status'].replace('_', ' ')}' status.", "danger")
+        return redirect(url_for("main.admin_orders"))
+
+    truck_row = conn.execute("SELECT * FROM trucks WHERE id = ?", (truck_id,)).fetchone()
+    driver_row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'driver' AND is_active = 1", (driver_id,)).fetchone()
+    if not truck_row or truck_row["status"] == "maintenance":
+        conn.close()
+        flash("Selected delivery vehicle is unavailable or currently under maintenance.", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+    if not driver_row:
+        conn.close()
+        flash("Selected driver is invalid or currently suspended.", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+
+    # CAPACITY & MOTORCYCLE RESTRICTION CHECK: Ensure chosen vehicle can carry the order
+    load_profile = get_order_load_profile_from_db(conn, order_id)
+    fits, fit_reason = check_vehicle_fits_load(truck_row, load_profile)
+    if not fits:
+        conn.close()
+        flash(f"Vehicle Capacity Restriction ({truck_row['truck_code']}): {fit_reason}", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
 
     # CONFLICT CHECK: Is this truck or driver already assigned to another order on the same date and time slot?
     conflict = conn.execute(
@@ -343,18 +549,51 @@ def admin_order_assign_schedule(order_id):
         )
         return redirect(url_for("main.admin_orders", tab="for_scheduling"))
 
-    # If pending or pending_scheduling, deduct stock if not yet deducted
-    if order["order_status"] in ("pending", "pending_scheduling"):
-        items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-        for item in items:
-            conn.execute(
-                "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?",
-                (item["quantity"], item["product_id"]),
-            )
-            conn.execute(
-                "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'stock_out', ?, ?, ?)",
-                (item["product_id"], item["quantity"], f"Approved & Scheduled Order {clean_order_code(order['order_code'])}", session["user_id"]),
-            )
+    # Deduct stock ONLY if not already deducted at checkout
+    try:
+        deduct_order_inventory(conn, order_id, actor_id=session["user_id"], reason_prefix="Approved & Scheduled")
+    except ValueError as stock_err:
+        conn.rollback()
+        conn.close()
+        flash(str(stock_err), "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+
+    payment_row = conn.execute("SELECT payment_status FROM payments WHERE order_id = ?", (order_id,)).fetchone()
+    payment_cleared = bool(
+        payment_row and payment_row["payment_status"] in ("verified", "paid", "payment_due")
+    )
+
+    if payment_cleared or order["order_status"] == "payment_verified":
+        new_order_status = "payment_verified"
+        new_schedule_status = "accepted"
+        new_deliv_status = "confirmed"
+        expires_at = None
+        target_tab = "ready_for_dispatch"
+        notif_title = "Delivery Schedule Assigned"
+        notif_body = (
+            f"Admin assigned a delivery schedule for order {clean_order_code(order['order_code'])}: "
+            f"{assigned_date} ({assigned_time_slot}). Your order is ready for dispatch authorization."
+        )
+        flash_text = (
+            f"Delivery schedule for {clean_order_code(order['order_code'])} assigned ({assigned_date}, {assigned_time_slot}). "
+            "Order moved to Ready for Dispatch."
+        )
+    else:
+        timeout_h = int(get_delivery_setting(conn, "reservation_timeout_hours", 24) or 24)
+        expires_at = (datetime.now() + timedelta(hours=timeout_h)).strftime("%Y-%m-%d %H:%M:%S")
+        new_order_status = "awaiting_confirmation"
+        new_schedule_status = "proposed"
+        new_deliv_status = "assigned"
+        target_tab = "confirmed"
+        notif_title = "Delivery Schedule Proposed"
+        notif_body = (
+            f"Admin assigned a delivery schedule for order {clean_order_code(order['order_code'])}: "
+            f"{assigned_date} ({assigned_time_slot}). Please review and accept."
+        )
+        flash_text = (
+            f"Delivery schedule for {clean_order_code(order['order_code'])} assigned ({assigned_date}, {assigned_time_slot}). "
+            "Customer notified to confirm schedule."
+        )
 
     conn.execute(
         """
@@ -363,12 +602,25 @@ def admin_order_assign_schedule(order_id):
             assigned_time_slot = ?,
             preferred_date = ?,
             delivery_slot = ?,
-            order_status = 'awaiting_confirmation',
-            schedule_status = 'proposed',
+            order_status = ?,
+            schedule_status = ?,
+            reservation_expires_at = ?,
+            vehicle_category = COALESCE(?, vehicle_category),
             approval_notes = COALESCE(NULLIF(?, ''), approval_notes)
         WHERE id = ?
         """,
-        (assigned_date, assigned_time_slot, assigned_date, assigned_time_slot, approval_notes, order_id),
+        (
+            assigned_date,
+            assigned_time_slot,
+            assigned_date,
+            assigned_time_slot,
+            new_order_status,
+            new_schedule_status,
+            expires_at,
+            truck_row["vehicle_category"],
+            approval_notes,
+            order_id,
+        ),
     )
 
     existing_deliv = conn.execute("SELECT id FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
@@ -376,10 +628,10 @@ def admin_order_assign_schedule(order_id):
         conn.execute(
             """
             UPDATE deliveries
-            SET driver_id = ?, truck_id = ?, delivery_window = ?, delivery_status = 'assigned'
+            SET driver_id = ?, truck_id = ?, delivery_window = ?, delivery_status = ?, vehicle_category = ?
             WHERE order_id = ?
             """,
-            (driver_id, truck_id, assigned_time_slot, order_id),
+            (driver_id, truck_id, assigned_time_slot, new_deliv_status, truck_row["vehicle_category"], order_id),
         )
     else:
         while True:
@@ -388,28 +640,25 @@ def admin_order_assign_schedule(order_id):
                 break
         conn.execute(
             """
-            INSERT INTO deliveries (delivery_code, order_id, driver_id, truck_id, delivery_window, delivery_status, current_lat, current_lng)
-            VALUES (?, ?, ?, ?, ?, 'assigned', 13.9411, 121.1631)
+            INSERT INTO deliveries (delivery_code, order_id, driver_id, truck_id, delivery_window, delivery_status, current_lat, current_lng, vehicle_category)
+            VALUES (?, ?, ?, ?, ?, ?, 13.9411, 121.1631, ?)
             """,
-            (d_code, order_id, driver_id, truck_id, assigned_time_slot),
+            (d_code, order_id, driver_id, truck_id, assigned_time_slot, new_deliv_status, truck_row["vehicle_category"]),
         )
 
     create_notification(
         conn,
         order["customer_id"],
-        "Delivery Schedule Proposed",
-        f"Admin assigned a delivery schedule for order {clean_order_code(order['order_code'])}: {assigned_date} ({assigned_time_slot}). Please review and accept.",
+        notif_title,
+        notif_body,
         "schedule",
         order_id,
     )
 
     conn.commit()
     conn.close()
-    flash(
-        f"Delivery schedule for {clean_order_code(order['order_code'])} assigned ({assigned_date}, {assigned_time_slot}). Customer notified to accept.",
-        "success",
-    )
-    return redirect(url_for("main.admin_orders", tab="awaiting_confirmation"))
+    flash(flash_text, "success")
+    return redirect(url_for("main.admin_orders", tab=target_tab))
 
 
 @main_bp.route("/admin/orders/<int:order_id>/decision", methods=["POST"])
@@ -427,34 +676,70 @@ def admin_order_decision(order_id):
         return redirect(url_for("main.admin_orders"))
 
     if decision == "approve":
-        items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-        for item in items:
+        if order["order_status"] in ("cancelled", "rejected", "delivered", "out_for_delivery", "in_transit"):
+            conn.close()
+            flash(f"Cannot confirm an order in '{order['order_status']}' status.", "warning")
+            return redirect(url_for("main.admin_orders", tab="confirmed"))
+        try:
+            deduct_order_inventory(conn, order_id, actor_id=session["user_id"], reason_prefix="Confirmed")
+        except ValueError as stock_err:
+            conn.rollback()
+            conn.close()
+            flash(str(stock_err), "danger")
+            return redirect(url_for("main.admin_orders", tab="confirmed"))
+
+        deliv_row = conn.execute("SELECT truck_id, driver_id FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
+        has_full_schedule = bool(order["assigned_date"] and deliv_row and deliv_row["truck_id"] and deliv_row["driver_id"])
+        if order["order_status"] == "payment_verified":
+            next_tab = "ready_for_dispatch" if has_full_schedule else "for_scheduling"
+            if approval_notes:
+                conn.execute("UPDATE orders SET approval_notes = ? WHERE id = ?", (approval_notes, order_id))
+        else:
             conn.execute(
-                "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?",
-                (item["quantity"], item["product_id"]),
+                "UPDATE orders SET order_status = 'for_scheduling', approval_notes = COALESCE(NULLIF(?, ''), approval_notes) WHERE id = ?",
+                (approval_notes, order_id),
             )
-            conn.execute(
-                "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'stock_out', ?, ?, ?)",
-                (item["product_id"], item["quantity"], f"Approved Order {clean_order_code(order['order_code'])}", session["user_id"]),
-            )
-        conn.execute(
-            "UPDATE orders SET order_status = 'for_scheduling', approval_notes = ? WHERE id = ?",
-            (approval_notes, order_id),
+            next_tab = "for_scheduling"
+        create_notification(
+            conn,
+            order["customer_id"],
+            "Order Confirmed",
+            f"Order {clean_order_code(order['order_code'])} passed stock validation and is ready for delivery scheduling.",
+            "order",
+            order_id,
         )
-        flash(f"Order {clean_order_code(order['order_code'])} approved and stock reserved. Ready for delivery scheduling.", "success")
+        flash(f"Order {clean_order_code(order['order_code'])} confirmed and stock reserved.", "success")
         conn.commit()
         conn.close()
-        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+        return redirect(url_for("main.admin_orders", tab=next_tab))
 
     elif decision == "reject":
+        if order["order_status"] in ("out_for_delivery", "in_transit", "delivered", "cancelled", "rejected"):
+            conn.close()
+            flash("Order cannot be rejected in its current status.", "danger")
+            return redirect(url_for("main.admin_orders", tab="cancelled"))
+
+        rej_reason = reason or "Rejected upon admin review"
         conn.execute(
             "UPDATE orders SET order_status = 'cancelled', schedule_status = 'cancelled', rejection_reason = ? WHERE id = ?",
-            (reason or "Rejected upon admin review", order_id),
+            (rej_reason, order_id),
         )
-        flash(f"Order {clean_order_code(order['order_code'])} rejected.", "warning")
+        delivery = conn.execute("SELECT * FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
+        if delivery:
+            conn.execute("UPDATE deliveries SET delivery_status = 'cancelled', tracking_active = 0 WHERE id = ?", (delivery["id"],))
+        restore_order_inventory(conn, order_id, actor_id=session["user_id"], reason="Admin Rejected")
+        create_notification(
+            conn,
+            order["customer_id"],
+            "Order Rejected",
+            f"Order {clean_order_code(order['order_code'])} was declined: {rej_reason}.",
+            "order",
+            order_id,
+        )
+        flash(f"Order {clean_order_code(order['order_code'])} rejected and reserved inventory restored.", "warning")
         conn.commit()
         conn.close()
-        return redirect(url_for("main.admin_orders", tab="pending"))
+        return redirect(url_for("main.admin_orders", tab="cancelled"))
 
     conn.commit()
     conn.close()
@@ -479,35 +764,62 @@ def admin_order_authorize_delivery(order_id):
     if not order["assigned_date"] or order["schedule_status"] != "accepted":
         conn.close()
         flash(f"Cannot authorize delivery: Delivery schedule for {clean_order_code(order['order_code'])} has not been confirmed by customer.", "warning")
-        return redirect(url_for("main.admin_orders", tab="ready_authorization"))
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
 
-    # Rule 2: Delivery assignment (truck and driver) must exist
+    # Rule 2: Delivery assignment (truck and driver) must exist and remain valid
     if not delivery or not delivery["driver_id"] or not delivery["truck_id"]:
         conn.close()
-        flash(f"Cannot authorize delivery: No truck and driver assigned to {clean_order_code(order['order_code'])}. Please assign logistics first.", "warning")
-        return redirect(url_for("main.admin_orders", tab="ready_authorization"))
+        flash(f"Cannot authorize delivery: No vehicle and driver assigned to {clean_order_code(order['order_code'])}. Please assign logistics first.", "warning")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
 
-    # Rule 3: Payment must be verified (or COD arrangement approved)
+    truck_row = conn.execute("SELECT * FROM trucks WHERE id = ?", (delivery["truck_id"],)).fetchone()
+    driver_row = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'driver' AND is_active = 1", (delivery["driver_id"],)).fetchone()
+    if not truck_row or truck_row["status"] == "maintenance":
+        conn.close()
+        flash("Cannot authorize dispatch: Assigned vehicle is unavailable or under maintenance.", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+    if not driver_row:
+        conn.close()
+        flash("Cannot authorize dispatch: Assigned driver is unavailable or suspended.", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+
+    load_profile = get_order_load_profile_from_db(conn, order_id)
+    fits, fit_reason = check_vehicle_fits_load(truck_row, load_profile)
+    if not fits:
+        conn.close()
+        flash(f"Cannot authorize dispatch ({truck_row['truck_code']}): {fit_reason}", "danger")
+        return redirect(url_for("main.admin_orders", tab="for_scheduling"))
+
+    # Rule 3: Validate/ensure inventory reserved
+    try:
+        deduct_order_inventory(conn, order_id, actor_id=session["user_id"], reason_prefix="Dispatch")
+    except ValueError as stock_err:
+        conn.rollback()
+        conn.close()
+        flash(f"Cannot authorize dispatch: {stock_err}", "danger")
+        return redirect(url_for("main.admin_orders", tab="confirmed"))
+
+    # Rule 4: Payment must be verified (or COD arrangement approved)
     if not payment:
         conn.close()
         flash(f"Cannot authorize delivery: No payment record found for {clean_order_code(order['order_code'])}.", "danger")
-        return redirect(url_for("main.admin_orders", tab="ready_authorization"))
+        return redirect(url_for("main.admin_orders", tab="payment_verification"))
 
     if payment["method"] == "qr" and payment["payment_status"] not in ("verified", "paid"):
         conn.close()
         flash(f"Cannot authorize delivery: QR Payment for {clean_order_code(order['order_code'])} has not been verified yet. Admin must confirm payment receipt first.", "danger")
-        return redirect(url_for("main.admin_payments"))
+        return redirect(url_for("main.admin_payments", tab="awaiting"))
 
     if payment["method"] == "cash" and order["order_status"] not in ("payment_verified", "ready_for_dispatch") and payment["payment_status"] not in ("payment_due", "verified", "paid"):
         conn.close()
         flash(f"Cannot authorize delivery: Cash on Delivery arrangement for {clean_order_code(order['order_code'])} has not been approved yet.", "warning")
-        return redirect(url_for("main.admin_payments"))
+        return redirect(url_for("main.admin_payments", tab="awaiting"))
 
     # Prevent duplicate authorization
     if order["order_status"] == "ready_for_dispatch" and delivery["delivery_status"] == "authorized":
         conn.close()
         flash(f"Order {clean_order_code(order['order_code'])} is already authorized for dispatch.", "info")
-        return redirect(url_for("main.admin_orders", tab="scheduled"))
+        return redirect(url_for("main.admin_orders", tab="ready_for_dispatch"))
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn.execute(
@@ -541,7 +853,7 @@ def admin_order_authorize_delivery(order_id):
     conn.commit()
     conn.close()
     flash(f"Order {clean_order_code(order['order_code'])} authorized for delivery! The assigned driver has been released to begin dispatch.", "success")
-    return redirect(url_for("main.admin_orders", tab="scheduled"))
+    return redirect(url_for("main.admin_orders", tab="ready_for_dispatch"))
 
 
 @main_bp.route("/admin/orders/<int:order_id>/cancel", methods=["POST"])
@@ -622,40 +934,13 @@ def admin_order_cancel(order_id):
         conn.execute("UPDATE deliveries SET delivery_status = 'cancelled' WHERE id = ?", (delivery["id"],))
 
     # 3. Inventory Stock Restoration:
-    # Ensure stock is restored only once and recorded in Stock Movement History
-    already_restored = conn.execute(
-        "SELECT COUNT(*) FROM inventory_logs WHERE movement_type = 'stock_in' AND remarks LIKE ?",
-        (f"%Cancelled Order {clean_order_code(order['order_code'])}%",),
-    ).fetchone()[0]
-
-    if already_restored == 0:
-        order_items = conn.execute("SELECT * FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
-        for item in order_items:
-            # Restore product yard stock
-            conn.execute(
-                "UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?",
-                (item["quantity"], item["product_id"]),
-            )
-            # Restore variation stock if applicable
-            if item["variation_id"]:
-                conn.execute(
-                    "UPDATE product_variations SET stock_quantity = stock_quantity + ? WHERE id = ?",
-                    (item["quantity"], item["variation_id"]),
-                )
-            # Record in Stock Movement History (inventory_logs)
-            conn.execute(
-                """
-                INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by, created_at)
-                VALUES (?, 'stock_in', ?, ?, ?, ?)
-                """,
-                (
-                    item["product_id"],
-                    item["quantity"],
-                    f"Restored stock from Cancelled Order {clean_order_code(order['order_code'])} (Reason: {reason_category})",
-                    admin_id,
-                    now_time,
-                ),
-            )
+    # Ensure stock is restored only if previously deducted and never restored twice
+    restore_order_inventory(
+        conn,
+        order_id,
+        actor_id=admin_id,
+        reason=f"Admin Cancelled: {reason_category}",
+    )
 
     # 4. Payment Handling:
     # Keep payment status separate from order status.
@@ -718,126 +1003,418 @@ def admin_order_cancel(order_id):
 @login_required("admin")
 def admin_inventory():
     conn = get_db()
+    actor_id = session.get("user_id")
 
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "add_product":
+
+        if action == "add_category":
+            cat_name = (request.form.get("category_name") or request.form.get("name") or "").strip()
+            cat_desc = (request.form.get("category_description") or request.form.get("description") or "").strip()
+            if not cat_name or len(cat_name) < 2:
+                flash("Category name must be at least 2 characters.", "warning")
+            else:
+                dup = conn.execute("SELECT id FROM categories WHERE LOWER(name) = LOWER(?)", (cat_name,)).fetchone()
+                if dup:
+                    flash(f"Category '{cat_name}' already exists.", "danger")
+                else:
+                    conn.execute("INSERT INTO categories (name, description) VALUES (?, ?)", (cat_name, cat_desc))
+                    conn.commit()
+                    flash(f"Category '{cat_name}' created successfully.", "success")
+
+        elif action == "update_category":
+            try:
+                cat_id = int(request.form.get("category_id", 0))
+            except (ValueError, TypeError):
+                cat_id = 0
+            cat_name = (request.form.get("category_name") or request.form.get("name") or "").strip()
+            cat_desc = (request.form.get("category_description") or request.form.get("description") or "").strip()
+            if not cat_id or not cat_name:
+                flash("Category ID and name are required.", "warning")
+            else:
+                dup = conn.execute(
+                    "SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND id != ?",
+                    (cat_name, cat_id),
+                ).fetchone()
+                if dup:
+                    flash(f"Another category named '{cat_name}' already exists.", "danger")
+                else:
+                    conn.execute("UPDATE categories SET name = ?, description = ? WHERE id = ?", (cat_name, cat_desc, cat_id))
+                    conn.commit()
+                    flash(f"Category '{cat_name}' updated successfully.", "success")
+
+        elif action == "delete_category":
+            try:
+                cat_id = int(request.form.get("category_id", 0))
+            except (ValueError, TypeError):
+                cat_id = 0
+            cat_row = conn.execute("SELECT * FROM categories WHERE id = ?", (cat_id,)).fetchone()
+            if not cat_row:
+                flash("Category not found.", "danger")
+            else:
+                linked_count = conn.execute("SELECT COUNT(*) FROM products WHERE category_id = ?", (cat_id,)).fetchone()[0]
+                if linked_count > 0:
+                    flash(
+                        f"Cannot delete category '{cat_row['name']}' because {linked_count} product(s) are assigned to it. Reassign those products first.",
+                        "danger",
+                    )
+                else:
+                    conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
+                    conn.commit()
+                    flash(f"Category '{cat_row['name']}' deleted.", "info")
+
+        elif action == "add_product":
             name = request.form.get("name", "").strip()
-            category_id = request.form.get("category_id")
             description = request.form.get("description", "").strip()
             unit = request.form.get("unit", "pc").strip()
-            price = float(request.form.get("price", 0))
-            stock_quantity = int(request.form.get("stock_quantity", 0))
-            low_stock_threshold = int(request.form.get("low_stock_threshold", 20))
-            image_url = normalize_image_url(request.form.get("image_url", "").strip()) if request.form.get("image_url", "").strip() else "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500&auto=format&fit=crop"
+            try:
+                category_id = int(request.form.get("category_id", 0))
+                price = float(request.form.get("price", 0))
+                stock_quantity = int(request.form.get("stock_quantity", 0))
+                low_stock_threshold = int(request.form.get("low_stock_threshold", 20))
+                weight_kg = max(0.01, float(request.form.get("weight_kg") or 1.0))
+                length_cm = max(1.0, float(request.form.get("length_cm") or 25.0))
+                width_cm = max(1.0, float(request.form.get("width_cm") or 20.0))
+                height_cm = max(1.0, float(request.form.get("height_cm") or 15.0))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid numeric values for category, price, stock, or dimensions.", "danger")
+                return redirect(url_for("main.admin_inventory"))
+            requires_truck = 1 if request.form.get("requires_truck") in ("1", "on", "true") else 0
 
-            conn.execute(
-                "INSERT INTO products (category_id, name, description, unit, price, stock_quantity, low_stock_threshold, image_url, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
-                (category_id, name, description, unit, price, stock_quantity, low_stock_threshold, image_url),
-            )
-            conn.commit()
-            flash(f"Product '{name}' added successfully.", "success")
+            cat_ok = conn.execute("SELECT id FROM categories WHERE id = ?", (category_id,)).fetchone()
+            dup_prod = conn.execute("SELECT id FROM products WHERE LOWER(name) = LOWER(?) AND is_active = 1", (name,)).fetchone()
+            if not name or not unit or not cat_ok:
+                flash("Product name, valid category, and unit are required.", "warning")
+            elif price <= 0:
+                flash("Product price must be greater than ₱0.00.", "danger")
+            elif stock_quantity < 0 or low_stock_threshold < 0:
+                flash("Stock quantity and low-stock threshold cannot be negative.", "danger")
+            elif dup_prod:
+                flash(f"An active product named '{name}' already exists.", "danger")
+            else:
+                raw_img = request.form.get("image_url", "").strip()
+                image_url = normalize_image_url(raw_img) if raw_img else "/static/images/products/cement-fortune.jpg"
+                cur = conn.cursor()
+                cur.execute(
+                    """
+                    INSERT INTO products (
+                        category_id, name, description, unit, price, stock_quantity,
+                        low_stock_threshold, image_url, is_active,
+                        weight_kg, length_cm, width_cm, height_cm, requires_truck
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        category_id, name, description, unit, price, stock_quantity,
+                        low_stock_threshold, image_url,
+                        weight_kg, length_cm, width_cm, height_cm, requires_truck,
+                    ),
+                )
+                new_pid = cur.lastrowid
+                if stock_quantity > 0:
+                    cur.execute(
+                        "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'stock_in', ?, ?, ?)",
+                        (new_pid, stock_quantity, f"Initial stock on product creation ({name})", actor_id),
+                    )
+                conn.commit()
+                flash(f"Product '{name}' added successfully.", "success")
 
         elif action == "update_product":
-            product_id = int(request.form.get("product_id"))
+            try:
+                product_id = int(request.form.get("product_id", 0))
+                category_id = int(request.form.get("category_id", 0))
+                price = float(request.form.get("price", 0))
+                stock_quantity = int(request.form.get("stock_quantity", 0))
+                low_stock_threshold = int(request.form.get("low_stock_threshold", 20))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid numeric values provided for product update.", "danger")
+                return redirect(url_for("main.admin_inventory"))
+
             name = request.form.get("name", "").strip()
-            category_id = request.form.get("category_id")
             description = request.form.get("description", "").strip()
             unit = request.form.get("unit", "pc").strip()
-            price = float(request.form.get("price", 0))
-            stock_quantity = int(request.form.get("stock_quantity", 0))
-            low_stock_threshold = int(request.form.get("low_stock_threshold", 20))
             raw_img = request.form.get("image_url", "").strip()
             image_url = normalize_image_url(raw_img) if raw_img else ""
 
-            if image_url:
-                conn.execute(
-                    """
-                    UPDATE products
-                    SET category_id=?, name=?, description=?, unit=?, price=?, stock_quantity=?, low_stock_threshold=?, image_url=?
-                    WHERE id=?
-                    """,
-                    (category_id, name, description, unit, price, stock_quantity, low_stock_threshold, image_url, product_id),
-                )
+            old_prod = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+            cat_ok = conn.execute("SELECT id FROM categories WHERE id = ?", (category_id,)).fetchone()
+            if not old_prod or not name or not unit or not cat_ok:
+                flash("Valid product, name, category, and unit are required.", "warning")
+            elif price <= 0:
+                flash("Product price must be greater than ₱0.00.", "danger")
+            elif stock_quantity < 0 or low_stock_threshold < 0:
+                flash("Stock quantity and low-stock threshold cannot be negative.", "danger")
             else:
-                conn.execute(
-                    """
-                    UPDATE products
-                    SET category_id=?, name=?, description=?, unit=?, price=?, stock_quantity=?, low_stock_threshold=?
-                    WHERE id=?
-                    """,
-                    (category_id, name, description, unit, price, stock_quantity, low_stock_threshold, product_id),
-                )
-            conn.commit()
-            flash(f"Product '{name}' updated successfully.", "success")
+                try:
+                    weight_kg = max(0.01, float(request.form.get("weight_kg") if request.form.get("weight_kg") is not None else (old_prod["weight_kg"] or 1.0)))
+                    length_cm = max(1.0, float(request.form.get("length_cm") if request.form.get("length_cm") is not None else (old_prod["length_cm"] or 25.0)))
+                    width_cm = max(1.0, float(request.form.get("width_cm") if request.form.get("width_cm") is not None else (old_prod["width_cm"] or 20.0)))
+                    height_cm = max(1.0, float(request.form.get("height_cm") if request.form.get("height_cm") is not None else (old_prod["height_cm"] or 15.0)))
+                except (ValueError, TypeError):
+                    weight_kg = float(old_prod["weight_kg"] or 1.0)
+                    length_cm = float(old_prod["length_cm"] or 25.0)
+                    width_cm = float(old_prod["width_cm"] or 20.0)
+                    height_cm = float(old_prod["height_cm"] or 15.0)
+
+                if "requires_truck_present" in request.form or "requires_truck" in request.form:
+                    requires_truck = 1 if request.form.get("requires_truck") in ("1", "on", "true") else 0
+                else:
+                    requires_truck = int(old_prod["requires_truck"] or 0)
+
+                if image_url:
+                    conn.execute(
+                        """
+                        UPDATE products
+                        SET category_id=?, name=?, description=?, unit=?, price=?, stock_quantity=?, low_stock_threshold=?, image_url=?,
+                            weight_kg=?, length_cm=?, width_cm=?, height_cm=?, requires_truck=?
+                        WHERE id=?
+                        """,
+                        (
+                            category_id, name, description, unit, price, stock_quantity, low_stock_threshold, image_url,
+                            weight_kg, length_cm, width_cm, height_cm, requires_truck, product_id,
+                        ),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE products
+                        SET category_id=?, name=?, description=?, unit=?, price=?, stock_quantity=?, low_stock_threshold=?,
+                            weight_kg=?, length_cm=?, width_cm=?, height_cm=?, requires_truck=?
+                        WHERE id=?
+                        """,
+                        (
+                            category_id, name, description, unit, price, stock_quantity, low_stock_threshold,
+                            weight_kg, length_cm, width_cm, height_cm, requires_truck, product_id,
+                        ),
+                    )
+
+                has_vars = conn.execute(
+                    "SELECT COUNT(*) FROM product_variations WHERE product_id = ? AND is_available = 1",
+                    (product_id,),
+                ).fetchone()[0]
+                if has_vars > 0:
+                    sync_product_from_variations(conn, product_id)
+                elif stock_quantity != int(old_prod["stock_quantity"] or 0):
+                    delta = stock_quantity - int(old_prod["stock_quantity"] or 0)
+                    conn.execute(
+                        "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'adjustment', ?, ?, ?)",
+                        (product_id, abs(delta), f"Direct stock adjustment ({old_prod['stock_quantity']} -> {stock_quantity})", actor_id),
+                    )
+                conn.commit()
+                flash(f"Product '{name}' updated successfully.", "success")
+
+        elif action in ("archive_product", "delete_product"):
+            try:
+                product_id = int(request.form.get("product_id", 0))
+            except (ValueError, TypeError):
+                product_id = 0
+            prod_row = conn.execute("SELECT id, name FROM products WHERE id = ?", (product_id,)).fetchone()
+            if prod_row:
+                conn.execute("UPDATE products SET is_active = 0 WHERE id = ?", (product_id,))
+                conn.execute("DELETE FROM cart_items WHERE product_id = ?", (product_id,))
+                conn.commit()
+                flash(f"Product '{prod_row['name']}' archived and hidden from customer catalog.", "info")
+
+        elif action == "restore_product":
+            try:
+                product_id = int(request.form.get("product_id", 0))
+            except (ValueError, TypeError):
+                product_id = 0
+            prod_row = conn.execute("SELECT id, name FROM products WHERE id = ?", (product_id,)).fetchone()
+            if prod_row:
+                conn.execute("UPDATE products SET is_active = 1 WHERE id = ?", (product_id,))
+                sync_product_from_variations(conn, product_id)
+                conn.commit()
+                flash(f"Product '{prod_row['name']}' restored to active catalog.", "success")
 
         elif action == "add_variation":
-            product_id = int(request.form.get("product_id"))
-            variation_name = request.form.get("variation_name", "").strip()
-            price = float(request.form.get("price", 0))
-            unit = request.form.get("unit", "").strip()
-            stock_quantity = int(request.form.get("stock_quantity", 50))
+            try:
+                product_id = int(request.form.get("product_id", 0))
+                price = float(request.form.get("price", 0))
+                stock_quantity = int(request.form.get("stock_quantity", 50))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid variation price or stock quantity.", "danger")
+                return redirect(url_for("main.admin_inventory"))
 
-            conn.execute(
-                """
-                INSERT INTO product_variations (product_id, variation_name, price, unit, stock_quantity, is_available)
-                VALUES (?, ?, ?, ?, ?, 1)
-                """,
-                (product_id, variation_name, price, unit, stock_quantity),
-            )
-            conn.commit()
-            flash(f"Variation '{variation_name}' added successfully.", "success")
+            variation_name = request.form.get("variation_name", "").strip()
+            unit = request.form.get("unit", "").strip()
+            if not product_id or not variation_name:
+                flash("Variation name is required.", "warning")
+            elif price <= 0 or stock_quantity < 0:
+                flash("Variation price must be greater than ₱0.00 and stock cannot be negative.", "danger")
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO product_variations (product_id, variation_name, price, unit, stock_quantity, is_available)
+                    VALUES (?, ?, ?, ?, ?, 1)
+                    """,
+                    (product_id, variation_name, price, unit, stock_quantity),
+                )
+                sync_product_from_variations(conn, product_id)
+                if stock_quantity > 0:
+                    conn.execute(
+                        "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'stock_in', ?, ?, ?)",
+                        (product_id, stock_quantity, f"Added variation '{variation_name}' initial stock", actor_id),
+                    )
+                conn.commit()
+                flash(f"Variation '{variation_name}' added and product stock synchronized.", "success")
 
         elif action == "update_variation":
-            variation_id = int(request.form.get("variation_id"))
-            variation_name = request.form.get("variation_name", "").strip()
-            price = float(request.form.get("price", 0))
-            unit = request.form.get("unit", "").strip()
-            stock_quantity = int(request.form.get("stock_quantity", 0))
-            is_available = int(request.form.get("is_available", 1))
+            try:
+                variation_id = int(request.form.get("variation_id", 0))
+                price = float(request.form.get("price", 0))
+                stock_quantity = int(request.form.get("stock_quantity", 0))
+                is_available = int(request.form.get("is_available", 1))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid numeric values for variation update.", "danger")
+                return redirect(url_for("main.admin_inventory"))
 
-            conn.execute(
-                """
-                UPDATE product_variations
-                SET variation_name = ?, price = ?, unit = ?, stock_quantity = ?, is_available = ?
-                WHERE id = ?
-                """,
-                (variation_name, price, unit, stock_quantity, is_available, variation_id),
-            )
-            conn.commit()
-            flash(f"Variation '{variation_name}' updated successfully.", "success")
+            variation_name = request.form.get("variation_name", "").strip()
+            unit = request.form.get("unit", "").strip()
+            old_var = conn.execute("SELECT * FROM product_variations WHERE id = ?", (variation_id,)).fetchone()
+            if not old_var or not variation_name:
+                flash("Variation not found or name is empty.", "warning")
+            elif price <= 0 or stock_quantity < 0:
+                flash("Variation price must be greater than ₱0.00 and stock cannot be negative.", "danger")
+            else:
+                conn.execute(
+                    """
+                    UPDATE product_variations
+                    SET variation_name = ?, price = ?, unit = ?, stock_quantity = ?, is_available = ?
+                    WHERE id = ?
+                    """,
+                    (variation_name, price, unit, stock_quantity, is_available, variation_id),
+                )
+                sync_product_from_variations(conn, old_var["product_id"])
+                delta = stock_quantity - int(old_var["stock_quantity"] or 0)
+                if delta != 0:
+                    conn.execute(
+                        "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, 'adjustment', ?, ?, ?)",
+                        (old_var["product_id"], abs(delta), f"Variation '{variation_name}' stock updated ({old_var['stock_quantity']} -> {stock_quantity})", actor_id),
+                    )
+                conn.commit()
+                flash(f"Variation '{variation_name}' updated successfully.", "success")
 
         elif action == "delete_variation":
-            variation_id = int(request.form.get("variation_id"))
-            conn.execute("UPDATE product_variations SET is_available = 0 WHERE id = ?", (variation_id,))
-            conn.commit()
-            flash("Variation deactivated successfully.", "info")
+            try:
+                variation_id = int(request.form.get("variation_id", 0))
+            except (ValueError, TypeError):
+                variation_id = 0
+            old_var = conn.execute("SELECT * FROM product_variations WHERE id = ?", (variation_id,)).fetchone()
+            if old_var:
+                conn.execute("UPDATE product_variations SET is_available = 0 WHERE id = ?", (variation_id,))
+                conn.execute("DELETE FROM cart_items WHERE variation_id = ?", (variation_id,))
+                sync_product_from_variations(conn, old_var["product_id"])
+                conn.commit()
+                flash(f"Variation '{old_var['variation_name']}' deactivated.", "info")
 
         elif action == "stock_movement":
-            product_id = int(request.form.get("product_id"))
-            movement_type = request.form.get("movement_type", "stock_in")
-            quantity = int(request.form.get("quantity", 0))
+            try:
+                product_id = int(request.form.get("product_id", 0))
+                quantity = int(request.form.get("quantity", 0))
+            except (ValueError, TypeError):
+                product_id = 0
+                quantity = 0
+            raw_var_id = request.form.get("variation_id", "").strip()
+            variation_id = int(raw_var_id) if raw_var_id.isdigit() else None
+            movement_type = request.form.get("movement_type", "stock_in").strip()
             supplier_ref = request.form.get("reference", "").strip()
             remarks_text = request.form.get("remarks", "").strip()
-            full_remarks = f"{supplier_ref} · {remarks_text}" if supplier_ref else remarks_text
 
-            if movement_type == "stock_in":
-                conn.execute("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", (quantity, product_id))
+            prod_row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+            if not prod_row or movement_type not in ("stock_in", "stock_out", "adjustment"):
+                flash("Invalid product or movement type.", "danger")
+            elif movement_type in ("stock_in", "stock_out") and quantity <= 0:
+                flash("Movement quantity must be at least 1.", "warning")
+            elif movement_type == "adjustment" and quantity < 0:
+                flash("Adjusted stock level cannot be negative.", "danger")
             else:
-                conn.execute("UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?", (quantity, product_id))
+                active_vars = conn.execute(
+                    "SELECT * FROM product_variations WHERE product_id = ? AND is_available = 1 ORDER BY id ASC",
+                    (product_id,),
+                ).fetchall()
+                target_var = None
+                if variation_id:
+                    target_var = conn.execute(
+                        "SELECT * FROM product_variations WHERE id = ? AND product_id = ? AND is_available = 1",
+                        (variation_id, product_id),
+                    ).fetchone()
+                elif active_vars:
+                    target_var = active_vars[0]
 
-            conn.execute(
-                "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, ?, ?, ?, ?)",
-                (product_id, movement_type, quantity, full_remarks, session["user_id"]),
-            )
-            conn.commit()
-            flash("Stock movement successfully recorded.", "success")
+                cur_stock = int(target_var["stock_quantity"] if target_var else prod_row["stock_quantity"])
+                if movement_type == "stock_out" and quantity > cur_stock:
+                    label = f"{prod_row['name']} ({target_var['variation_name']})" if target_var else prod_row["name"]
+                    flash(f"Insufficient stock for Stock-Out on {label}: current stock is {cur_stock}, requested {quantity}.", "danger")
+                else:
+                    if target_var:
+                        if movement_type == "stock_in":
+                            new_v_stock = cur_stock + quantity
+                            log_qty = quantity
+                        elif movement_type == "stock_out":
+                            new_v_stock = cur_stock - quantity
+                            log_qty = quantity
+                        else:
+                            new_v_stock = quantity
+                            log_qty = abs(new_v_stock - cur_stock)
+                        conn.execute("UPDATE product_variations SET stock_quantity = ? WHERE id = ?", (new_v_stock, target_var["id"]))
+                        sync_product_from_variations(conn, product_id)
+                        var_tag = f" [{target_var['variation_name']}]"
+                    else:
+                        if movement_type == "stock_in":
+                            new_p_stock = cur_stock + quantity
+                            log_qty = quantity
+                        elif movement_type == "stock_out":
+                            new_p_stock = cur_stock - quantity
+                            log_qty = quantity
+                        else:
+                            new_p_stock = quantity
+                            log_qty = abs(new_p_stock - cur_stock)
+                        conn.execute("UPDATE products SET stock_quantity = ? WHERE id = ?", (new_p_stock, product_id))
+                        var_tag = ""
+
+                    full_remarks = f"{supplier_ref} · {remarks_text}{var_tag}" if supplier_ref else f"{remarks_text}{var_tag}"
+                    conn.execute(
+                        "INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by) VALUES (?, ?, ?, ?, ?)",
+                        (product_id, movement_type, max(1, log_qty) if log_qty else 0, full_remarks, actor_id),
+                    )
+                    conn.commit()
+                    flash("Stock movement recorded and inventory synchronized.", "success")
 
         conn.close()
         return redirect(url_for("main.admin_inventory"))
 
-    products = [dict(p) for p in conn.execute(
-        "SELECT p.*, c.name AS category_name FROM products p JOIN categories c ON p.category_id = c.id WHERE p.is_active = 1 ORDER BY p.id"
+    q_filter = request.args.get("q", "").strip()
+    cat_filter = request.args.get("category", "").strip()
+    status_filter = request.args.get("status", "active").strip().lower()
+
+    prod_sql = "SELECT p.*, c.name AS category_name FROM products p JOIN categories c ON p.category_id = c.id WHERE 1=1"
+    prod_params = []
+    if status_filter == "archived":
+        prod_sql += " AND p.is_active = 0"
+    else:
+        prod_sql += " AND p.is_active = 1"
+        if status_filter == "lowstock":
+            prod_sql += " AND p.stock_quantity > 0 AND p.stock_quantity <= p.low_stock_threshold"
+        elif status_filter == "outofstock":
+            prod_sql += " AND p.stock_quantity <= 0"
+        elif status_filter == "instock":
+            prod_sql += " AND p.stock_quantity > p.low_stock_threshold"
+
+    if q_filter:
+        prod_sql += " AND (p.name LIKE ? OR p.description LIKE ? OR c.name LIKE ?)"
+        prod_params.extend([f"%{q_filter}%", f"%{q_filter}%", f"%{q_filter}%"])
+    if cat_filter and cat_filter.isdigit():
+        prod_sql += " AND p.category_id = ?"
+        prod_params.append(int(cat_filter))
+    prod_sql += " ORDER BY p.id"
+
+    products = [dict(p) for p in conn.execute(prod_sql, prod_params).fetchall()]
+    all_active_products = [dict(p) for p in conn.execute(
+        "SELECT p.*, c.name AS category_name FROM products p JOIN categories c ON p.category_id = c.id WHERE p.is_active = 1 ORDER BY p.name"
     ).fetchall()]
 
     all_variations = [dict(v) for v in conn.execute(
@@ -848,16 +1425,27 @@ def admin_inventory():
         vars_by_product.setdefault(v["product_id"], []).append(v)
     for p in products:
         p["variations"] = vars_by_product.get(p["id"], [])
+    for p in all_active_products:
+        p["variations"] = vars_by_product.get(p["id"], [])
 
-    categories = conn.execute("SELECT * FROM categories ORDER BY name").fetchall()
+    categories = conn.execute(
+        """
+        SELECT c.*,
+               (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = 1) AS active_product_count,
+               (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS total_product_count
+        FROM categories c
+        ORDER BY c.name
+        """
+    ).fetchall()
     low_stock_count = conn.execute("SELECT COUNT(*) FROM products WHERE stock_quantity <= low_stock_threshold AND is_active = 1").fetchone()[0]
+    out_of_stock_count = conn.execute("SELECT COUNT(*) FROM products WHERE stock_quantity <= 0 AND is_active = 1").fetchone()[0]
     logs = conn.execute(
         """
         SELECT l.*, p.name AS product_name, u.name AS staff_name
         FROM inventory_logs l
         JOIN products p ON l.product_id = p.id
         LEFT JOIN users u ON l.created_by = u.id
-        ORDER BY l.id DESC LIMIT 15
+        ORDER BY l.id DESC LIMIT 25
         """
     ).fetchall()
     conn.close()
@@ -865,9 +1453,14 @@ def admin_inventory():
     return render_template(
         "admin/inventory.html",
         products=products,
+        all_active_products=all_active_products,
         categories=categories,
         low_stock_count=low_stock_count,
+        out_of_stock_count=out_of_stock_count,
         logs=logs,
+        q_filter=q_filter,
+        cat_filter=cat_filter,
+        status_filter=status_filter,
     )
 
 
@@ -878,6 +1471,122 @@ def admin_deliveries():
     expire_stale_reservations(conn)
 
     if request.method == "POST":
+        form_action = request.form.get("action", "assign_delivery").strip()
+
+        if form_action == "update_vehicle_rates":
+            cat_key = request.form.get("category_key", "").strip().lower()
+            try:
+                base_fee = max(0.0, float(request.form.get("base_fee", 0)))
+                per_km_rate = max(0.0, float(request.form.get("per_km_rate", 0)))
+                additional_charge = max(0.0, float(request.form.get("additional_charge", 0)))
+                max_distance_km = max(1.0, float(request.form.get("max_distance_km", 50)))
+                default_max_weight_kg = max(1.0, float(request.form.get("default_max_weight_kg", 20)))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid numeric rate or capacity configuration.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            is_active = 1 if request.form.get("is_active") in ("1", "on", "true") else 0
+            if cat_key:
+                conn.execute(
+                    """
+                    UPDATE vehicle_types
+                    SET base_fee = ?, per_km_rate = ?, additional_charge = ?,
+                        max_distance_km = ?, default_max_weight_kg = ?, is_active = ?
+                    WHERE category_key = ?
+                    """,
+                    (base_fee, per_km_rate, additional_charge, max_distance_km, default_max_weight_kg, is_active, cat_key),
+                )
+                conn.commit()
+                flash(f"Updated shipping rates & rules for {VEHICLE_CATEGORY_LABELS.get(cat_key, cat_key)}.", "success")
+            conn.close()
+            return redirect(url_for("main.admin_deliveries"))
+
+        elif form_action == "update_vehicle":
+            try:
+                truck_id = int(request.form.get("truck_id", 0))
+                max_weight_kg = max(1.0, float(request.form.get("max_weight_kg", 20)))
+                max_length_cm = max(10.0, float(request.form.get("max_length_cm", 50)))
+                max_width_cm = max(10.0, float(request.form.get("max_width_cm", 40)))
+                max_height_cm = max(10.0, float(request.form.get("max_height_cm", 40)))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid vehicle capacity dimensions provided.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            v_cat = request.form.get("vehicle_category", "heavy_truck").strip().lower()
+            if v_cat not in VEHICLE_CATEGORY_LABELS:
+                v_cat = "heavy_truck"
+            v_name = request.form.get("vehicle_name", "").strip()
+            v_status = request.form.get("status", "available").strip()
+            if v_status not in ("available", "in_transit", "maintenance"):
+                v_status = "available"
+            cap_label = request.form.get("capacity", "").strip() or f"{VEHICLE_CATEGORY_LABELS.get(v_cat)} ({max_weight_kg:,.0f} kg)"
+            max_vol = round(max_length_cm * max_width_cm * max_height_cm, 2)
+
+            if truck_id:
+                conn.execute(
+                    """
+                    UPDATE trucks
+                    SET vehicle_category = ?, vehicle_name = ?, capacity = ?, status = ?,
+                        max_weight_kg = ?, max_length_cm = ?, max_width_cm = ?, max_height_cm = ?, max_volume_cm3 = ?
+                    WHERE id = ?
+                    """,
+                    (v_cat, v_name, cap_label, v_status, max_weight_kg, max_length_cm, max_width_cm, max_height_cm, max_vol, truck_id),
+                )
+                conn.commit()
+                flash("Fleet vehicle capacity & status updated.", "success")
+            conn.close()
+            return redirect(url_for("main.admin_deliveries"))
+
+        elif form_action == "add_vehicle":
+            truck_code = request.form.get("truck_code", "").strip().upper()
+            plate_number = request.form.get("plate_number", "").strip().upper()
+            v_cat = request.form.get("vehicle_category", "motorcycle").strip().lower()
+            v_name = request.form.get("vehicle_name", "").strip()
+            if v_cat not in VEHICLE_CATEGORY_LABELS:
+                v_cat = "motorcycle"
+            try:
+                max_weight_kg = max(1.0, float(request.form.get("max_weight_kg", 20)))
+                max_length_cm = max(10.0, float(request.form.get("max_length_cm", 50)))
+                max_width_cm = max(10.0, float(request.form.get("max_width_cm", 40)))
+                max_height_cm = max(10.0, float(request.form.get("max_height_cm", 40)))
+            except (ValueError, TypeError):
+                conn.close()
+                flash("Invalid numeric capacity values for new vehicle.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            if not truck_code or not plate_number:
+                conn.close()
+                flash("Vehicle code and plate number are required.", "warning")
+                return redirect(url_for("main.admin_deliveries"))
+
+            dup = conn.execute(
+                "SELECT id FROM trucks WHERE UPPER(truck_code) = ? OR UPPER(plate_number) = ?",
+                (truck_code, plate_number),
+            ).fetchone()
+            if dup:
+                conn.close()
+                flash("A fleet vehicle with that code or plate number already exists.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            cap_label = request.form.get("capacity", "").strip() or f"{VEHICLE_CATEGORY_LABELS.get(v_cat)} ({max_weight_kg:,.0f} kg)"
+            max_vol = round(max_length_cm * max_width_cm * max_height_cm, 2)
+            conn.execute(
+                """
+                INSERT INTO trucks (
+                    truck_code, plate_number, capacity, status,
+                    vehicle_category, vehicle_name, max_weight_kg,
+                    max_length_cm, max_width_cm, max_height_cm, max_volume_cm3
+                ) VALUES (?, ?, ?, 'available', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (truck_code, plate_number, cap_label, v_cat, v_name, max_weight_kg, max_length_cm, max_width_cm, max_height_cm, max_vol),
+            )
+            conn.commit()
+            flash(f"Added {VEHICLE_CATEGORY_LABELS.get(v_cat, v_cat)} {truck_code} ({plate_number}) to fleet.", "success")
+            conn.close()
+            return redirect(url_for("main.admin_deliveries"))
+
         try:
             order_id = int(request.form.get("order_id", 0))
             driver_id = int(request.form.get("driver_id", 0))
@@ -889,13 +1598,38 @@ def admin_deliveries():
         assigned_time_slot = request.form.get("assigned_time_slot", "").strip() or request.form.get("delivery_window", "Morning (08:00 - 12:00)").strip()
 
         if not order_id or not driver_id or not truck_id:
-            flash("Please select an order, driver, and truck.", "warning")
+            flash("Please select an order, driver, and vehicle.", "warning")
+            conn.close()
             return redirect(url_for("main.admin_deliveries"))
 
         order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
         if not order:
             conn.close()
             flash("Order not found.", "danger")
+            return redirect(url_for("main.admin_deliveries"))
+
+        if order["order_status"] in ("cancelled", "rejected", "delivered", "out_for_delivery", "in_transit"):
+            conn.close()
+            flash(f"Cannot schedule delivery for order {clean_order_code(order['order_code'])} in '{order['order_status'].replace('_', ' ')}' status.", "danger")
+            return redirect(url_for("main.admin_deliveries"))
+
+        truck_row = conn.execute("SELECT * FROM trucks WHERE id = ?", (truck_id,)).fetchone()
+        driver_row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'driver' AND is_active = 1", (driver_id,)).fetchone()
+        if not truck_row or truck_row["status"] == "maintenance":
+            conn.close()
+            flash("Selected vehicle is unavailable or currently in maintenance.", "danger")
+            return redirect(url_for("main.admin_deliveries"))
+        if not driver_row:
+            conn.close()
+            flash("Selected driver is invalid or currently suspended.", "danger")
+            return redirect(url_for("main.admin_deliveries"))
+
+        # CAPACITY & MOTORCYCLE RESTRICTION CHECK: Block undersized vehicles or motorcycles for heavy/oversized items
+        load_profile = get_order_load_profile_from_db(conn, order_id)
+        fits, fit_reason = check_vehicle_fits_load(truck_row, load_profile)
+        if not fits:
+            conn.close()
+            flash(f"Vehicle Capacity Restriction ({truck_row['truck_code']}): {fit_reason}", "danger")
             return redirect(url_for("main.admin_deliveries"))
 
         # CONFLICT CHECK: Does truck or driver have overlapping delivery on assigned_date & time slot?
@@ -910,7 +1644,7 @@ def admin_deliveries():
             LEFT JOIN trucks t ON d.truck_id = t.id
             LEFT JOIN users u ON d.driver_id = u.id
             WHERE o.id != ?
-              AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'scheduled', 'out_for_delivery', 'in_transit')
+              AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
               AND o.assigned_date = ?
               AND o.assigned_time_slot = ?
               AND (d.truck_id = ? OR d.driver_id = ?)
@@ -932,11 +1666,20 @@ def admin_deliveries():
             )
             return redirect(url_for("main.admin_deliveries"))
 
-        existing = conn.execute("SELECT id FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
+        try:
+            deduct_order_inventory(conn, order_id, actor_id=session["user_id"], reason_prefix="Scheduled")
+        except ValueError as stock_err:
+            conn.rollback()
+            conn.close()
+            flash(str(stock_err), "danger")
+            return redirect(url_for("main.admin_deliveries"))
+
+        existing = conn.execute("SELECT id, delivery_status FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
+        next_deliv_status = "authorized" if order["order_status"] == "ready_for_dispatch" else "assigned"
         if existing:
             conn.execute(
-                "UPDATE deliveries SET driver_id=?, truck_id=?, delivery_window=?, delivery_status='assigned' WHERE order_id=?",
-                (driver_id, truck_id, assigned_time_slot, order_id),
+                "UPDATE deliveries SET driver_id=?, truck_id=?, delivery_window=?, delivery_status=?, vehicle_category=? WHERE order_id=?",
+                (driver_id, truck_id, assigned_time_slot, next_deliv_status, truck_row["vehicle_category"], order_id),
             )
         else:
             while True:
@@ -945,14 +1688,22 @@ def admin_deliveries():
                     break
             conn.execute(
                 """
-                INSERT INTO deliveries (delivery_code, order_id, driver_id, truck_id, delivery_window, delivery_status, current_lat, current_lng)
-                VALUES (?, ?, ?, ?, ?, 'assigned', 13.9411, 121.1631)
+                INSERT INTO deliveries (delivery_code, order_id, driver_id, truck_id, delivery_window, delivery_status, current_lat, current_lng, vehicle_category)
+                VALUES (?, ?, ?, ?, ?, ?, 13.9411, 121.1631, ?)
                 """,
-                (d_code, order_id, driver_id, truck_id, assigned_time_slot),
+                (d_code, order_id, driver_id, truck_id, assigned_time_slot, next_deliv_status, truck_row["vehicle_category"]),
             )
 
-        new_status = "scheduled" if order["schedule_status"] == "accepted" else "awaiting_confirmation"
-        new_sched_status = "accepted" if order["schedule_status"] == "accepted" else "proposed"
+        if order["order_status"] in ("payment_verified", "ready_for_dispatch", "pending_payment_verification", "schedule_confirmed", "scheduled") and order["schedule_status"] == "accepted":
+            new_status = order["order_status"]
+            new_sched_status = "accepted"
+        else:
+            new_status = "awaiting_confirmation"
+            new_sched_status = "proposed"
+
+        timeout_h = int(get_delivery_setting(conn, "reservation_timeout_hours", 24) or 24)
+        expires_at = (datetime.now() + timedelta(hours=timeout_h)).strftime("%Y-%m-%d %H:%M:%S") if new_status == "awaiting_confirmation" else order["reservation_expires_at"]
+
         conn.execute(
             """
             UPDATE orders
@@ -961,10 +1712,20 @@ def admin_deliveries():
                 preferred_date = ?,
                 delivery_slot = ?,
                 order_status = ?,
-                schedule_status = ?
+                schedule_status = ?,
+                reservation_expires_at = ?,
+                vehicle_category = COALESCE(?, vehicle_category)
             WHERE id = ?
             """,
-            (assigned_date, assigned_time_slot, assigned_date, assigned_time_slot, new_status, new_sched_status, order_id),
+            (assigned_date, assigned_time_slot, assigned_date, assigned_time_slot, new_status, new_sched_status, expires_at, truck_row["vehicle_category"], order_id),
+        )
+        create_notification(
+            conn,
+            order["customer_id"],
+            "Delivery Schedule Assigned",
+            f"Delivery logistics for order {clean_order_code(order['order_code'])} scheduled for {assigned_date} ({assigned_time_slot}).",
+            "schedule",
+            order_id,
         )
         conn.commit()
         flash(f"Delivery scheduled for {assigned_date} ({assigned_time_slot})! Order status: {new_status.replace('_', ' ').title()}.", "success")
@@ -992,11 +1753,14 @@ def admin_deliveries():
     ).fetchall()
 
     drivers = conn.execute("SELECT * FROM users WHERE role='driver' AND is_active=1 ORDER BY name").fetchall()
-    trucks = conn.execute("SELECT * FROM trucks ORDER BY truck_code").fetchall()
+    trucks = conn.execute("SELECT * FROM trucks ORDER BY max_weight_kg ASC, truck_code ASC").fetchall()
+    vehicle_types = get_vehicle_types(conn, active_only=False)
+    min_order_amount = get_min_online_order_amount(conn)
     deliveries = conn.execute(
         """
         SELECT d.*, o.order_code, o.recipient_name, o.delivery_address, o.assigned_date, o.assigned_time_slot, o.order_status,
-               u.name AS driver_name, t.truck_code, t.plate_number,
+               o.vehicle_category AS order_vehicle_category, o.delivery_distance_km, o.total_weight_kg,
+               u.name AS driver_name, t.truck_code, t.plate_number, t.vehicle_category AS fleet_category, t.vehicle_name,
                p.payment_status, p.method AS payment_method
         FROM deliveries d
         JOIN orders o ON d.order_id = o.id
@@ -1015,6 +1779,9 @@ def admin_deliveries():
         drivers=drivers,
         trucks=trucks,
         deliveries=deliveries,
+        vehicle_types=vehicle_types,
+        vehicle_labels=VEHICLE_CATEGORY_LABELS,
+        min_order_amount=min_order_amount,
     )
 
 
@@ -1244,10 +2011,21 @@ def admin_delivery_availability():
                 status = "available"
                 available_slots_count += 1
 
+            if "(" in slot_name and slot_name.endswith(")"):
+                shift_title, shift_hours = slot_name.split("(", 1)
+                shift_title = f"{shift_title.strip()} Shift"
+                shift_hours = shift_hours[:-1].strip()
+            else:
+                shift_title = slot_name
+                shift_hours = ""
+
             schedule_calendar.append({
                 "date": day_str,
+                "formatted_date": day_d.strftime("%B %d, %Y"),
                 "day_name": day_name,
                 "time_slot": slot_name,
+                "shift_title": shift_title,
+                "shift_hours": shift_hours,
                 "is_available": is_available,
                 "max_capacity": max_capacity,
                 "booked_count": booked_count,
@@ -1258,8 +2036,10 @@ def admin_delivery_availability():
                 "bookings": bookings,
             })
 
-    trucks = conn.execute("SELECT * FROM trucks ORDER BY truck_code").fetchall()
+    trucks = conn.execute("SELECT * FROM trucks ORDER BY max_weight_kg ASC, truck_code ASC").fetchall()
     drivers = conn.execute("SELECT * FROM users WHERE role = 'driver' ORDER BY name").fetchall()
+    vehicle_types = get_vehicle_types(conn, active_only=False)
+    min_order_amount = get_min_online_order_amount(conn)
     conn.close()
 
     metrics = {
@@ -1270,6 +2050,10 @@ def admin_delivery_availability():
         "blackout_slots": blackout_slots_count,
         "active_trucks": sum(1 for t in trucks if t["status"] != "maintenance"),
         "total_trucks": len(trucks),
+        "active_motorcycles": sum(1 for t in trucks if t["status"] != "maintenance" and (t["vehicle_category"] or "") == "motorcycle"),
+        "total_motorcycles": sum(1 for t in trucks if (t["vehicle_category"] or "") == "motorcycle"),
+        "active_four_wheel": sum(1 for t in trucks if t["status"] != "maintenance" and (t["vehicle_category"] or "heavy_truck") != "motorcycle"),
+        "total_four_wheel": sum(1 for t in trucks if (t["vehicle_category"] or "heavy_truck") != "motorcycle"),
         "active_drivers": sum(1 for d in drivers if d["is_active"] == 1),
         "total_drivers": len(drivers),
     }
@@ -1281,26 +2065,41 @@ def admin_delivery_availability():
         calendar=schedule_calendar,
         trucks=trucks,
         drivers=drivers,
+        vehicle_types=vehicle_types,
+        vehicle_labels=VEHICLE_CATEGORY_LABELS,
+        min_order_amount=min_order_amount,
     )
 
 
 @main_bp.route("/admin/customers")
 @login_required("admin")
 def admin_customers():
+    q_search = request.args.get("q", "").strip()
+    status_f = request.args.get("status", "all").strip().lower()
     conn = get_db()
-    customers = conn.execute(
-        """
-        SELECT u.*, COUNT(o.id) AS total_orders, COUNT(o.id) AS order_count,
-               COALESCE(SUM(o.total_amount), 0) AS total_spent
+
+    sql = """
+        SELECT u.*,
+               COUNT(o.id) AS total_orders,
+               COUNT(o.id) AS order_count,
+               COALESCE(SUM(CASE WHEN o.order_status NOT IN ('cancelled', 'rejected') THEN o.total_amount ELSE 0 END), 0) AS total_spent
         FROM users u
         LEFT JOIN orders o ON u.id = o.customer_id
         WHERE u.role = 'customer'
-        GROUP BY u.id
-        ORDER BY u.id DESC
-        """
-    ).fetchall()
+    """
+    params = []
+    if q_search:
+        sql += " AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.address LIKE ?)"
+        params.extend([f"%{q_search}%", f"%{q_search}%", f"%{q_search}%", f"%{q_search}%"])
+    if status_f == "active":
+        sql += " AND u.is_active = 1"
+    elif status_f == "suspended":
+        sql += " AND u.is_active = 0"
+    sql += " GROUP BY u.id ORDER BY u.id DESC"
+
+    customers = conn.execute(sql, params).fetchall()
     conn.close()
-    return render_template("admin/customers.html", customers=customers)
+    return render_template("admin/customers.html", customers=customers, q_search=q_search, status_filter=status_f)
 
 
 @main_bp.route("/admin/payments", methods=["GET", "POST"])
@@ -1312,11 +2111,18 @@ def admin_payments():
         action = request.form.get("action", "")
 
         if action in ("confirm_payment", "verify_status"):
-            payment_id = int(request.form.get("payment_id"))
-            p_row = conn.execute("SELECT p.*, o.order_code FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?", (payment_id,)).fetchone()
+            payment_id = int(request.form.get("payment_id", 0))
+            p_row = conn.execute(
+                "SELECT p.*, o.order_code, o.customer_id, o.order_status FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?",
+                (payment_id,),
+            ).fetchone()
             if not p_row:
                 conn.close()
                 flash("Payment record not found.", "danger")
+                return redirect(url_for("main.admin_payments"))
+            if p_row["order_status"] in ("cancelled", "rejected"):
+                conn.close()
+                flash("Cannot verify payment for a cancelled order.", "danger")
                 return redirect(url_for("main.admin_payments"))
 
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1333,14 +2139,18 @@ def admin_payments():
                     """,
                     (session["user_id"], now_str, payment_id),
                 )
-                conn.execute(
-                    """
-                    UPDATE orders
-                    SET order_status = 'payment_verified',
-                        rejection_reason = NULL
-                    WHERE id = ?
-                    """,
-                    (p_row["order_id"],),
+                if p_row["order_status"] in ("schedule_confirmed", "scheduled", "pending_payment", "pending_payment_verification", "payment_rejected"):
+                    conn.execute(
+                        "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
+                        (p_row["order_id"],),
+                    )
+                create_notification(
+                    conn,
+                    p_row["customer_id"],
+                    "COD Arrangement Approved",
+                    f"Cash on Delivery arrangement for order {clean_order_code(p_row['order_code'])} has been approved. Preparing warehouse dispatch.",
+                    "payment",
+                    p_row["order_id"],
                 )
                 flash(f"Cash on Delivery arrangement for Order {clean_order_code(p_row['order_code'])} approved! Order is now eligible for delivery authorization.", "success")
             else:
@@ -1357,28 +2167,35 @@ def admin_payments():
                     """,
                     (session["user_id"], now_str, now_str, payment_id),
                 )
-                conn.execute(
-                    """
-                    UPDATE orders
-                    SET order_status = 'payment_verified',
-                        rejection_reason = NULL
-                    WHERE id = ?
-                    """,
-                    (p_row["order_id"],),
+                if p_row["order_status"] in ("schedule_confirmed", "scheduled", "pending_payment", "pending_payment_verification", "payment_rejected"):
+                    conn.execute(
+                        "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
+                        (p_row["order_id"],),
+                    )
+                create_notification(
+                    conn,
+                    p_row["customer_id"],
+                    "Payment Verified",
+                    f"Online QR payment for order {clean_order_code(p_row['order_code'])} has been verified and confirmed.",
+                    "payment",
+                    p_row["order_id"],
                 )
                 flash(f"QR Payment for Order {clean_order_code(p_row['order_code'])} successfully verified and confirmed! Order is now eligible for delivery authorization.", "success")
 
             conn.commit()
 
         elif action == "reject_payment":
-            payment_id = int(request.form.get("payment_id"))
+            payment_id = int(request.form.get("payment_id", 0))
             rejection_reason = request.form.get("rejection_reason", "").strip()
             if not rejection_reason:
                 conn.close()
                 flash("Please provide a rejection reason so the customer can correct the payment.", "warning")
                 return redirect(url_for("main.admin_payments"))
 
-            p_row = conn.execute("SELECT p.*, o.order_code FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?", (payment_id,)).fetchone()
+            p_row = conn.execute(
+                "SELECT p.*, o.order_code, o.customer_id, o.order_status FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?",
+                (payment_id,),
+            ).fetchone()
             if not p_row:
                 conn.close()
                 flash("Payment record not found.", "danger")
@@ -1396,21 +2213,68 @@ def admin_payments():
                 """,
                 (rejection_reason, session["user_id"], now_str, payment_id),
             )
-            conn.execute(
-                """
-                UPDATE orders
-                SET order_status = 'payment_rejected',
-                    rejection_reason = ?
-                WHERE id = ?
-                """,
-                (rejection_reason, p_row["order_id"]),
+            if p_row["order_status"] not in ("cancelled", "rejected", "delivered", "out_for_delivery"):
+                conn.execute(
+                    """
+                    UPDATE orders
+                    SET order_status = 'payment_rejected',
+                        rejection_reason = ?
+                    WHERE id = ?
+                    """,
+                    (rejection_reason, p_row["order_id"]),
+                )
+            create_notification(
+                conn,
+                p_row["customer_id"],
+                "Payment Requires Attention",
+                f"Payment for order {clean_order_code(p_row['order_code'])} could not be verified: {rejection_reason}. Please review and resubmit.",
+                "payment",
+                p_row["order_id"],
             )
             conn.commit()
             flash(f"Payment for Order {clean_order_code(p_row['order_code'])} rejected with reason: '{rejection_reason}'. Customer notified to resubmit.", "info")
 
+        elif action == "refund_payment":
+            payment_id = int(request.form.get("payment_id", 0))
+            refund_note = request.form.get("refund_note", "").strip() or "Refund processed by administration"
+            p_row = conn.execute(
+                "SELECT p.*, o.order_code, o.customer_id, o.order_status FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?",
+                (payment_id,),
+            ).fetchone()
+            if not p_row:
+                flash("Payment record not found.", "danger")
+            elif p_row["payment_status"] not in ("verified", "paid"):
+                flash("Only verified or paid transactions can be marked as Refunded.", "warning")
+            else:
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                conn.execute(
+                    """
+                    UPDATE payments
+                    SET payment_status = 'refunded',
+                        verified_by = ?,
+                        verified_at = ?,
+                        receipt_note = COALESCE(receipt_note, '') || ?
+                    WHERE id = ?
+                    """,
+                    (session["user_id"], now_str, f" [REFUNDED on {now_str}: {refund_note}]", payment_id),
+                )
+                create_notification(
+                    conn,
+                    p_row["customer_id"],
+                    "Payment Refunded",
+                    f"Payment of ₱{p_row['amount']:,.2f} for order {clean_order_code(p_row['order_code'])} has been marked as Refunded ({refund_note}).",
+                    "payment",
+                    p_row["order_id"],
+                )
+                conn.commit()
+                flash(f"Payment for Order {clean_order_code(p_row['order_code'])} marked as Refunded.", "info")
+
         elif action == "record_cod_collected":
-            payment_id = int(request.form.get("payment_id"))
-            p_row = conn.execute("SELECT p.*, o.order_code FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?", (payment_id,)).fetchone()
+            payment_id = int(request.form.get("payment_id", 0))
+            p_row = conn.execute(
+                "SELECT p.*, o.order_code, o.customer_id, o.order_status FROM payments p JOIN orders o ON p.order_id = o.id WHERE p.id = ?",
+                (payment_id,),
+            ).fetchone()
             if p_row:
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 conn.execute(
@@ -1426,16 +2290,39 @@ def admin_payments():
                     """,
                     (now_str, now_str, session["user_id"], session["user_id"], now_str, payment_id),
                 )
+                if p_row["order_status"] in ("schedule_confirmed", "scheduled", "pending_payment", "pending_payment_verification", "payment_rejected"):
+                    conn.execute(
+                        "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
+                        (p_row["order_id"],),
+                    )
+                create_notification(
+                    conn,
+                    p_row["customer_id"],
+                    "COD Payment Confirmed",
+                    f"Cash on Delivery payment for order {clean_order_code(p_row['order_code'])} has been recorded as Paid.",
+                    "payment",
+                    p_row["order_id"],
+                )
                 conn.commit()
                 flash(f"Cash on Delivery collection for Order {clean_order_code(p_row['order_code'])} officially confirmed as Paid.", "success")
 
         elif action == "record_payment":
-            order_id = int(request.form.get("order_id"))
+            try:
+                order_id = int(request.form.get("order_id", 0))
+                amount = float(request.form.get("amount", 0))
+            except (ValueError, TypeError):
+                order_id = 0
+                amount = 0.0
             method = request.form.get("method", "cash")
             ref = request.form.get("reference_number", "").strip() or request.form.get("reference_no", "").strip()
             status = request.form.get("status", "verified")
             notes = request.form.get("notes", "").strip()
-            amount = float(request.form.get("amount", 0))
+
+            ord_row = conn.execute("SELECT id, customer_id, order_code, order_status, total_amount FROM orders WHERE id = ?", (order_id,)).fetchone()
+            if not ord_row or amount <= 0 or method not in ("cash", "qr") or status not in ("pending", "pending_verification", "verified", "rejected", "failed", "refunded", "payment_due", "paid"):
+                conn.close()
+                flash("Please select a valid order, positive payment amount, and valid status.", "danger")
+                return redirect(url_for("main.admin_payments"))
 
             existing = conn.execute("SELECT id FROM payments WHERE order_id = ?", (order_id,)).fetchone()
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1460,13 +2347,12 @@ def admin_payments():
                     (order_id, method, ref, status, notes, amount, session["user_id"], now_str, collected_by, collected_at),
                 )
 
-            if status in ("verified", "paid") or (method == "cash" and status == "payment_due"):
-                conn.execute(
-                    "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
-                    (order_id,),
-                )
-                ord_row = conn.execute("SELECT customer_id, order_code FROM orders WHERE id = ?", (order_id,)).fetchone()
-                if ord_row:
+            if ord_row["order_status"] in ("schedule_confirmed", "scheduled", "pending_payment", "pending_payment_verification", "payment_rejected"):
+                if status in ("verified", "paid") or (method == "cash" and status == "payment_due"):
+                    conn.execute(
+                        "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
+                        (order_id,),
+                    )
                     create_notification(
                         conn,
                         ord_row["customer_id"],
@@ -1474,6 +2360,11 @@ def admin_payments():
                         f"Payment for order {clean_order_code(ord_row['order_code'])} has been verified and confirmed. Ready for warehouse dispatch.",
                         "payment",
                         order_id,
+                    )
+                elif status == "rejected":
+                    conn.execute(
+                        "UPDATE orders SET order_status = 'payment_rejected' WHERE id = ?",
+                        (order_id,),
                     )
             conn.commit()
             flash("Payment and receipt successfully recorded.", "success")
@@ -1499,11 +2390,13 @@ def admin_payments():
         LEFT JOIN trucks t ON d.truck_id = t.id
     """
     if tab == "awaiting":
-        where = " WHERE (p.method = 'qr' AND p.payment_status IN ('pending', 'pending_verification')) OR (p.method = 'cash' AND p.payment_status != 'paid')"
+        where = " WHERE o.order_status NOT IN ('cancelled', 'rejected') AND p.payment_status IN ('pending', 'pending_verification')"
+    elif tab == "cod_due":
+        where = " WHERE o.order_status NOT IN ('cancelled', 'rejected') AND p.method = 'cash' AND p.payment_status = 'payment_due'"
     elif tab == "verified":
         where = " WHERE p.payment_status IN ('verified', 'paid')"
     elif tab == "rejected":
-        where = " WHERE p.payment_status = 'rejected' OR o.order_status = 'payment_rejected'"
+        where = " WHERE p.payment_status IN ('rejected', 'failed', 'refunded') OR o.order_status = 'payment_rejected'"
     else:
         where = ""
 
@@ -1514,8 +2407,17 @@ def admin_payments():
             """
             SELECT COUNT(*) FROM payments p
             JOIN orders o ON p.order_id = o.id
-            WHERE (p.method = 'qr' AND p.payment_status IN ('pending', 'pending_verification'))
-               OR (p.method = 'cash' AND p.payment_status != 'paid')
+            WHERE o.order_status NOT IN ('cancelled', 'rejected')
+              AND p.payment_status IN ('pending', 'pending_verification')
+            """
+        ).fetchone()[0],
+        "cod_due": conn.execute(
+            """
+            SELECT COUNT(*) FROM payments p
+            JOIN orders o ON p.order_id = o.id
+            WHERE o.order_status NOT IN ('cancelled', 'rejected')
+              AND p.method = 'cash'
+              AND p.payment_status = 'payment_due'
             """
         ).fetchone()[0],
         "verified": conn.execute(
@@ -1529,7 +2431,7 @@ def admin_payments():
             """
             SELECT COUNT(*) FROM payments p
             JOIN orders o ON p.order_id = o.id
-            WHERE p.payment_status = 'rejected' OR o.order_status = 'payment_rejected'
+            WHERE p.payment_status IN ('rejected', 'failed', 'refunded') OR o.order_status = 'payment_rejected'
             """
         ).fetchone()[0],
         "all": conn.execute("SELECT COUNT(*) FROM payments").fetchone()[0],
@@ -1557,15 +2459,16 @@ def admin_payments():
 @main_bp.route("/admin/reports")
 @login_required("admin")
 def admin_reports():
-    start_date = request.args.get("start_date", "")
-    end_date = request.args.get("end_date", "")
+    start_date = request.args.get("start_date", "").strip()
+    end_date = request.args.get("end_date", "").strip()
 
     conn = get_db()
     query = """
-        SELECT o.*, u.name AS customer_name, p.method AS payment_method, p.payment_status
+        SELECT o.*, u.name AS customer_name, p.method AS payment_method, p.payment_status, d.delivery_status
         FROM orders o
         JOIN users u ON o.customer_id = u.id
         LEFT JOIN payments p ON o.id = p.order_id
+        LEFT JOIN deliveries d ON o.id = d.order_id
         WHERE 1=1
     """
     params = []
@@ -1578,12 +2481,44 @@ def admin_reports():
     query += " ORDER BY o.id DESC"
 
     orders = conn.execute(query, params).fetchall()
-    total_sales = sum(o["total_amount"] for o in orders if o["order_status"] != "rejected")
-    low_stock_items = conn.execute(
-        "SELECT * FROM products WHERE stock_quantity <= low_stock_threshold"
-    ).fetchall()
 
-    # Sales by category for chart (filtered by date if provided)
+    # Financial & Order Status Breakdowns (strictly excluding cancelled/rejected/unpaid from realized revenue)
+    total_sales = round(sum(
+        float(o["total_amount"] or 0)
+        for o in orders
+        if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("verified", "paid")
+    ), 2)
+    pending_cod_receivable = round(sum(
+        float(o["total_amount"] or 0)
+        for o in orders
+        if o["order_status"] not in ("cancelled", "rejected") and o["payment_method"] == "cash" and o["payment_status"] not in ("paid", "refunded")
+    ), 2)
+
+    completed_orders_count = sum(1 for o in orders if o["order_status"] == "delivered")
+    cancelled_orders_count = sum(1 for o in orders if o["order_status"] in ("cancelled", "rejected"))
+    pending_orders_count = sum(1 for o in orders if o["order_status"] not in ("delivered", "cancelled", "rejected"))
+
+    # Active Product & Inventory Summaries (active products only)
+    low_stock_items = conn.execute(
+        "SELECT * FROM products WHERE is_active = 1 AND stock_quantity <= low_stock_threshold ORDER BY stock_quantity ASC"
+    ).fetchall()
+    total_active_products = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
+    total_inventory_units = conn.execute("SELECT COALESCE(SUM(stock_quantity), 0) FROM products WHERE is_active = 1").fetchone()[0]
+
+    delivery_stats = {
+        "completed": conn.execute("SELECT COUNT(*) FROM deliveries WHERE delivery_status = 'delivered'").fetchone()[0],
+        "in_progress": conn.execute("SELECT COUNT(*) FROM deliveries d JOIN orders o ON d.order_id = o.id WHERE o.order_status NOT IN ('cancelled', 'rejected', 'delivered') AND d.delivery_status IN ('assigned', 'confirmed', 'authorized', 'loading', 'en_route')").fetchone()[0],
+        "cancelled": conn.execute("SELECT COUNT(*) FROM deliveries WHERE delivery_status = 'cancelled'").fetchone()[0],
+    }
+
+    payment_stats = {
+        "paid_count": sum(1 for o in orders if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("verified", "paid")),
+        "pending_count": sum(1 for o in orders if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("pending", "pending_verification", "payment_due", None)),
+        "rejected_or_refunded": sum(1 for o in orders if o["payment_status"] in ("rejected", "failed", "refunded")),
+        "pending_cod_receivable": pending_cod_receivable,
+    }
+
+    # Sales by category for chart (only valid non-cancelled paid/verified or active confirmed orders)
     cat_query = """
         SELECT c.name, COALESCE(SUM(oi.subtotal), 0) AS revenue
         FROM categories c
@@ -1592,7 +2527,9 @@ def admin_reports():
             SELECT oi.product_id, oi.subtotal
             FROM order_items oi
             JOIN orders o ON oi.order_id = o.id
-            WHERE o.order_status != 'rejected'
+            LEFT JOIN payments pay ON pay.order_id = o.id
+            WHERE o.order_status NOT IN ('cancelled', 'rejected', 'payment_rejected')
+              AND pay.payment_status IN ('verified', 'paid')
     """
     cat_params = []
     if start_date:
@@ -1611,7 +2548,7 @@ def admin_reports():
     # Daily orders for trend (filtered by date if provided, latest 7 days)
     daily_query = """
         SELECT date(created_at) AS order_date, COUNT(*) AS count,
-               SUM(CASE WHEN order_status IN ('approved', 'in_transit', 'delivered') THEN 1 ELSE 0 END) AS approved_count
+               SUM(CASE WHEN order_status IN ('payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered', 'approved') THEN 1 ELSE 0 END) AS approved_count
         FROM orders
         WHERE 1=1
     """
@@ -1644,6 +2581,13 @@ def admin_reports():
         "admin/reports.html",
         orders=orders,
         total_sales=total_sales,
+        completed_orders_count=completed_orders_count,
+        cancelled_orders_count=cancelled_orders_count,
+        pending_orders_count=pending_orders_count,
+        total_active_products=total_active_products,
+        total_inventory_units=total_inventory_units,
+        delivery_stats=delivery_stats,
+        payment_stats=payment_stats,
         low_stock_items=low_stock_items,
         cat_sales=cat_sales,
         daily_orders=daily_orders,
@@ -1651,6 +2595,65 @@ def admin_reports():
         max_daily_count=max_daily_count,
         start_date=start_date,
         end_date=end_date,
+    )
+
+
+@main_bp.route("/admin/reports/export")
+@login_required("admin")
+def admin_reports_export():
+    """Download CSV ledger export of filtered order transactions."""
+    start_date = request.args.get("start_date", "").strip()
+    end_date = request.args.get("end_date", "").strip()
+
+    conn = get_db()
+    query = """
+        SELECT o.order_code, u.name AS customer_name, o.recipient_name, o.created_at,
+               o.order_status, COALESCE(p.method, 'unselected') AS payment_method,
+               COALESCE(p.payment_status, 'unpaid') AS payment_status,
+               o.subtotal, o.delivery_fee, o.vat_amount, o.total_amount
+        FROM orders o
+        JOIN users u ON o.customer_id = u.id
+        LEFT JOIN payments p ON o.id = p.order_id
+        WHERE 1=1
+    """
+    params = []
+    if start_date:
+        query += " AND date(o.created_at) >= date(?)"
+        params.append(start_date)
+    if end_date:
+        query += " AND date(o.created_at) <= date(?)"
+        params.append(end_date)
+    query += " ORDER BY o.id DESC"
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([
+        "Order Code", "Customer", "Recipient", "Date Placed",
+        "Order Status", "Payment Method", "Payment Status",
+        "Subtotal (PHP)", "Delivery Fee (PHP)", "VAT (PHP)", "Total Amount (PHP)",
+    ])
+    for r in rows:
+        writer.writerow([
+            clean_order_code(r["order_code"]),
+            r["customer_name"],
+            r["recipient_name"],
+            r["created_at"],
+            r["order_status"],
+            r["payment_method"],
+            r["payment_status"],
+            f"{float(r['subtotal'] or 0):.2f}",
+            f"{float(r['delivery_fee'] or 0):.2f}",
+            f"{float(r['vat_amount'] or 0):.2f}",
+            f"{float(r['total_amount'] or 0):.2f}",
+        ])
+
+    filename = f"rml_operations_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 
@@ -1671,37 +2674,118 @@ def admin_access():
             staff_id = request.form.get("staff_id", "").strip()
             email = request.form.get("email", "").strip().lower()
             phone = request.form.get("phone", "").strip()
-            password = request.form.get("password", "rml12345")
+            password = request.form.get("password", "").strip()
 
             if role not in ("admin", "driver", "staff"):
                 role = "driver"
 
-            if not staff_id:
-                prefix = "RML-ADM" if role == "admin" else "RML-DRV"
-                staff_id = f"{prefix}-{random.randint(100, 999)}"
-
-            # Ensure unique staff_id and email
-            existing = conn.execute("SELECT id FROM users WHERE staff_id = ? OR LOWER(email) = ?", (staff_id, email)).fetchone()
-            if existing:
-                flash(f"Staff ID '{staff_id}' or Email '{email}' is already in use.", "danger")
+            if not name or not email or not password or len(password) < 6:
+                flash("Full name, email address, and a password of at least 6 characters are required.", "warning")
+            elif not validate_email_format(email):
+                flash("Please enter a valid email address.", "danger")
             else:
-                conn.execute(
-                    "INSERT INTO users (staff_id, name, email, phone, password_hash, role, is_active, is_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
-                    (staff_id, name, email, phone, generate_password_hash(password), role),
+                if phone:
+                    ok_ph, clean_ph = validate_ph_phone(phone)
+                    if not ok_ph:
+                        flash("Please enter a valid Philippine mobile number (e.g., 09171234567).", "warning")
+                        conn.close()
+                        return redirect(url_for("main.admin_access", tab="accounts"))
+                    phone = clean_ph
+
+                if not staff_id:
+                    prefix = "RML-ADM" if role == "admin" else "RML-DRV"
+                    while True:
+                        cand = f"{prefix}-{random.randint(100, 999)}"
+                        if not conn.execute("SELECT id FROM users WHERE staff_id = ?", (cand,)).fetchone():
+                            staff_id = cand
+                            break
+
+                # Ensure unique staff_id and email
+                existing = conn.execute("SELECT id FROM users WHERE staff_id = ? OR LOWER(email) = ?", (staff_id, email)).fetchone()
+                if existing:
+                    flash(f"Staff ID '{staff_id}' or Email '{email}' is already in use.", "danger")
+                else:
+                    conn.execute(
+                        "INSERT INTO users (staff_id, name, email, phone, password_hash, role, is_active, is_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+                        (staff_id, name, email, phone, generate_password_hash(password), role),
+                    )
+                    conn.commit()
+                    new_u = conn.execute("SELECT * FROM users WHERE staff_id = ?", (staff_id,)).fetchone()
+                    log_access_event(
+                        conn,
+                        "Staff Account Created",
+                        new_u,
+                        current_admin_id,
+                        current_admin_name,
+                        f"Created {role.title()} account '{name}' ({staff_id}) with temporary password.",
+                    )
+                    conn.commit()
+                    flash(f"Created {role.title()} account for {name} ({staff_id}) successfully.", "success")
+                    target_tab = "accounts"
+
+        elif action == "edit_user":
+            try:
+                uid = int(request.form.get("user_id", 0))
+            except (ValueError, TypeError):
+                uid = 0
+            name = request.form.get("name", "").strip()
+            email = request.form.get("email", "").strip().lower()
+            phone = request.form.get("phone", "").strip()
+            address = request.form.get("address", "").strip()
+            staff_id = request.form.get("staff_id", "").strip()
+            new_password = request.form.get("new_password", "").strip()
+
+            u = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+            if not u:
+                flash("User account not found.", "danger")
+            elif not name or not email or not validate_email_format(email):
+                flash("Valid name and email address are required.", "warning")
+            else:
+                if phone:
+                    ok_ph, clean_ph = validate_ph_phone(phone)
+                    if not ok_ph:
+                        flash("Please enter a valid Philippine mobile number (e.g., 09171234567).", "warning")
+                        conn.close()
+                        return redirect(url_for("main.admin_access", tab="accounts"))
+                    phone = clean_ph
+
+                dup_email = conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?", (email, uid)).fetchone()
+                dup_staff = (
+                    conn.execute("SELECT id FROM users WHERE staff_id = ? AND id != ?", (staff_id, uid)).fetchone()
+                    if staff_id else None
                 )
-                conn.commit()
-                new_u = conn.execute("SELECT * FROM users WHERE staff_id = ?", (staff_id,)).fetchone()
-                log_access_event(
-                    conn,
-                    "Staff Account Created",
-                    new_u,
-                    current_admin_id,
-                    current_admin_name,
-                    f"Created {role.title()} account '{name}' ({staff_id}) with temporary password.",
-                )
-                conn.commit()
-                flash(f"Created {role.title()} account for {name} ({staff_id}) successfully.", "success")
-                target_tab = "accounts"
+                if dup_email:
+                    flash(f"Email '{email}' is already assigned to another account.", "danger")
+                elif dup_staff:
+                    flash(f"Staff ID '{staff_id}' is already assigned to another account.", "danger")
+                elif new_password and len(new_password) < 6:
+                    flash("New password must be at least 6 characters.", "warning")
+                else:
+                    effective_staff_id = staff_id if u["role"] in ("admin", "driver", "staff") and staff_id else u["staff_id"]
+                    if new_password:
+                        conn.execute(
+                            "UPDATE users SET name = ?, email = ?, phone = ?, address = ?, staff_id = ?, password_hash = ?, failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
+                            (name, email, phone, address, effective_staff_id, generate_password_hash(new_password), uid),
+                        )
+                    else:
+                        conn.execute(
+                            "UPDATE users SET name = ?, email = ?, phone = ?, address = ?, staff_id = ? WHERE id = ?",
+                            (name, email, phone, address, effective_staff_id, uid),
+                        )
+                    if uid == current_admin_id:
+                        session["user_name"] = name
+                    conn.commit()
+                    log_access_event(
+                        conn,
+                        "Account Updated",
+                        u,
+                        current_admin_id,
+                        current_admin_name,
+                        f"Updated account details for '{name}' ({email})" + (" including password reset." if new_password else "."),
+                    )
+                    conn.commit()
+                    flash(f"Account information for '{name}' updated successfully.", "success")
+            target_tab = "accounts"
 
         elif action == "update_role":
             uid = int(request.form.get("user_id", 0))
@@ -1787,7 +2871,7 @@ def admin_access():
     users_query = """
         SELECT u.*,
                (SELECT COUNT(*) FROM orders WHERE customer_id = u.id) AS order_count,
-               (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = u.id AND order_status != 'rejected') AS total_spent,
+               (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = u.id AND order_status NOT IN ('cancelled', 'rejected')) AS total_spent,
                (SELECT COUNT(*) FROM deliveries WHERE driver_id = u.id) AS delivery_count,
                (SELECT COUNT(*) FROM deliveries WHERE driver_id = u.id AND delivery_status = 'delivered') AS completed_deliveries
         FROM users u

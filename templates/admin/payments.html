@@ -12,7 +12,12 @@
 <ul class="nav nav-pills mb-3 flex-wrap gap-1">
   <li class="nav-item">
     <a class="nav-link {% if tab == 'awaiting' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='awaiting') }}">
-      Awaiting Verification / Collection ({{ counts.awaiting }})
+      Awaiting Verification ({{ counts.awaiting }})
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'cod_due' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='cod_due') }}">
+      COD Pending Collection ({{ counts.cod_due }})
     </a>
   </li>
   <li class="nav-item">
@@ -22,7 +27,7 @@
   </li>
   <li class="nav-item">
     <a class="nav-link {% if tab == 'rejected' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='rejected') }}">
-      Rejected ({{ counts.rejected }})
+      Rejected / Refunded ({{ counts.rejected }})
     </a>
   </li>
   <li class="nav-item">
@@ -106,6 +111,10 @@
               {% elif p.payment_status in ('pending', 'pending_verification') %}
                 <span class="badge badge-check"><i class="bi bi-clock me-1"></i> Awaiting Approval</span>
                 <div class="smaller text-muted mt-1">COD arrangement submitted</div>
+              {% elif p.payment_status == 'refunded' %}
+                <span class="badge bg-info text-dark"><i class="bi bi-arrow-return-left me-1"></i> Refunded</span>
+              {% elif p.payment_status == 'failed' %}
+                <span class="badge bg-secondary">Voided / Cancelled</span>
               {% else %}
                 <span class="badge text-bg-light border text-muted">{{ p.payment_status|title }}</span>
               {% endif %}
@@ -129,6 +138,10 @@
                 {% if p.rejection_reason %}
                   <div class="smaller text-danger mt-1">{{ p.rejection_reason }}</div>
                 {% endif %}
+              {% elif p.payment_status == 'refunded' %}
+                <span class="badge bg-info text-dark"><i class="bi bi-arrow-return-left me-1"></i> Refunded</span>
+              {% elif p.payment_status == 'failed' %}
+                <span class="badge bg-secondary">Voided / Cancelled</span>
               {% else %}
                 <span class="badge text-bg-light border text-muted">{{ p.payment_status|title }}</span>
               {% endif %}
@@ -142,7 +155,7 @@
           </td>
           <td class="text-end">
             <div class="d-flex justify-content-end align-items-center gap-1">
-              {% if p.payment_status in ('pending', 'pending_verification') %}
+              {% if p.payment_status in ('pending', 'pending_verification') and p.order_status not in ('cancelled', 'rejected') %}
                 <!-- Approve COD / Confirm QR Payment Button -->
                 <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
                   <input type="hidden" name="action" value="confirm_payment">
@@ -156,13 +169,21 @@
                 <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ p.id }}">
                   <i class="bi bi-x-circle me-1"></i> Reject
                 </button>
-              {% elif p.method == 'cash' and p.payment_status != 'paid' %}
+              {% elif p.method == 'cash' and p.payment_status == 'payment_due' and p.order_status not in ('cancelled', 'rejected') %}
                 <!-- Manual Admin Backup for COD Collection (if driver turned over cash to yard) -->
                 <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
                   <input type="hidden" name="action" value="record_cod_collected">
                   <input type="hidden" name="payment_id" value="{{ p.id }}">
                   <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold" title="Manual admin confirmation of cash collection">
                     <i class="bi bi-cash me-1"></i> Record Paid
+                  </button>
+                </form>
+              {% elif p.order_status in ('cancelled', 'rejected') and p.payment_status in ('verified', 'paid') %}
+                <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline" onsubmit="return confirm('Mark this cancelled order payment as Refunded?');">
+                  <input type="hidden" name="action" value="refund_payment">
+                  <input type="hidden" name="payment_id" value="{{ p.id }}">
+                  <button type="submit" class="btn btn-sm btn-outline-info fw-semibold">
+                    <i class="bi bi-arrow-return-left me-1"></i> Mark Refunded
                   </button>
                 </form>
               {% endif %}

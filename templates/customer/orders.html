@@ -203,7 +203,7 @@
               <a href="{{ url_for('main.order_invoice', order_id=o.id) }}" class="btn btn-outline-secondary" title="View Printable Invoice" target="_blank">
                 <i class="bi bi-receipt"></i>
               </a>
-              {% if o.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation') %}
+              {% if o.order_status not in ('out_for_delivery', 'in_transit', 'delivered', 'cancelled', 'rejected') %}
                 <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal{{ o.id }}" title="Cancel Order">
                   <i class="bi bi-x-circle"></i>
                 </button>
@@ -231,7 +231,7 @@
 </div>
 
 <!-- Cancellation Modals (Placed Outside Table for clean HTML DOM) -->
-{% for o in orders if o.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation') %}
+{% for o in orders if o.order_status not in ('out_for_delivery', 'in_transit', 'delivered', 'cancelled', 'rejected') %}
   <div class="modal fade" id="cancelModal{{ o.id }}" tabindex="-1" aria-labelledby="cancelModalLabel{{ o.id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow">
