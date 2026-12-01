@@ -193,7 +193,7 @@
           <input type="email" id="faceLoginEmail" class="form-control" placeholder="Leave blank for automatic face match">
         </div>
         <div class="bg-light border rounded-3 p-2 text-center mb-2">
-          <video id="faceLoginVideo" autoplay muted playsinline class="rounded bg-dark w-100" style="max-height: 240px; object-fit: cover;"></video>
+          <video id="faceLoginVideo" autoplay muted playsinline webkit-playsinline class="rounded bg-dark w-100" style="height: 240px; max-height: 240px; object-fit: cover; transform: scaleX(-1);"></video>
         </div>
         <div id="faceLoginStatus" class="small text-muted text-center">Starting camera...</div>
       </div>
@@ -334,8 +334,16 @@ function showAuthNotice(message) {
 
 // Face Recognition Login
 const LOGIN_FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
+const LOGIN_IR_CAM_RE = /\b(ir\b|infrared|depth|windows hello|virtual|obs\b|snap camera)/i;
 let loginFaceStream = null;
 let loginFaceModelsLoaded = false;
+
+document.addEventListener("DOMContentLoaded", () => {
+  const modalEl = document.getElementById("faceLoginModal");
+  if (modalEl) {
+    modalEl.addEventListener("hidden.bs.modal", stopFaceLoginCamera);
+  }
+});
 
 async function openFaceLoginModal() {
   const emailInput = document.getElementById("loginEmail");
@@ -345,7 +353,7 @@ async function openFaceLoginModal() {
   }
 
   const modalEl = document.getElementById("faceLoginModal");
-  const modal = new bootstrap.Modal(modalEl);
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
   modal.show();
 
   const statusEl = document.getElementById("faceLoginStatus");
@@ -354,9 +362,34 @@ async function openFaceLoginModal() {
   btn.disabled = true;
 
   try {
+    stopFaceLoginCamera();
     statusEl.textContent = "Opening camera and loading face models...";
-    loginFaceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+    try {
+      loginFaceStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+    } catch (_) {
+      loginFaceStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
+    const track = loginFaceStream.getVideoTracks()[0];
+    if (track && LOGIN_IR_CAM_RE.test(track.label || "") && navigator.mediaDevices.enumerateDevices) {
+      const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      const rgb = cams.find((d) => !LOGIN_IR_CAM_RE.test(d.label || ""));
+      if (rgb) {
+        stopFaceLoginCamera();
+        loginFaceStream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: rgb.deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+      }
+    }
+
+    video.muted = true;
+    video.playsInline = true;
     video.srcObject = loginFaceStream;
+    try { await video.play(); } catch (_) {}
 
     if (!loginFaceModelsLoaded) {
       await Promise.all([
@@ -375,9 +408,15 @@ async function openFaceLoginModal() {
 }
 
 function stopFaceLoginCamera() {
+  const video = document.getElementById("faceLoginVideo");
   if (loginFaceStream) {
-    loginFaceStream.getTracks().forEach((t) => t.stop());
+    loginFaceStream.getTracks().forEach((t) => {
+      try { t.stop(); } catch (_) {}
+    });
     loginFaceStream = null;
+  }
+  if (video && video.srcObject) {
+    video.srcObject = null;
   }
 }
 

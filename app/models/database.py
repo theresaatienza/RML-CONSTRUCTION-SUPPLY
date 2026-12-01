@@ -1,12 +1,341 @@
+import os
+import re
 import sqlite3
 from werkzeug.security import generate_password_hash
 from config import Config
 
+try:
+    import psycopg2
+    import psycopg2.pool
+    HAS_PSYCOPG2 = True
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg2.IntegrityError)
+except ImportError:
+    psycopg2 = None
+    HAS_PSYCOPG2 = False
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
 DB_PATH = Config.DATABASE_PATH
+_PG_POOL = None
+
+
+def _get_database_url():
+    return (os.environ.get("DATABASE_URL") or getattr(Config, "DATABASE_URL", "") or "").strip()
+
+
+def _is_postgres():
+    url = _get_database_url()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+class PgRow:
+    """Hybrid row supporting both key lookup (row['col']) and positional indexing (row[0])."""
+
+    def __init__(self, columns, values):
+        self._columns = list(columns)
+        self._values = tuple(values)
+        self._map = {col: idx for idx, col in enumerate(self._columns)}
+
+    def __getitem__(self, key):
+        if isinstance(key, (int, slice)):
+            return self._values[key]
+        return self._values[self._map[key]]
+
+    def get(self, key, default=None):
+        idx = self._map.get(key)
+        return self._values[idx] if idx is not None else default
+
+    def keys(self):
+        return self._columns
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
+    def __contains__(self, key):
+        return key in self._map
+
+    def __repr__(self):
+        return repr(dict(zip(self._columns, self._values)))
+
+
+def _replace_qmarks_outside_quotes(sql):
+    """Replace SQLite '?' parameter placeholders with PostgreSQL '%s' outside single-quoted literals."""
+    out = []
+    in_single = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_single and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == "?" and not in_single:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _replace_two_arg_max(sql):
+    """Convert SQLite 2-arg scalar MAX(a, b) to PostgreSQL GREATEST(a, b), leaving 1-arg aggregate MAX(x) intact."""
+    out = []
+    i = 0
+    n = len(sql)
+    pattern = re.compile(r"\bMAX\s*\(", re.IGNORECASE)
+    while i < n:
+        m = pattern.search(sql, i)
+        if not m:
+            out.append(sql[i:])
+            break
+        out.append(sql[i:m.start()])
+        # Scan balanced parentheses starting after '('
+        j = m.end()
+        depth = 1
+        in_single = False
+        has_top_level_comma = False
+        while j < n and depth > 0:
+            ch = sql[j]
+            if ch == "'":
+                if in_single and j + 1 < n and sql[j + 1] == "'":
+                    j += 2
+                    continue
+                in_single = not in_single
+            elif not in_single:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                elif ch == "," and depth == 1:
+                    has_top_level_comma = True
+            j += 1
+        inner = sql[m.end():j - 1] if depth == 0 else sql[m.end():j]
+        if has_top_level_comma:
+            out.append(f"GREATEST({_replace_two_arg_max(inner)})")
+        else:
+            out.append(f"MAX({_replace_two_arg_max(inner)})")
+        i = j
+    return "".join(out)
+
+
+def _translate_sql_to_pg(sql):
+    """Translate SQLite SQL dialects into PostgreSQL-compatible SQL."""
+    s = sql.strip()
+    if not s:
+        return s
+
+    # Replace SQLite datetime('now', 'localtime') with Manila local timestamp string
+    s = re.sub(
+        r"datetime\s*\(\s*'now'\s*,\s*'localtime'\s*\)",
+        "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH24:MI:SS')",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT",
+        "SERIAL PRIMARY KEY",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\bREAL\b", "DOUBLE PRECISION", s, flags=re.IGNORECASE)
+
+    # Convert SQLite 2-arg scalar MAX(a, b) -> GREATEST(a, b)
+    s = _replace_two_arg_max(s)
+
+    # Convert SQLite date(expr) -> SUBSTRING(CAST(expr AS TEXT) FROM 1 FOR 10)
+    s = re.sub(
+        r"\bdate\s*\(\s*([^()]+?)\s*\)",
+        r"SUBSTRING(CAST(\1 AS TEXT) FROM 1 FOR 10)",
+        s,
+        flags=re.IGNORECASE,
+    )
+
+    # Convert INSERT OR IGNORE INTO ... -> INSERT INTO ... ON CONFLICT DO NOTHING
+    if re.match(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\b", s, flags=re.IGNORECASE):
+        s = re.sub(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", s, flags=re.IGNORECASE)
+        if "ON CONFLICT" not in s.upper():
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+
+    s = _replace_qmarks_outside_quotes(s)
+    return s
+
+
+def _split_sql_statements(script):
+    """Split a multi-statement SQL script into individual statements outside quotes."""
+    stmts = []
+    buf = []
+    in_single = False
+    i = 0
+    n = len(script)
+    while i < n:
+        ch = script[i]
+        if ch == "'":
+            buf.append(ch)
+            if in_single and i + 1 < n and script[i + 1] == "'":
+                buf.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == ";" and not in_single:
+            stmt = "".join(buf).strip()
+            if stmt:
+                stmts.append(stmt)
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
+
+
+class PgCursor:
+    """SQLite-compatible cursor wrapper over psycopg2 cursor."""
+
+    def __init__(self, raw_cursor):
+        self._cur = raw_cursor
+        self.lastrowid = None
+
+    def execute(self, sql, params=None):
+        pg_sql = _translate_sql_to_pg(sql)
+        if not pg_sql or pg_sql.upper().startswith("PRAGMA"):
+            return self
+
+        # Auto-capture inserted id for INSERT statements without RETURNING
+        is_insert = bool(re.match(r"^\s*INSERT\b", pg_sql, flags=re.IGNORECASE))
+        has_returning = bool(re.search(r"\bRETURNING\b", pg_sql, flags=re.IGNORECASE))
+        has_on_conflict = bool(re.search(r"\bON\s+CONFLICT\b", pg_sql, flags=re.IGNORECASE))
+        skip_returning = bool(re.search(r"^\s*INSERT\s+INTO\s+delivery_settings\b", pg_sql, flags=re.IGNORECASE))
+
+        if is_insert and not has_returning and not has_on_conflict and not skip_returning:
+            pg_sql = pg_sql.rstrip(";") + " RETURNING id"
+            if params:
+                pg_sql = re.sub(r"%(?!s)", "%%", pg_sql)
+                self._cur.execute(pg_sql, params)
+            else:
+                self._cur.execute(pg_sql)
+            row = self._cur.fetchone()
+            self.lastrowid = row[0] if row else None
+            return self
+
+        if params:
+            pg_sql = re.sub(r"%(?!s)", "%%", pg_sql)
+            self._cur.execute(pg_sql, params)
+        else:
+            self._cur.execute(pg_sql)
+        self.lastrowid = None
+        return self
+
+    def executemany(self, sql, seq_of_params):
+        pg_sql = _translate_sql_to_pg(sql)
+        self._cur.executemany(pg_sql, seq_of_params)
+        return self
+
+    def executescript(self, script):
+        for stmt in _split_sql_statements(script):
+            clean = "\n".join(line for line in stmt.splitlines() if not line.strip().startswith("--")).strip()
+            if not clean or clean.upper().startswith("PRAGMA"):
+                continue
+            self.execute(clean)
+        return self
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        cols = [d[0] for d in self._cur.description]
+        return PgRow(cols, row)
+
+    def fetchall(self):
+        rows = self._cur.fetchall()
+        if not rows:
+            return []
+        cols = [d[0] for d in self._cur.description]
+        return [PgRow(cols, r) for r in rows]
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+    def close(self):
+        self._cur.close()
+
+
+class PgConnection:
+    """SQLite-compatible connection wrapper over a pooled psycopg2 connection."""
+
+    def __init__(self, pool_obj, raw_conn):
+        self._pool = pool_obj
+        self._conn = raw_conn
+        self._closed = False
+
+    def cursor(self):
+        return PgCursor(self._conn.cursor())
+
+    def execute(self, sql, params=None):
+        cur = self.cursor()
+        cur.execute(sql, params)
+        return cur
+
+    def executescript(self, script):
+        cur = self.cursor()
+        cur.executescript(script)
+        return cur
+
+    def executemany(self, sql, seq_of_params):
+        cur = self.cursor()
+        cur.executemany(sql, seq_of_params)
+        return cur
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
+            self._pool.putconn(self._conn)
+
+
+def _get_pg_pool():
+    global _PG_POOL
+    if _PG_POOL is None:
+        if not HAS_PSYCOPG2:
+            raise RuntimeError("psycopg2-binary is required for PostgreSQL/Supabase connections.")
+        db_url = _get_database_url()
+        if "sslmode=" not in db_url:
+            sep = "&" if "?" in db_url else "?"
+            db_url = f"{db_url}{sep}sslmode=require"
+        _PG_POOL = psycopg2.pool.ThreadedConnectionPool(1, 15, dsn=db_url)
+    return _PG_POOL
 
 
 def get_db():
-    """Return a SQLite3 connection with row_factory set to sqlite3.Row."""
+    """Return a database connection (Supabase PostgreSQL when DATABASE_URL is set, else SQLite3)."""
+    if _is_postgres():
+        pool_obj = _get_pg_pool()
+        raw_conn = pool_obj.getconn()
+        if getattr(raw_conn, "closed", 0):
+            try:
+                pool_obj.putconn(raw_conn, close=True)
+            except Exception:
+                pass
+            raw_conn = pool_obj.getconn()
+        return PgConnection(pool_obj, raw_conn)
+
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -315,6 +644,9 @@ def init_db():
         ("users", "id_verified_at", "TEXT"),
         ("users", "birthdate", "TEXT"),
         ("users", "gender", "TEXT"),
+        ("users", "first_name", "TEXT"),
+        ("users", "middle_name", "TEXT"),
+        ("users", "last_name", "TEXT"),
         ("orders", "stock_deducted", "INTEGER NOT NULL DEFAULT 0"),
         ("orders", "stock_restored", "INTEGER NOT NULL DEFAULT 0"),
         ("products", "weight_kg", "REAL NOT NULL DEFAULT 1.0"),
@@ -337,11 +669,22 @@ def init_db():
     ]
     for tbl, col, col_def in table_migrations:
         try:
-            cols = [r[1] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()]
+            if _is_postgres():
+                cols = [
+                    r[0]
+                    for r in cur.execute(
+                        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?",
+                        (tbl,),
+                    ).fetchall()
+                ]
+            else:
+                cols = [r[1] for r in cur.execute(f"PRAGMA table_info({tbl})").fetchall()]
             if col not in cols:
-                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}")
+                pg_col_def = _translate_sql_to_pg(col_def) if _is_postgres() else col_def
+                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {pg_col_def}")
         except Exception:
-            pass
+            if _is_postgres():
+                conn.rollback()
 
     # Ensure delivery_availability table exists
     cur.execute(
@@ -480,8 +823,8 @@ def init_db():
                     (day_str, s_name, is_avail, day_note),
                 )
 
-    # Update CHECK constraint on orders table to support payment verification & dispatch authorization statuses
-    orders_sql = cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").fetchone()
+    # Update CHECK constraint on orders table to support payment verification & dispatch authorization statuses (SQLite only)
+    orders_sql = None if _is_postgres() else cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").fetchone()
     if orders_sql and "pending_review" not in orders_sql[0]:
         cur.executescript(
             """
@@ -540,8 +883,8 @@ def init_db():
             """
         )
 
-    # Update CHECK constraint on payments table to support refunded & failed statuses while preserving all columns
-    payments_sql = cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='payments'").fetchone()
+    # Update CHECK constraint on payments table to support refunded & failed statuses while preserving all columns (SQLite only)
+    payments_sql = None if _is_postgres() else cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='payments'").fetchone()
     if payments_sql and "'refunded'" not in payments_sql[0]:
         cur.executescript(
             """
@@ -587,8 +930,8 @@ def init_db():
             """
         )
 
-    # Update CHECK constraint on deliveries table to support proposed, reserved, confirmed, authorized statuses
-    deliveries_sql = cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone()
+    # Update CHECK constraint on deliveries table to support proposed, reserved, confirmed, authorized statuses (SQLite only)
+    deliveries_sql = None if _is_postgres() else cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone()
     if deliveries_sql and "'proposed'" not in deliveries_sql[0]:
         cur.executescript(
             """
@@ -646,7 +989,7 @@ def init_db():
         users_seed = [
             ("RML-ADM-001", "RML Admin", "admin@rml.com", "09175550100", "Purok 6, Brgy. Antipolo del Sur, Lipa City, Batangas", generate_password_hash("admin123"), "admin"),
             ("RML-DRV-014", "Juan Dela Cruz", "driver@rml.com", "09175550140", "Brgy. Marawoy, Lipa City, Batangas", generate_password_hash("driver123"), "driver"),
-            ("RML-he DRV-015", "Ricardo Santos", "ricardo@rml.com", "09175551234", "Brgy. Tambo, Lipa City, Batangas", generate_password_hash("driver123"), "driver"),
+            ("RML-DRV-015", "Ricardo Santos", "ricardo@rml.com", "09175551234", "Brgy. Tambo, Lipa City, Batangas", generate_password_hash("driver123"), "driver"),
             (None, "John Doe", "customer@rml.com", "09123456789", "123 Construction Ave, Lipa City, Batangas", generate_password_hash("customer123"), "customer"),
             (None, "Santos Residence", "santos@example.com", "09175550128", "Lot 12, Purok 3, Brgy. Tambo, Lipa City, Batangas", generate_password_hash("customer123"), "customer"),
             (None, "Mendoza Builders", "mendoza@example.com", "09185550199", "Brgy. Marawoy, Lipa City, Batangas", generate_password_hash("customer123"), "customer"),
@@ -1335,10 +1678,18 @@ def create_notification(conn, user_id, title, message, notification_type="genera
         print(f"Error creating notification: {e}")
 
 
+_NOTIF_SYNC_CACHE = {}
+
+
 def sync_customer_notifications(conn, user_id):
     """Ensure customer has initial realistic notifications based on their existing orders."""
     if not user_id:
         return
+    import time as _time
+    now_ts = _time.monotonic()
+    if now_ts - _NOTIF_SYNC_CACHE.get(user_id, 0.0) < 60.0:
+        return
+    _NOTIF_SYNC_CACHE[user_id] = now_ts
     try:
         count = conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id = ?", (user_id,)).fetchone()[0]
         if count > 0:

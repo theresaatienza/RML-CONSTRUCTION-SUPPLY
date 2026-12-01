@@ -62,6 +62,8 @@
             {% endif %}
           {% else %}
             <a href="{{ url_for('main.customer_catalog') }}" class="btn btn-link btn-sm text-decoration-none text-dark d-none d-sm-inline">Browse Catalog</a>
+            <a href="{{ url_for('main.admin_login') }}" class="btn btn-link btn-sm text-decoration-none text-secondary d-none d-md-inline">Admin</a>
+            <a href="{{ url_for('main.driver_login') }}" class="btn btn-link btn-sm text-decoration-none text-secondary d-none d-md-inline">Driver</a>
             <a href="{{ url_for('main.login') }}" class="btn btn-outline-dark btn-sm px-3 fw-semibold">Customer Login</a>
             <a href="{{ url_for('main.register') }}" class="btn btn-rml btn-sm px-3 fw-semibold">Register Now</a>
           {% endif %}

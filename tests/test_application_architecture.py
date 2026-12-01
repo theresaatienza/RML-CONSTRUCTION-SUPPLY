@@ -47,6 +47,19 @@ class TestApplicationArchitecture(unittest.TestCase):
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 200, f"Public/Auth route {route} failed")
 
+        # Entry aliases redirect cleanly instead of returning 404 Not Found
+        for alias, expected_target in [
+            ("/admin", "/admin/login"),
+            ("/admin/", "/admin/login"),
+            ("/driver", "/driver/login"),
+            ("/driver/", "/driver/login"),
+            ("/customer", "/login"),
+            ("/customer/", "/login"),
+        ]:
+            resp = self.client.get(alias)
+            self.assertEqual(resp.status_code, 302, f"Entry route {alias} failed with {resp.status_code}")
+            self.assertIn(expected_target, resp.headers.get("Location", ""))
+
     def test_05_customer_admin_driver_portals_and_rbac(self):
         # Unauthenticated customer route redirects to login
         r_unauth = self.client.get("/customer/catalog")

@@ -21,6 +21,7 @@ except ImportError:
     HAS_GOOGLE_AUTH = False
 
 from app.models import get_db, create_notification
+from app.models.database import DB_INTEGRITY_ERRORS
 from app.routes import main_bp, verify_bp
 from app.utils import (
     customer_required,
@@ -194,13 +195,13 @@ def login():
         return redirect(url_for("main.driver_dashboard"))
 
     if request.method == "POST":
-        identifier = (request.form.get("identifier") or request.form.get("email") or "").strip().lower()
+        identifier = (request.form.get("identifier") or request.form.get("email") or "").strip()
         password = request.form.get("password", "")
 
         conn = get_db()
         user = conn.execute(
-            "SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1",
-            (identifier,),
+            "SELECT * FROM users WHERE (LOWER(email) = ? OR UPPER(staff_id) = UPPER(?)) AND is_active = 1",
+            (identifier.lower(), identifier),
         ).fetchone()
 
         if user:
@@ -425,7 +426,7 @@ def _authenticate_or_create_google_customer(id_info, next_url="", is_ajax=False)
             )
             conn.commit()
             conn.close()
-        except sqlite3.IntegrityError:
+        except DB_INTEGRITY_ERRORS:
             # Handle race condition cleanly without duplicate creation
             existing = conn.execute(
                 "SELECT id, name, role, is_active FROM users WHERE google_id = ? OR LOWER(email) = ?",
@@ -768,6 +769,22 @@ def reset_password(token):
     return render_template("auth/reset_password.html", token=token, user_email=email_val)
 
 
+@main_bp.route("/customer")
+@main_bp.route("/customer/")
+def customer_portal_entry():
+    if session.get("role") == "customer":
+        return redirect(url_for("main.customer_dashboard"))
+    return redirect(url_for("main.login"))
+
+
+@main_bp.route("/admin")
+@main_bp.route("/admin/")
+def admin_portal_entry():
+    if session.get("role") in ("admin", "staff"):
+        return redirect(url_for("main.admin_dashboard"))
+    return redirect(url_for("main.admin_login"))
+
+
 @main_bp.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if session.get("role") in ("admin", "staff"):
@@ -779,7 +796,7 @@ def admin_login():
 
         conn = get_db()
         user = conn.execute(
-            "SELECT * FROM users WHERE (LOWER(email) = ? OR staff_id = ?) AND is_active = 1",
+            "SELECT * FROM users WHERE LOWER(email) = ? OR UPPER(staff_id) = UPPER(?)",
             (identifier.lower(), identifier),
         ).fetchone()
 
@@ -787,6 +804,11 @@ def admin_login():
             if user["role"] not in ("admin", "staff"):
                 conn.close()
                 flash("Access denied. Authorized administrative personnel only.", "danger")
+                return render_template("auth/admin_login.html", identifier_value=identifier)
+
+            if not user["is_active"]:
+                conn.close()
+                flash("This administrator/staff account is currently inactive. Please contact system administration.", "danger")
                 return render_template("auth/admin_login.html", identifier_value=identifier)
 
             is_locked, rem_min = check_login_rate_limit(conn, user)
@@ -823,6 +845,14 @@ def admin_logout():
     return redirect(url_for("main.admin_login"))
 
 
+@main_bp.route("/driver")
+@main_bp.route("/driver/")
+def driver_portal_entry():
+    if session.get("role") == "driver":
+        return redirect(url_for("main.driver_dashboard"))
+    return redirect(url_for("main.driver_login"))
+
+
 @main_bp.route("/driver/login", methods=["GET", "POST"])
 def driver_login():
     if session.get("role") == "driver":
@@ -834,7 +864,7 @@ def driver_login():
 
         conn = get_db()
         user = conn.execute(
-            "SELECT * FROM users WHERE (LOWER(email) = ? OR staff_id = ?) AND is_active = 1",
+            "SELECT * FROM users WHERE LOWER(email) = ? OR UPPER(staff_id) = UPPER(?)",
             (identifier.lower(), identifier),
         ).fetchone()
 
@@ -842,6 +872,11 @@ def driver_login():
             if user["role"] != "driver":
                 conn.close()
                 flash("Access denied. Authorized delivery drivers only.", "danger")
+                return render_template("auth/driver_login.html", identifier_value=identifier)
+
+            if not user["is_active"]:
+                conn.close()
+                flash("This driver account is currently inactive. Please contact depot administration.", "danger")
                 return render_template("auth/driver_login.html", identifier_value=identifier)
 
             is_locked, rem_min = check_login_rate_limit(conn, user)
@@ -914,7 +949,7 @@ def wizard():
             conn.close()
             return redirect(url_for("verify.wizard"))
 
-        # Handle Step 1 Submission: Facial Recognition + ID OCR
+        # Handle Step 1 Submission: Facial Recognition + ID OCR only
         if current_step == 1 or request.form.get("wizard_step") == "1":
             id_type = request.form.get("id_type", "").strip()
             id_number = request.form.get("id_number", "").strip()
@@ -929,24 +964,14 @@ def wizard():
                 return render_template("customer/verify_step1.html", customer=customer)
 
             # 2. Enforce ID OCR Scan (must have actual OCR text extracted from ID image)
+            if not id_type:
+                conn.close()
+                flash("Please select a valid ID Type.", "warning")
+                return render_template("customer/verify_step1.html", customer=customer)
+
             if not id_ocr_text or len(id_ocr_text) < 10:
                 conn.close()
                 flash("Government ID OCR scan is required. Please upload your ID photo and click 'Scan ID with OCR'.", "warning")
-                return render_template("customer/verify_step1.html", customer=customer)
-
-            # 3. Validate ID Fields & verify extracted ID Number matches OCR text
-            name_err = _validate_name(id_ocr_name, "Full Name on ID")
-            id_err = _validate_id_number(id_number)
-            if not id_type or name_err or id_err:
-                conn.close()
-                flash(name_err or id_err or "Please select a valid ID Type.", "warning")
-                return render_template("customer/verify_step1.html", customer=customer)
-
-            clean_id = re.sub(r"[^A-Za-z0-9]", "", id_number).lower()
-            clean_ocr = re.sub(r"[^A-Za-z0-9]", "", id_ocr_text).lower()
-            if clean_id not in clean_ocr:
-                conn.close()
-                flash("ID Number does not match the scanned Government ID text. Please re-scan your ID.", "danger")
                 return render_template("customer/verify_step1.html", customer=customer)
 
             session["verify_step1"] = {
@@ -965,46 +990,86 @@ def wizard():
             session["verify_step"] = 2
             return redirect(url_for("verify.wizard"))
 
-        # Handle Step 2 Submission: Basic Information
+        # Handle Step 2 Submission: Basic Information (uses existing provided ID automatically)
         if current_step == 2 and request.form.get("wizard_step") == "2":
-            name = request.form.get("name", "").strip()
+            first_name = request.form.get("first_name", "").strip()
+            middle_name = request.form.get("middle_name", "").strip()
+            last_name = request.form.get("last_name", "").strip()
             email = request.form.get("email", "").strip().lower()
             phone = request.form.get("phone", "").strip()
             birthdate = request.form.get("birthdate", "").strip()
             gender = request.form.get("gender", "").strip()
             address = request.form.get("address", "").strip()
 
+            step1_sess = session.get("verify_step1") or {}
+            provided_id_number = (step1_sess.get("id_number") or customer["id_number"] or f"CUST-{user_id:04d}").strip()
+
+            full_name = " ".join(p for p in (first_name, middle_name, last_name) if p).strip()
             step2_draft = {
-                "name": name, "email": email, "phone": phone,
-                "birthdate": birthdate, "gender": gender, "address": address,
+                "first_name": first_name,
+                "middle_name": middle_name,
+                "last_name": last_name,
+                "name": full_name,
+                "email": email,
+                "phone": phone,
+                "birthdate": birthdate,
+                "gender": gender,
+                "address": address,
             }
 
-            name_err = _validate_name(name, "Full / Company Name")
-            if name_err:
-                conn.close()
-                flash(name_err, "warning")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+            personal_name_re = re.compile(r"^[A-Za-z\u00C0-\u024F\s.'-]+$")
+            for val, label, required in (
+                (first_name, "First Name", True),
+                (middle_name, "Middle Name", False),
+                (last_name, "Last Name", True),
+            ):
+                if required and (not val or len(val) < 2):
+                    conn.close()
+                    flash(f"{label} must be at least 2 characters.", "warning")
+                    return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
+                if val and (len(val) > 40 or not personal_name_re.match(val)):
+                    conn.close()
+                    flash(f"{label} must only contain letters, spaces, hyphens, or apostrophes (max 40 characters).", "warning")
+                    return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             if not email or len(email) > 100 or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
                 conn.close()
                 flash("Please enter a valid email address (max 100 characters).", "danger")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             is_phone_ok, clean_phone = _validate_ph_phone(phone)
             if not is_phone_ok:
                 conn.close()
                 flash("Please enter a valid Philippine mobile number (e.g. 09171234567).", "danger")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             if not birthdate or not re.match(r"^\d{4}-\d{2}-\d{2}$", birthdate):
                 conn.close()
-                flash("Please enter a valid birthdate.", "warning")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+                flash("Please enter a valid birthday.", "warning")
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
+
+            try:
+                dob = datetime.strptime(birthdate, "%Y-%m-%d").date()
+                today_d = datetime.now().date()
+                age = today_d.year - dob.year - ((today_d.month, today_d.day) < (dob.month, dob.day))
+                if dob > today_d or age < 13 or age > 120:
+                    conn.close()
+                    flash("Please enter a valid birthday (must be at least 13 years old).", "warning")
+                    return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
+            except ValueError:
+                conn.close()
+                flash("Please enter a valid birthday.", "warning")
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
+
+            if gender not in ("Male", "Female", "Prefer not to say"):
+                conn.close()
+                flash("Please select a valid gender option.", "warning")
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             if not address or len(address) < 10 or len(address) > 200:
                 conn.close()
                 flash("Delivery address must be between 10 and 200 characters.", "warning")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             dup = conn.execute(
                 "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
@@ -1013,14 +1078,18 @@ def wizard():
             if dup:
                 conn.close()
                 flash("That email address is already used by another account.", "danger")
-                return render_template("customer/verify_step2.html", customer=customer, step1_data=session.get("verify_step1", {}), step2_data=step2_draft)
+                return render_template("customer/verify_step2.html", customer=customer, step1_data=step1_sess, step2_data=step2_draft)
 
             session["verify_step2"] = {
-                "name": name,
+                "first_name": first_name,
+                "middle_name": middle_name,
+                "last_name": last_name,
+                "name": full_name,
+                "id_number": provided_id_number,
                 "email": email,
                 "phone": clean_phone,
                 "birthdate": birthdate,
-                "gender": gender or "Prefer not to say",
+                "gender": gender,
                 "address": address,
             }
             conn.close()
@@ -1041,12 +1110,16 @@ def wizard():
             conn.execute(
                 """
                 UPDATE users
-                SET name = ?, email = ?, phone = ?, birthdate = ?, gender = ?, address = ?,
+                SET first_name = ?, middle_name = ?, last_name = ?,
+                    name = ?, email = ?, phone = ?, birthdate = ?, gender = ?, address = ?,
                     id_type = ?, id_number = ?, id_ocr_name = ?, id_ocr_text = ?,
                     id_verified = 1, id_verified_at = datetime('now', 'localtime')
                 WHERE id = ?
                 """,
                 (
+                    step2_data.get("first_name", ""),
+                    step2_data.get("middle_name", ""),
+                    step2_data.get("last_name", ""),
                     step2_data["name"],
                     step2_data["email"],
                     step2_data["phone"],
@@ -1054,8 +1127,8 @@ def wizard():
                     step2_data.get("gender", ""),
                     step2_data["address"],
                     step1_data["id_type"],
-                    step1_data["id_number"],
-                    step1_data["id_ocr_name"],
+                    step2_data.get("id_number") or step1_data.get("id_number", ""),
+                    step1_data.get("id_ocr_name", ""),
                     step1_data.get("id_ocr_text", ""),
                     user_id,
                 ),

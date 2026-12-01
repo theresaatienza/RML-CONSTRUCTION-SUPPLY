@@ -25,7 +25,7 @@
           <span class="badge rounded-pill bg-primary px-3 py-2">2. Basic Information</span>
         </div>
         <div class="col-4">
-          <span class="badge rounded-pill bg-light text-muted border px-3 py-2">3. Confirm Information (1 &amp; 2)</span>
+          <span class="badge rounded-pill bg-light text-muted border px-3 py-2">3. Confirm Information</span>
         </div>
       </div>
     </div>
@@ -33,49 +33,83 @@
 
   <div class="card border-0 shadow-sm">
     <div class="card-body p-4">
-      <h5 class="fw-bold mb-1">Basic &amp; Delivery Information</h5>
-      <p class="text-muted small mb-4">Review or update your personal details and default delivery address.</p>
+      <h5 class="fw-bold mb-1">Basic Information</h5>
+      <p class="text-muted small mb-4">Enter your personal details and delivery address to continue.</p>
 
-      <form method="POST" action="{{ url_for('verify.wizard') }}">
+      {% set raw_name = (step1_data.get('id_ocr_name') or customer.name or '').strip() %}
+      {% set name_parts = raw_name.split() %}
+      {% set fallback_first = name_parts[0] if name_parts|length >= 1 else '' %}
+      {% set fallback_last = name_parts[-1] if name_parts|length >= 2 else '' %}
+      {% set fallback_middle = (name_parts[1:-1]|join(' ')) if name_parts|length >= 3 else '' %}
+
+      <form method="POST" action="{{ url_for('verify.wizard') }}" id="step2Form" novalidate>
         <input type="hidden" name="wizard_step" value="2">
 
-        <div class="mb-3">
-          <label class="form-label small fw-semibold">Full / Company Name * <span class="text-muted fw-normal">(2-60 characters)</span></label>
-          <input type="text" name="name" class="form-control" required minlength="2" maxlength="60"
-                 value="{{ step2_data.get('name') or step1_data.get('id_ocr_name') or customer.name }}">
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label small fw-semibold">Email Address *</label>
-          <input type="email" name="email" class="form-control" required maxlength="100"
-                 value="{{ step2_data.get('email') or customer.email }}">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold" for="vFirstName">First Name *</label>
+            <input type="text" id="vFirstName" name="first_name" class="form-control" required minlength="2" maxlength="40"
+                   placeholder="First name"
+                   value="{{ step2_data.get('first_name') or customer.first_name or fallback_first }}">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold" for="vMiddleName">Middle Name <span class="text-muted fw-normal">(Optional)</span></label>
+            <input type="text" id="vMiddleName" name="middle_name" class="form-control" maxlength="40"
+                   placeholder="Middle name"
+                   value="{{ step2_data.get('middle_name') if step2_data.get('middle_name') is not none else (customer.middle_name or fallback_middle) }}">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold" for="vLastName">Last Name *</label>
+            <input type="text" id="vLastName" name="last_name" class="form-control" required minlength="2" maxlength="40"
+                   placeholder="Last name"
+                   value="{{ step2_data.get('last_name') or customer.last_name or fallback_last }}">
+            <div class="invalid-feedback"></div>
+          </div>
         </div>
 
         <div class="row g-3 mb-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Philippine Mobile Number *</label>
-            <input type="tel" name="phone" class="form-control" required pattern="^(09|\+639)\d{9}$" maxlength="13" placeholder="09171234567"
-                   value="{{ step2_data.get('phone') or customer.phone or '' }}">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small fw-semibold">Birthdate *</label>
-            <input type="date" name="birthdate" class="form-control" required
+            <label class="form-label small fw-semibold" for="vBirthdate">Birthday *</label>
+            <input type="date" id="vBirthdate" name="birthdate" class="form-control" required
                    value="{{ step2_data.get('birthdate') or customer.birthdate or '' }}">
+            <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-3">
-            <label class="form-label small fw-semibold">Gender</label>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="vGender">Gender *</label>
             {% set cur_gender = step2_data.get('gender') or customer.gender or '' %}
-            <select name="gender" class="form-select">
+            <select id="vGender" name="gender" class="form-select" required>
+              <option value="" disabled {% if not cur_gender %}selected{% endif %}>Select gender</option>
               <option value="Male" {% if cur_gender == 'Male' %}selected{% endif %}>Male</option>
               <option value="Female" {% if cur_gender == 'Female' %}selected{% endif %}>Female</option>
-              <option value="Prefer not to say" {% if cur_gender == 'Prefer not to say' or not cur_gender %}selected{% endif %}>Prefer not to say</option>
+              <option value="Prefer not to say" {% if cur_gender == 'Prefer not to say' %}selected{% endif %}>Prefer not to say</option>
             </select>
+            <div class="invalid-feedback"></div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="vEmail">Email Address *</label>
+            <input type="email" id="vEmail" name="email" class="form-control" required maxlength="100"
+                   placeholder="name@example.com"
+                   value="{{ step2_data.get('email') or customer.email }}">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="vPhone">Mobile Number *</label>
+            <input type="tel" id="vPhone" name="phone" class="form-control" required maxlength="13" placeholder="09171234567"
+                   value="{{ step2_data.get('phone') or customer.phone or '' }}">
+            <div class="invalid-feedback"></div>
           </div>
         </div>
 
         <div class="mb-4">
-          <label class="form-label small fw-semibold">Default Delivery Address * <span class="text-muted fw-normal">(10-200 characters)</span></label>
-          <textarea name="address" class="form-control" rows="3" required minlength="10" maxlength="200">{{ step2_data.get('address') or step1_data.get('ocr_address') or customer.address or '' }}</textarea>
+          <label class="form-label small fw-semibold" for="vAddress">Default Delivery Address * <span class="text-muted fw-normal">(10-200 characters)</span></label>
+          <textarea id="vAddress" name="address" class="form-control" rows="3" required minlength="10" maxlength="200"
+                    placeholder="House/Lot No., Street, Barangay, City, Province">{{ step2_data.get('address') or step1_data.get('ocr_address') or customer.address or '' }}</textarea>
+          <div class="invalid-feedback"></div>
         </div>
 
         <div class="d-flex justify-content-end">
@@ -87,4 +121,123 @@
     </div>
   </div>
 </div>
+
+<script>
+(function () {
+  const form = document.getElementById("step2Form");
+  if (!form) return;
+
+  const NAME_RE = /^[A-Za-z\u00C0-\u024F\s.'-]+$/;
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const PHONE_RE = /^(09\d{9}|\+639\d{9})$/;
+
+  function setFieldState(el, errorMsg) {
+    const fb = el.parentElement ? el.parentElement.querySelector(".invalid-feedback") : null;
+    if (errorMsg) {
+      el.classList.remove("is-valid");
+      el.classList.add("is-invalid");
+      if (fb) fb.textContent = errorMsg;
+      return false;
+    } else {
+      el.classList.remove("is-invalid");
+      if (el.value.trim().length > 0) el.classList.add("is-valid");
+      else el.classList.remove("is-valid");
+      if (fb) fb.textContent = "";
+      return true;
+    }
+  }
+
+  function validatePersonalName(el, label, required) {
+    const val = el.value.trim();
+    if (!val) {
+      return setFieldState(el, required ? `What's your ${label.toLowerCase()}?` : "");
+    }
+    if (val.length < 2) return setFieldState(el, `${label} must be at least 2 characters.`);
+    if (val.length > 40) return setFieldState(el, `${label} must be 40 characters or less.`);
+    if (!NAME_RE.test(val)) return setFieldState(el, `${label} should only contain letters, spaces, hyphens, or apostrophes.`);
+    return setFieldState(el, "");
+  }
+
+  function validateBirthdate(el) {
+    const val = el.value.trim();
+    if (!val) return setFieldState(el, "Please enter your birthday.");
+    const dob = new Date(val + "T00:00:00");
+    if (isNaN(dob.getTime())) return setFieldState(el, "Please enter a valid date.");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (dob > today) return setFieldState(el, "Birthday cannot be in the future.");
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+    if (age < 13) return setFieldState(el, "You must be at least 13 years old.");
+    if (age > 120) return setFieldState(el, "Please enter a valid birthday.");
+    return setFieldState(el, "");
+  }
+
+  function validateGender(el) {
+    if (!el.value) return setFieldState(el, "Please select a gender.");
+    return setFieldState(el, "");
+  }
+
+  function validateEmail(el) {
+    const val = el.value.trim();
+    if (!val) return setFieldState(el, "Please enter your email address.");
+    if (val.length > 100 || !EMAIL_RE.test(val)) return setFieldState(el, "Please enter a valid email address.");
+    return setFieldState(el, "");
+  }
+
+  function validatePhone(el) {
+    const cleaned = el.value.replace(/[\s\-()]/g, "");
+    if (!cleaned) return setFieldState(el, "Please enter your mobile number.");
+    if (!PHONE_RE.test(cleaned)) return setFieldState(el, "Enter a valid PH mobile number (e.g. 09171234567).");
+    return setFieldState(el, "");
+  }
+
+  function validateAddress(el) {
+    const val = el.value.trim();
+    if (!val) return setFieldState(el, "Please enter your delivery address.");
+    if (val.length < 10) return setFieldState(el, `Address is too short (${val.length}/10 characters minimum).`);
+    if (val.length > 200) return setFieldState(el, "Address must be 200 characters or less.");
+    return setFieldState(el, "");
+  }
+
+  const validators = [
+    [document.getElementById("vFirstName"), (el) => validatePersonalName(el, "First name", true)],
+    [document.getElementById("vMiddleName"), (el) => validatePersonalName(el, "Middle name", false)],
+    [document.getElementById("vLastName"), (el) => validatePersonalName(el, "Last name", true)],
+    [document.getElementById("vBirthdate"), validateBirthdate],
+    [document.getElementById("vGender"), validateGender],
+    [document.getElementById("vEmail"), validateEmail],
+    [document.getElementById("vPhone"), validatePhone],
+    [document.getElementById("vAddress"), validateAddress],
+  ];
+
+  validators.forEach(([el, fn]) => {
+    if (!el) return;
+    el.addEventListener("blur", () => fn(el));
+    el.addEventListener("input", () => {
+      if (el.classList.contains("is-invalid") || el.classList.contains("is-valid") || el.value.trim().length > 0) {
+        fn(el);
+      }
+    });
+    if (el.tagName === "SELECT") {
+      el.addEventListener("change", () => fn(el));
+    }
+  });
+
+  form.addEventListener("submit", function (e) {
+    let firstInvalid = null;
+    validators.forEach(([el, fn]) => {
+      if (!el) return;
+      const ok = fn(el);
+      if (!ok && !firstInvalid) firstInvalid = el;
+    });
+    if (firstInvalid) {
+      e.preventDefault();
+      e.stopPropagation();
+      firstInvalid.focus();
+    }
+  });
+})();
+</script>
 {% endblock %}

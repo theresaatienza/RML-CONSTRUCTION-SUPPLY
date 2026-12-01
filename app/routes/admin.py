@@ -351,15 +351,18 @@ def admin_orders():
                p.rejection_reason AS payment_rejection_reason,
                u_auth.name AS authorized_by_name,
                ({_STAGE_CASE_SQL}) AS workflow_stage,
-               MIN(CASE WHEN COALESCE(pv.stock_quantity, pr.stock_quantity) >= oi.quantity THEN 1 ELSE 0 END) AS all_in_stock
+               (
+                   SELECT MIN(CASE WHEN COALESCE(pv.stock_quantity, pr.stock_quantity) >= oi.quantity THEN 1 ELSE 0 END)
+                   FROM order_items oi
+                   JOIN products pr ON oi.product_id = pr.id
+                   LEFT JOIN product_variations pv ON oi.variation_id = pv.id
+                   WHERE oi.order_id = o.id
+               ) AS all_in_stock
         FROM orders o
         JOIN users u ON o.customer_id = u.id
         LEFT JOIN payments p ON o.id = p.order_id
         LEFT JOIN deliveries d ON o.id = d.order_id
         LEFT JOIN users u_auth ON o.authorized_by = u_auth.id
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN products pr ON oi.product_id = pr.id
-        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
     """
     if tab != "all":
         where = f" WHERE ({_STAGE_CASE_SQL}) = ?"
@@ -369,7 +372,7 @@ def admin_orders():
         params = ()
 
     orders = conn.execute(
-        base_sql + where + " GROUP BY o.id ORDER BY o.id DESC",
+        base_sql + where + " ORDER BY o.id DESC",
         params,
     ).fetchall()
 

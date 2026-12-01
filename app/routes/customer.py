@@ -1,7 +1,8 @@
 from datetime import datetime
+import io
 import random
 import re
-from flask import flash, jsonify, redirect, render_template, request, session, url_for
+from flask import flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.models import (
@@ -359,14 +360,6 @@ def customer_catalog():
             next_target = next_target[:-1]
         return redirect(url_for("main.login", next=next_target))
 
-    conn_chk = get_db()
-    active_cust = conn_chk.execute("SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1", (session["user_id"],)).fetchone()
-    conn_chk.close()
-    if not active_cust:
-        session.clear()
-        flash("Your session ended because this account is inactive or suspended.", "danger")
-        return redirect(url_for("main.login"))
-
     search = request.args.get("q", "").strip() or request.args.get("search", "").strip()
     category_id = request.args.get("category", "").strip()
     collection = request.args.get("collection", "").strip().lower()
@@ -387,6 +380,12 @@ def customer_catalog():
     }
 
     conn = get_db()
+    active_cust = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'customer' AND is_active = 1", (session["user_id"],)).fetchone()
+    if not active_cust:
+        conn.close()
+        session.clear()
+        flash("Your session ended because this account is inactive or suspended.", "danger")
+        return redirect(url_for("main.login"))
     categories = conn.execute(
         """
         SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = 1) AS product_count
@@ -1480,28 +1479,26 @@ def customer_support():
     return render_template("customer/support.html")
 
 
-@main_bp.route("/order/<int:order_id>/invoice")
-@login_required()
-def order_invoice(order_id):
-    """Generate and display clean printable tax invoice for an order."""
+def _fetch_invoice_context(order_id):
+    """Fetch order, customer, items, payment, and delivery for an invoice, enforcing access control."""
     conn = get_db()
     order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     if not order:
         conn.close()
-        flash("Order not found.", "danger")
-        return redirect(url_for("main.home"))
+        return None, redirect(url_for("main.home")), "Order not found."
 
     user_role = session.get("role")
     if user_role not in ("admin", "staff") and order["customer_id"] != session.get("user_id"):
         conn.close()
-        flash("Unauthorized access to this invoice.", "danger")
-        return redirect(url_for("main.customer_orders"))
+        return None, redirect(url_for("main.customer_orders")), "Unauthorized access to this invoice."
 
     customer = conn.execute("SELECT * FROM users WHERE id = ?", (order["customer_id"],)).fetchone()
     items = conn.execute(
         """
-        SELECT oi.*, p.name, p.unit FROM order_items oi
+        SELECT oi.*, p.name, p.unit, pv.variation_name
+        FROM order_items oi
         JOIN products p ON oi.product_id = p.id
+        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
         WHERE oi.order_id = ?
         """,
         (order_id,),
@@ -1519,12 +1516,164 @@ def order_invoice(order_id):
     ).fetchone()
     conn.close()
 
-    return render_template(
-        "order_invoice.html",
-        order=order,
-        customer=customer,
-        items=items,
-        payment=payment,
-        delivery=delivery,
+    back_url = (
+        url_for("main.admin_payments", tab="all")
+        if user_role in ("admin", "staff")
+        else url_for("main.customer_orders")
     )
+    return {
+        "order": order,
+        "customer": customer,
+        "items": items,
+        "payment": payment,
+        "delivery": delivery,
+        "back_url": back_url,
+    }, None, None
+
+
+@main_bp.route("/order/<int:order_id>/invoice")
+@login_required()
+def order_invoice(order_id):
+    """Generate and display clean printable tax invoice for an order."""
+    ctx, err_resp, err_msg = _fetch_invoice_context(order_id)
+    if err_resp:
+        flash(err_msg, "danger")
+        return err_resp
+
+    return render_template("order_invoice.html", **ctx)
+
+
+@main_bp.route("/order/<int:order_id>/invoice/pdf")
+@login_required()
+def order_invoice_pdf(order_id):
+    """Generate and download a real PDF tax invoice / official receipt for an order."""
+    ctx, err_resp, err_msg = _fetch_invoice_context(order_id)
+    if err_resp:
+        flash(err_msg, "danger")
+        return err_resp
+
+    from fpdf import FPDF
+
+    order = ctx["order"]
+    items = ctx["items"]
+    payment = ctx["payment"]
+    delivery = ctx["delivery"]
+    code = clean_order_code(order["order_code"])
+
+    def safe_txt(val):
+        return str(val or "").encode("latin-1", "replace").decode("latin-1")
+
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    # Header
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(110, 8, "RML Construction Supply", ln=0)
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.cell(0, 8, "TAX INVOICE / RECEIPT", ln=1, align="R")
+
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_text_color(90, 95, 105)
+    pdf.cell(110, 5, "Purok 6, Brgy. Antipolo del Sur, Lipa City, Batangas 4217", ln=0)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_text_color(200, 50, 39)
+    pdf.cell(0, 5, safe_txt(code), ln=1, align="R")
+
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_text_color(90, 95, 105)
+    pdf.cell(110, 5, "Hotline: 0917 555 0140 | Email: logistics@rml.example", ln=0)
+    pdf.cell(0, 5, f"Date: {safe_txt(order['created_at'])}", ln=1, align="R")
+    pdf.ln(4)
+    pdf.set_draw_color(220, 224, 230)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(5)
+
+    # Billed & Delivery details
+    pdf.set_text_color(20, 34, 53)
+    y_top = pdf.get_y()
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(95, 5, "BILLED & DELIVERED TO:", ln=1)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(95, 5, safe_txt(order["recipient_name"]), ln=1)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(95, 5, safe_txt(order["phone"]), ln=1)
+    pdf.multi_cell(95, 4.5, safe_txt(order["delivery_address"]))
+    y_left_end = pdf.get_y()
+
+    pdf.set_xy(110, y_top)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(90, 5, "DELIVERY INFORMATION:", ln=1, align="R")
+    pdf.set_x(110)
+    pdf.set_font("Helvetica", "", 9)
+    deliv_date = order["assigned_date"] or order["preferred_date"] or "To be assigned"
+    deliv_slot = order["assigned_time_slot"] or order["delivery_slot"] or "Standard Slot"
+    pdf.cell(90, 5, f"Delivery Date: {safe_txt(deliv_date)}", ln=1, align="R")
+    pdf.set_x(110)
+    pdf.cell(90, 5, f"Time Slot: {safe_txt(deliv_slot)}", ln=1, align="R")
+    pdf.set_x(110)
+    pdf.cell(90, 5, f"Order Status: {safe_txt(order['order_status']).upper()}", ln=1, align="R")
+    if delivery and delivery["truck_code"]:
+        pdf.set_x(110)
+        pdf.cell(90, 5, f"Truck: {safe_txt(delivery['truck_code'])} ({safe_txt(delivery['plate_number'])})", ln=1, align="R")
+    y_right_end = pdf.get_y()
+
+    pdf.set_y(max(y_left_end, y_right_end) + 5)
+
+    # Items Table Header
+    pdf.set_fill_color(241, 243, 246)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(10, 8, "#", border=1, fill=True, align="C")
+    pdf.cell(88, 8, "Material Description", border=1, fill=True)
+    pdf.cell(30, 8, "Qty", border=1, fill=True, align="C")
+    pdf.cell(30, 8, "Unit Price", border=1, fill=True, align="R")
+    pdf.cell(32, 8, "Subtotal", border=1, fill=True, align="R", ln=1)
+
+    pdf.set_font("Helvetica", "", 9)
+    for idx, item in enumerate(items, start=1):
+        desc = item["name"]
+        if item["variation_name"]:
+            desc = f"{desc} ({item['variation_name']})"
+        pdf.cell(10, 7, str(idx), border=1, align="C")
+        pdf.cell(88, 7, safe_txt(desc)[:46], border=1)
+        pdf.cell(30, 7, safe_txt(f"{item['quantity']} {item['unit']}"), border=1, align="C")
+        pdf.cell(30, 7, f"PHP {float(item['unit_price']):,.2f}", border=1, align="R")
+        pdf.cell(32, 7, f"PHP {float(item['subtotal']):,.2f}", border=1, align="R", ln=1)
+
+    pdf.ln(5)
+
+    # Totals
+    for lbl, val, bold in [
+        ("Subtotal:", f"PHP {float(order['subtotal']):,.2f}", False),
+        ("Delivery & Logistics Fee:", f"PHP {float(order['delivery_fee']):,.2f}", False),
+        ("Value Added Tax (12% VAT):", f"PHP {float(order['vat_amount']):,.2f}", False),
+        ("Total Amount Due:", f"PHP {float(order['total_amount']):,.2f}", True),
+    ]:
+        pdf.set_x(115)
+        pdf.set_font("Helvetica", "B" if bold else "", 10 if bold else 9)
+        pdf.cell(48, 6, lbl, align="L")
+        pdf.cell(37, 6, val, align="R", ln=1)
+
+    pdf.ln(5)
+
+    # Payment Summary
+    pdf.set_fill_color(248, 249, 250)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(0, 6, "PAYMENT INFORMATION", border="LTR", fill=True, ln=1)
+    pdf.set_font("Helvetica", "", 9)
+    p_method = (payment["method"].upper() if payment and payment["method"] else "NOT SELECTED")
+    p_status = (payment["payment_status"].title() if payment and payment["payment_status"] else "Pending")
+    p_ref = f" | Ref: {payment['reference_number']}" if (payment and payment["reference_number"]) else ""
+    pdf.cell(0, 6, safe_txt(f"Method: {p_method}{p_ref} | Status: {p_status}"), border="LBR", fill=True, ln=1)
+
+    pdf.ln(8)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_text_color(110, 115, 125)
+    pdf.cell(0, 5, "Thank you for your business with RML Construction Supply.", align="C", ln=1)
+
+    pdf_bytes = bytes(pdf.output())
+    buf = io.BytesIO(pdf_bytes)
+    buf.seek(0)
+    filename = f"RML-Invoice-{code}.pdf".replace(" ", "_")
+    return send_file(buf, mimetype="application/pdf", as_attachment=True, download_name=filename)
 

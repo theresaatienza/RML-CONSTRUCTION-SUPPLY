@@ -1,4 +1,7 @@
 from datetime import datetime, timedelta
+import time
+
+_LAST_EXPIRE_CHECK_TS = 0.0
 
 
 def get_delivery_setting(conn, key, default=""):
@@ -12,6 +15,11 @@ def expire_stale_reservations(conn):
     Checks for proposed delivery reservations past their expiration timestamp (e.g. 24 hours).
     Releases the reserved slot, truck, driver, and reverts order to pending_scheduling.
     """
+    global _LAST_EXPIRE_CHECK_TS
+    now_ts = time.monotonic()
+    if now_ts - _LAST_EXPIRE_CHECK_TS < 60.0:
+        return 0
+    _LAST_EXPIRE_CHECK_TS = now_ts
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     stale_orders = conn.execute(
         """

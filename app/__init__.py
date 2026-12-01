@@ -37,37 +37,32 @@ def create_app(config_class=Config):
         if "user_id" in session:
             conn = get_db()
             user = conn.execute(
-                "SELECT id, staff_id, name, email, phone, address, role, is_active, created_at, avatar_url FROM users WHERE id = ? AND is_active = 1",
+                """
+                SELECT u.id, u.staff_id, u.name, u.email, u.phone, u.address,
+                       u.role, u.is_active, u.created_at, u.avatar_url,
+                       CASE WHEN u.role = 'customer' THEN (
+                           SELECT COUNT(*)
+                           FROM cart_items ci
+                           JOIN products p ON ci.product_id = p.id
+                           LEFT JOIN product_variations pv ON ci.variation_id = pv.id
+                           WHERE ci.user_id = u.id
+                             AND p.is_active = 1
+                             AND (ci.variation_id IS NULL OR pv.is_available = 1)
+                       ) ELSE 0 END AS _cart_count,
+                       CASE WHEN u.role = 'customer' THEN (
+                           SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.is_read = 0
+                       ) ELSE 0 END AS _unread_count
+                FROM users u
+                WHERE u.id = ? AND u.is_active = 1
+                """,
                 (session["user_id"],),
             ).fetchone()
+            conn.close()
             if not user:
                 session.clear()
             elif user["role"] == "customer":
-                try:
-                    c_row = conn.execute(
-                        """
-                        SELECT COUNT(*)
-                        FROM cart_items ci
-                        JOIN products p ON ci.product_id = p.id
-                        LEFT JOIN product_variations pv ON ci.variation_id = pv.id
-                        WHERE ci.user_id = ?
-                          AND p.is_active = 1
-                          AND (ci.variation_id IS NULL OR pv.is_available = 1)
-                        """,
-                        (session["user_id"],),
-                    ).fetchone()
-                    cart_count = int(c_row[0]) if c_row and c_row[0] else 0
-                except Exception:
-                    cart_count = 0
-                try:
-                    unread_row = conn.execute(
-                        "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
-                        (session["user_id"],),
-                    ).fetchone()
-                    unread_notifications_count = unread_row[0] if unread_row else 0
-                except Exception:
-                    unread_notifications_count = 0
-            conn.close()
+                cart_count = int(user["_cart_count"] or 0)
+                unread_notifications_count = int(user["_unread_count"] or 0)
         google_client_id = (os.environ.get("GOOGLE_CLIENT_ID") or flask_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
         google_client_secret = (os.environ.get("GOOGLE_CLIENT_SECRET") or flask_app.config.get("GOOGLE_CLIENT_SECRET") or "").strip()
         return dict(
