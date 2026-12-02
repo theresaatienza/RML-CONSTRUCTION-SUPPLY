@@ -951,35 +951,39 @@ def wizard():
 
         # Handle Step 1 Submission: Facial Recognition + ID OCR only
         if current_step == 1 or request.form.get("wizard_step") == "1":
-            id_type = request.form.get("id_type", "").strip()
-            id_number = request.form.get("id_number", "").strip()
-            id_ocr_name = request.form.get("id_ocr_name", "").strip()
-            id_ocr_text = request.form.get("id_ocr_text", "").strip()
-            ocr_address = request.form.get("ocr_address", "").strip()
+            step1_sess = session.get("verify_step1") or {}
+            id_type = (request.form.get("id_type") or step1_sess.get("id_type") or customer["id_type"] or "").strip()
+            id_number = (request.form.get("id_number") or step1_sess.get("id_number") or customer["id_number"] or "").strip()
+            id_ocr_name = (request.form.get("id_ocr_name") or step1_sess.get("id_ocr_name") or customer["id_ocr_name"] or "").strip()
+            id_ocr_text = (request.form.get("id_ocr_text") or step1_sess.get("id_ocr_text") or customer["id_ocr_text"] or "").strip()
+            ocr_address = (request.form.get("ocr_address") or step1_sess.get("ocr_address") or "").strip()
 
             # 1. Enforce Face Scan
             if not customer["face_descriptor"]:
                 conn.close()
+                session["verify_step"] = 1
                 flash("Facial scan is required. Please capture and enroll your Face ID first.", "warning")
-                return render_template("customer/verify_step1.html", customer=customer)
+                return redirect(url_for("verify.wizard"))
 
             # 2. Enforce ID OCR Scan (must have actual OCR text extracted from ID image)
             if not id_type:
                 conn.close()
+                session["verify_step"] = 1
                 flash("Please select a valid ID Type.", "warning")
-                return render_template("customer/verify_step1.html", customer=customer)
+                return redirect(url_for("verify.wizard"))
 
             if not id_ocr_text or len(id_ocr_text) < 10:
                 conn.close()
+                session["verify_step"] = 1
                 flash("Government ID OCR scan is required. Please upload your ID photo and click 'Scan ID with OCR'.", "warning")
-                return render_template("customer/verify_step1.html", customer=customer)
+                return redirect(url_for("verify.wizard"))
 
             session["verify_step1"] = {
                 "id_type": id_type,
-                "id_number": id_number,
-                "id_ocr_name": id_ocr_name,
-                "id_ocr_text": id_ocr_text,
-                "ocr_address": ocr_address[:200],
+                "id_number": id_number[:40],
+                "id_ocr_name": id_ocr_name[:60],
+                "ocr_address": ocr_address[:120],
+                "ocr_verified": True,
             }
             conn.execute(
                 "UPDATE users SET id_type = ?, id_number = ?, id_ocr_name = ?, id_ocr_text = ? WHERE id = ?",
@@ -1129,7 +1133,7 @@ def wizard():
                     step1_data["id_type"],
                     step2_data.get("id_number") or step1_data.get("id_number", ""),
                     step1_data.get("id_ocr_name", ""),
-                    step1_data.get("id_ocr_text", ""),
+                    step1_data.get("id_ocr_text") or customer["id_ocr_text"] or "",
                     user_id,
                 ),
             )
@@ -1210,6 +1214,40 @@ def api_face_remove():
     return jsonify({"ok": True, "message": "Face ID removed."})
 
 
+@verify_bp.route("/api/customer/id-ocr/save", methods=["POST"])
+@customer_required
+def api_id_ocr_save():
+    user_id = session.get("user_id")
+    data = request.get_json(silent=True) or {}
+    id_type = (data.get("id_type") or "").strip()
+    id_number = (data.get("id_number") or "").strip()[:40]
+    id_ocr_name = (data.get("id_ocr_name") or "").strip()[:60]
+    id_ocr_text = (data.get("id_ocr_text") or "").strip()
+    ocr_address = (data.get("ocr_address") or "").strip()[:200]
+
+    if not id_type:
+        return jsonify({"ok": False, "error": "Please select a valid ID Type."}), 400
+    if len(id_ocr_text) < 10:
+        return jsonify({"ok": False, "error": "Could not extract enough text from the ID image."}), 400
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE users SET id_type = ?, id_number = ?, id_ocr_name = ?, id_ocr_text = ? WHERE id = ?",
+        (id_type, id_number, id_ocr_name, id_ocr_text, user_id),
+    )
+    conn.commit()
+    conn.close()
+
+    session["verify_step1"] = {
+        "id_type": id_type,
+        "id_number": id_number[:40],
+        "id_ocr_name": id_ocr_name[:60],
+        "ocr_address": ocr_address[:120],
+        "ocr_verified": True,
+    }
+    return jsonify({"ok": True})
+
+
 @verify_bp.route("/api/auth/face-login", methods=["POST"])
 def api_face_login():
     data = request.get_json(silent=True) or {}
@@ -1226,23 +1264,36 @@ def api_face_login():
     conn = get_db()
     if email_hint:
         candidates = conn.execute(
-            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL AND LOWER(email) = ?",
+            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL AND TRIM(face_descriptor) != '' AND LOWER(email) = ?",
             (email_hint,),
         ).fetchall()
+        if not candidates:
+            conn.close()
+            return jsonify({
+                "ok": False,
+                "error": "No enrolled Face ID found for this email address. Please enroll Face ID in Customer Verification first.",
+            }), 401
     else:
         candidates = conn.execute(
-            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL"
+            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL AND TRIM(face_descriptor) != ''"
         ).fetchall()
+        if not candidates:
+            conn.close()
+            return jsonify({
+                "ok": False,
+                "error": "No enrolled Face ID records found. Please enroll Face ID in Customer Verification first.",
+            }), 401
 
     best_user = None
     best_dist = 999.0
     for u in candidates:
         try:
-            stored = json.loads(u["face_descriptor"])
-            if len(stored) != 128:
+            raw_desc = u["face_descriptor"]
+            stored = raw_desc if isinstance(raw_desc, list) else json.loads(raw_desc)
+            if not isinstance(stored, list) or len(stored) != 128:
                 continue
-            dist = math.sqrt(sum((a - b) ** 2 for a, b in zip(probe, stored)))
-            if dist < best_dist:
+            dist = math.sqrt(sum((float(a) - float(b)) ** 2 for a, b in zip(probe, stored)))
+            if math.isfinite(dist) and dist < best_dist:
                 best_dist = dist
                 best_user = u
         except Exception:
@@ -1251,6 +1302,7 @@ def api_face_login():
     if best_user and best_dist <= 0.52:
         session["user_id"] = best_user["id"]
         session["role"] = best_user["role"]
+        session["user_role"] = best_user["role"]
         session["user_name"] = best_user["name"]
         session["user_email"] = best_user["email"]
         conn.close()
@@ -1264,6 +1316,6 @@ def api_face_login():
     conn.close()
     return jsonify({
         "ok": False,
-        "error": "Face not recognized. Please enroll Face ID in Customer Verification first.",
+        "error": "Face did not match an enrolled customer profile. Please ensure good lighting, look directly at the camera, or sign in with your password.",
     }), 401
 

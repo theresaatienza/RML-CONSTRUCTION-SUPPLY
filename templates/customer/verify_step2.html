@@ -9,6 +9,7 @@
       <p class="text-muted small mb-0">Step 2 of 3 &middot; Basic Information</p>
     </div>
     <form method="POST" action="{{ url_for('verify.wizard') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="nav" value="back_to_1">
       <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3">&larr; Back to Step 1</button>
     </form>
@@ -18,14 +19,14 @@
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-body py-3">
       <div class="row text-center g-2">
-        <div class="col-4">
-          <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2">1. Facial Recognition &amp; ID OCR</span>
+        <div class="col-12 col-sm-4">
+          <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 w-100 text-wrap">1. Facial Recognition &amp; ID OCR</span>
         </div>
-        <div class="col-4">
-          <span class="badge rounded-pill bg-primary px-3 py-2">2. Basic Information</span>
+        <div class="col-12 col-sm-4">
+          <span class="badge rounded-pill bg-primary px-3 py-2 w-100 text-wrap">2. Basic Information</span>
         </div>
-        <div class="col-4">
-          <span class="badge rounded-pill bg-light text-muted border px-3 py-2">3. Confirm Information</span>
+        <div class="col-12 col-sm-4">
+          <span class="badge rounded-pill bg-light text-muted border px-3 py-2 w-100 text-wrap">3. Confirm Information</span>
         </div>
       </div>
     </div>
@@ -43,6 +44,7 @@
       {% set fallback_middle = (name_parts[1:-1]|join(' ')) if name_parts|length >= 3 else '' %}
 
       <form method="POST" action="{{ url_for('verify.wizard') }}" id="step2Form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="wizard_step" value="2">
 
         <div class="row g-3 mb-3">

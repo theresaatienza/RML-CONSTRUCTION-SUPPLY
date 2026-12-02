@@ -4,26 +4,45 @@ import time
 _LAST_EXPIRE_CHECK_TS = 0.0
 
 
+def acquire_scheduling_lock(conn):
+    """
+    Serialize concurrent checkout/assignment transactions to prevent double-booking
+    of vehicles, drivers, and delivery slot capacity.
+    """
+    from app.models.database import _is_postgres
+
+    if _is_postgres():
+        conn.execute("SELECT pg_advisory_xact_lock(90421051)")
+    else:
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+        except Exception:
+            pass
+
+
 def get_delivery_setting(conn, key, default=""):
     """Fetch setting value from delivery_settings table."""
     row = conn.execute("SELECT setting_value FROM delivery_settings WHERE setting_key = ?", (key,)).fetchone()
     return row["setting_value"] if row else default
 
 
-def expire_stale_reservations(conn):
+def expire_stale_reservations(conn, force=False):
     """
     Checks for proposed delivery reservations past their expiration timestamp (e.g. 24 hours).
-    Releases the reserved slot, truck, driver, and reverts order to pending_scheduling.
+    Releases the reserved slot, truck, driver, restores inventory, and reverts order to pending_scheduling.
     """
     global _LAST_EXPIRE_CHECK_TS
     now_ts = time.monotonic()
-    if now_ts - _LAST_EXPIRE_CHECK_TS < 60.0:
+    if not force and (now_ts - _LAST_EXPIRE_CHECK_TS < 60.0):
         return 0
     _LAST_EXPIRE_CHECK_TS = now_ts
+
+    from app.models.database import restore_order_inventory, create_notification
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     stale_orders = conn.execute(
         """
-        SELECT o.id, o.order_code, o.assigned_date, o.assigned_time_slot
+        SELECT o.id, o.order_code, o.customer_id, o.assigned_date, o.assigned_time_slot
         FROM orders o
         WHERE o.order_status = 'awaiting_confirmation'
           AND o.reservation_expires_at IS NOT NULL
@@ -46,19 +65,103 @@ def expire_stale_reservations(conn):
             """,
             (o["id"],),
         )
-        conn.execute(
-            """
-            UPDATE deliveries
-            SET delivery_status = 'cancelled',
-                driver_id = NULL,
-                truck_id = NULL
-            WHERE order_id = ?
-            """,
-            (o["id"],),
+        deliv = conn.execute("SELECT id, truck_id FROM deliveries WHERE order_id = ?", (o["id"],)).fetchone()
+        if deliv:
+            if deliv["truck_id"]:
+                other_active = conn.execute(
+                    "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND id != ? AND delivery_status IN ('assigned', 'authorized', 'loading', 'en_route')",
+                    (deliv["truck_id"], deliv["id"]),
+                ).fetchone()[0]
+                if other_active == 0:
+                    conn.execute("UPDATE trucks SET status = 'available' WHERE id = ? AND status != 'maintenance'", (deliv["truck_id"],))
+            conn.execute(
+                """
+                UPDATE deliveries
+                SET delivery_status = 'cancelled',
+                    driver_id = NULL,
+                    truck_id = NULL
+                WHERE id = ?
+                """,
+                (deliv["id"],),
+            )
+        restore_order_inventory(conn, o["id"], reason="Reservation Expired")
+        create_notification(
+            conn,
+            o["customer_id"],
+            "Delivery Reservation Expired",
+            f"Your 24-hour delivery schedule reservation for order {o['order_code']} expired and the slot was released.",
+            "schedule",
+            o["id"],
         )
     if stale_orders:
         conn.commit()
-    return len(stale_orders)
+
+    # Also release unpaid schedule_confirmed / payment_rejected orders past payment_timeout_hours (if enabled > 0)
+    try:
+        pay_timeout_h = int(get_delivery_setting(conn, "payment_timeout_hours", 48))
+    except (ValueError, TypeError):
+        pay_timeout_h = 48
+
+    unpaid_expired = []
+    if pay_timeout_h > 0:
+        pay_cutoff = (datetime.now() - timedelta(hours=pay_timeout_h)).strftime("%Y-%m-%d %H:%M:%S")
+        unpaid_expired = conn.execute(
+            """
+            SELECT o.id, o.order_code, o.customer_id
+            FROM orders o
+            WHERE o.order_status IN ('schedule_confirmed', 'payment_rejected')
+              AND COALESCE(o.schedule_confirmed_at, o.created_at) <= ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM payments p
+                  WHERE p.order_id = o.id
+                    AND p.payment_status IN ('pending', 'pending_verification', 'verified', 'payment_due', 'paid')
+              )
+            """,
+            (pay_cutoff,),
+        ).fetchall()
+
+        for o in unpaid_expired:
+            conn.execute(
+                """
+                UPDATE orders
+                SET order_status = 'cancelled',
+                    approval_notes = ?
+                WHERE id = ?
+                """,
+                (
+                    f"Cancelled automatically: payment not submitted within {pay_timeout_h} hours of schedule confirmation.",
+                    o["id"],
+                ),
+            )
+            deliv = conn.execute("SELECT id, truck_id FROM deliveries WHERE order_id = ?", (o["id"],)).fetchone()
+            if deliv:
+                if deliv["truck_id"]:
+                    other_active = conn.execute(
+                        "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND id != ? AND delivery_status IN ('assigned', 'authorized', 'loading', 'en_route')",
+                        (deliv["truck_id"], deliv["id"]),
+                    ).fetchone()[0]
+                    if other_active == 0:
+                        conn.execute(
+                            "UPDATE trucks SET status = 'available' WHERE id = ? AND status != 'maintenance'",
+                            (deliv["truck_id"],),
+                        )
+                conn.execute(
+                    "UPDATE deliveries SET delivery_status = 'cancelled', driver_id = NULL, truck_id = NULL WHERE id = ?",
+                    (deliv["id"],),
+                )
+            restore_order_inventory(conn, o["id"], reason="Unpaid Payment Timeout")
+            create_notification(
+                conn,
+                o["customer_id"],
+                "Order Cancelled (Payment Timeout)",
+                f"Order {o['order_code']} was cancelled because payment was not submitted within {pay_timeout_h} hours. Reserved stock and delivery slot were released.",
+                "order",
+                o["id"],
+            )
+        if unpaid_expired:
+            conn.commit()
+
+    return len(stale_orders) + len(unpaid_expired)
 
 
 def find_and_reserve_delivery_slot(
@@ -80,9 +183,11 @@ def find_and_reserve_delivery_slot(
        - A suitable operational vehicle and active driver are available (not double-booked)
     5. Returns dict with assigned_date, assigned_time_slot, truck_id, vehicle_category, driver_id, expires_at, or None.
     """
-    from app.services.shipping_service import check_vehicle_fits_load
+    from app.services.shipping_service import check_vehicle_fits_load, get_order_load_profile_from_db
 
-    expire_stale_reservations(conn)
+    expire_stale_reservations(conn, force=True)
+    if load_profile is None and order_id is not None:
+        load_profile = get_order_load_profile_from_db(conn, order_id)
 
     try:
         lead_time = int(get_delivery_setting(conn, "lead_time_days", 1))
@@ -146,7 +251,7 @@ def find_and_reserve_delivery_slot(
             else:
                 if day_date.weekday() == 6:  # Sunday closed by default if unconfigured
                     continue
-                capacity = default_capacity
+                capacity = max(default_capacity, len(raw_vehicles))
 
             # Count current active bookings for this date and slot
             exclude_clause = " AND o.id != ?" if order_id else ""
@@ -158,7 +263,7 @@ def find_and_reserve_delivery_slot(
                 f"""
                 SELECT COUNT(*) FROM orders o
                 WHERE o.assigned_date = ? AND o.assigned_time_slot = ?
-                  AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
+                  AND o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
                   {exclude_clause}
                 """,
                 params,
@@ -177,7 +282,8 @@ def find_and_reserve_delivery_slot(
                     SELECT d.truck_id FROM deliveries d
                     JOIN orders o ON d.order_id = o.id
                     WHERE o.assigned_date = ? AND o.assigned_time_slot = ?
-                      AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
+                      AND o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
+                      AND d.delivery_status NOT IN ('cancelled', 'delivered')
                       AND d.truck_id IS NOT NULL
                       {exclude_clause}
                     """,
@@ -191,7 +297,8 @@ def find_and_reserve_delivery_slot(
                     SELECT d.driver_id FROM deliveries d
                     JOIN orders o ON d.order_id = o.id
                     WHERE o.assigned_date = ? AND o.assigned_time_slot = ?
-                      AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
+                      AND o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
+                      AND d.delivery_status NOT IN ('cancelled', 'delivered')
                       AND d.driver_id IS NOT NULL
                       {exclude_clause}
                     """,
@@ -218,4 +325,99 @@ def find_and_reserve_delivery_slot(
                 }
 
     return None
+
+
+def check_slot_and_resource_conflict(conn, order_id, assigned_date, assigned_time_slot, truck_id, driver_id):
+    """Return a human-readable conflict description if truck or driver is already booked in the same slot."""
+    if not assigned_date or not assigned_time_slot:
+        return None
+    conflict = conn.execute(
+        """
+        SELECT o.order_code, o.assigned_date, o.assigned_time_slot,
+               t.truck_code, t.plate_number, u.name AS driver_name,
+               (d.truck_id = ?) AS truck_conflict,
+               (d.driver_id = ?) AS driver_conflict
+        FROM deliveries d
+        JOIN orders o ON d.order_id = o.id
+        LEFT JOIN trucks t ON d.truck_id = t.id
+        LEFT JOIN users u ON d.driver_id = u.id
+        WHERE o.id != ?
+          AND o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
+          AND d.delivery_status NOT IN ('cancelled', 'delivered')
+          AND o.assigned_date = ?
+          AND o.assigned_time_slot = ?
+          AND (d.truck_id = ? OR d.driver_id = ?)
+        """,
+        (truck_id, driver_id, order_id, assigned_date, assigned_time_slot, truck_id, driver_id),
+    ).fetchone()
+    if not conflict:
+        return None
+    parts = []
+    if conflict["truck_conflict"]:
+        parts.append(f"Vehicle {conflict['truck_code']} ({conflict['plate_number']})")
+    if conflict["driver_conflict"]:
+        parts.append(f"Driver {conflict['driver_name']}")
+    return (
+        f"{' and '.join(parts)} is already booked for Order {conflict['order_code']} "
+        f"on {assigned_date} ({assigned_time_slot})."
+    )
+
+
+_ALLOWED_TRANSITIONS = {
+    "order": {
+        "pending": {"awaiting_confirmation", "schedule_confirmed", "pending_scheduling", "cancelled", "rejected"},
+        "pending_review": {"awaiting_confirmation", "schedule_confirmed", "pending_scheduling", "cancelled", "rejected"},
+        "pending_scheduling": {"awaiting_confirmation", "schedule_confirmed", "cancelled", "rejected"},
+        "for_scheduling": {"awaiting_confirmation", "schedule_confirmed", "pending_scheduling", "cancelled", "rejected"},
+        "approved": {"awaiting_confirmation", "schedule_confirmed", "ready_for_dispatch", "cancelled"},
+        "awaiting_confirmation": {"schedule_confirmed", "pending_scheduling", "cancelled", "rejected"},
+        "schedule_confirmed": {"pending_payment_verification", "payment_verified", "payment_rejected", "cancelled"},
+        "scheduled": {"pending_payment_verification", "payment_verified", "payment_rejected", "cancelled"},
+        "pending_payment": {"pending_payment_verification", "payment_verified", "payment_rejected", "cancelled"},
+        "pending_payment_verification": {"payment_verified", "payment_rejected", "cancelled"},
+        "payment_rejected": {"pending_payment_verification", "payment_verified", "cancelled"},
+        "payment_verified": {"ready_for_dispatch", "cancelled"},
+        "ready_for_dispatch": {"out_for_delivery", "in_transit", "delivered", "cancelled"},
+        "preparing": {"out_for_delivery", "in_transit", "delivered", "cancelled"},
+        "out_for_delivery": {"delivered", "cancelled"},
+        "in_transit": {"delivered", "cancelled"},
+        "delivered": set(),
+        "cancelled": set(),
+        "rejected": set(),
+    },
+    "delivery": {
+        "pending_schedule": {"proposed", "confirmed", "assigned", "authorized", "cancelled"},
+        "queued": {"proposed", "confirmed", "assigned", "authorized", "cancelled"},
+        "proposed": {"confirmed", "assigned", "authorized", "cancelled"},
+        "reserved": {"confirmed", "assigned", "authorized", "cancelled"},
+        "confirmed": {"authorized", "cancelled"},
+        "assigned": {"authorized", "cancelled"},
+        "authorized": {"loading", "en_route", "delivered", "cancelled"},
+        "ready_for_dispatch": {"loading", "en_route", "delivered", "cancelled"},
+        "loading": {"en_route", "delivered", "cancelled"},
+        "en_route": {"delivered", "cancelled"},
+        "delivered": set(),
+        "cancelled": set(),
+    },
+    "payment": {
+        "pending": {"payment_due", "verified", "paid", "rejected"},
+        "pending_verification": {"verified", "rejected", "paid"},
+        "rejected": {"pending_verification", "pending", "verified", "payment_due"},
+        "payment_due": {"paid", "refunded"},
+        "verified": {"paid", "refunded"},
+        "paid": {"refunded"},
+        "refunded": set(),
+        "failed": {"pending_verification", "pending"},
+    },
+}
+
+
+def validate_status_transition(entity, current_status, new_status):
+    """Validate an order, delivery, or payment status transition against workflow rules."""
+    if not current_status or current_status == new_status:
+        return True
+    allowed = _ALLOWED_TRANSITIONS.get(entity, {}).get(str(current_status).lower())
+    if allowed is None:
+        return False
+    return str(new_status).lower() in allowed
 

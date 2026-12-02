@@ -170,8 +170,8 @@ def get_customer_cart_details(
 
     selected_method = delivery_eval["selected_method"]
     delivery_fee = round(float(selected_method["shipping_fee"]), 2) if (cart_items and selected_method) else 0.00
-    vat_amount = round(subtotal * 0.12, 2)
-    total_amount = round(subtotal + delivery_fee + vat_amount, 2)
+    vat_amount = 0.00
+    total_amount = round(subtotal + delivery_fee, 2)
 
     return {
         "items": cart_items,

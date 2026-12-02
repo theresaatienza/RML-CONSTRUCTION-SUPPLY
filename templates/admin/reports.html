@@ -2,358 +2,466 @@
 {% block title %}Operational Reports - RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-  <div>
-    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em;">Ops Console &middot; Reports</div>
-    <h2 class="fw-bold mb-1 text-dark">Operational Reports</h2>
-    <p class="text-muted small mb-0">Sales analytics, inventory status, transaction ledger, and order trends.</p>
-  </div>
-  <div class="d-flex gap-2">
-    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#dateRangeModal">
-      <i class="bi bi-calendar3 me-1"></i> Set Date Range
-    </button>
-    <button class="btn btn-rml btn-sm rounded-pill px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#exportModal">
-      <i class="bi bi-file-earmark-arrow-down me-1"></i> Export Report
-    </button>
-  </div>
-</div>
+<style>
+  .rml-bi-kpi-card {
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    padding: 1rem 1.05rem;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .rml-bi-kpi-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+    margin-bottom: 0.4rem;
+  }
+  .rml-bi-kpi-value {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+  .rml-bi-kpi-sub {
+    font-size: 0.72rem;
+    color: #64748B;
+    margin-top: 0.45rem;
+  }
+  .rml-bi-insight-banner {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-left-width: 4px;
+    border-radius: 8px;
+    padding: 0.7rem 0.95rem;
+  }
+  .rml-bi-insight--primary { border-left-color: #1E3A8A; }
+  .rml-bi-insight--teal { border-left-color: #0D9488; }
+  .rml-bi-insight--emerald { border-left-color: #059669; }
+  .rml-bi-insight--warning { border-left-color: #C83126; }
+  .rml-bi-chart-card {
+    background: #ffffff;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    padding: 1.15rem 1.25rem;
+    height: 100%;
+  }
 
-<!-- Quick Date Filters -->
-<div class="card border-0 shadow-sm p-3 mb-4 rounded-3 bg-white">
-  <form method="GET" action="{{ url_for('main.admin_reports') }}" class="row g-2 align-items-end">
-    <div class="col-12 col-sm-6 col-md-3">
-      <label class="form-label small fw-semibold text-secondary mb-1">
-        <i class="bi bi-calendar-event me-1"></i>Start Date
-      </label>
-      <input type="date" name="start_date" value="{{ start_date }}" class="form-control form-control-sm">
-    </div>
-    <div class="col-12 col-sm-6 col-md-3">
-      <label class="form-label small fw-semibold text-secondary mb-1">
-        <i class="bi bi-calendar-event-fill me-1"></i>End Date
-      </label>
-      <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm">
-    </div>
-    <div class="col-6 col-md-2">
-      <button type="submit" class="btn btn-dark btn-sm w-100 fw-semibold">
-        <i class="bi bi-filter me-1"></i>Apply Filter
-      </button>
-    </div>
-    {% if start_date or end_date %}
-    <div class="col-6 col-md-2">
-      <a href="{{ url_for('main.admin_reports') }}" class="btn btn-outline-secondary btn-sm w-100">
-        <i class="bi bi-x-circle me-1"></i>Reset
-      </a>
-    </div>
-    <div class="col-12 col-md-2 text-md-end text-muted small align-self-center mt-2 mt-md-0">
-      <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
-        <i class="bi bi-funnel-fill me-1"></i>Filter Active
-      </span>
-    </div>
-    {% endif %}
-  </form>
-</div>
+  @media print {
+    @page {
+      size: landscape;
+      margin: 10mm 12mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 9pt;
+        color: #64748B;
+      }
+    }
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
+    html, body {
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+    }
+    nav.navbar,
+    aside.rml-sidebar,
+    .modal,
+    .modal-backdrop,
+    .alert,
+    .btn,
+    .rml-bi-filter-col,
+    .d-print-none {
+      display: none !important;
+    }
+    .container-fluid,
+    .container-fluid > .row,
+    main {
+      width: 100% !important;
+      max-width: 100% !important;
+      flex: 0 0 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+    .rml-print-header {
+      display: block !important;
+      border-bottom: 2px solid #1E3A8A;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+    .rml-bi-kpi-row {
+      display: grid !important;
+      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      margin-bottom: 14px !important;
+    }
+    .rml-bi-kpi-col {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 0 !important;
+    }
+    .rml-bi-kpi-card,
+    .rml-bi-insight-wrap,
+    .rml-bi-chart-card {
+      box-shadow: none !important;
+      border: 1px solid #CBD5E1 !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+    .rml-bi-chart-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 12px !important;
+    }
+    .rml-bi-chart-col {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 0 !important;
+    }
+    .rml-bi-chart-card svg {
+      width: 100% !important;
+      height: auto !important;
+    }
+  }
+</style>
 
-<!-- Visual Charts Section -->
-<div class="row g-4 mb-4">
-  <!-- Chart 1: Sales by Category -->
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm p-4 h-100 rounded-3 bg-white d-flex flex-column justify-content-between">
-      <div>
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <div>
-            <h6 class="fw-bold mb-0 text-dark">Sales by Category</h6>
-            <span class="text-muted small">Revenue distribution across categories</span>
-          </div>
-          <span class="badge bg-light text-dark border px-2 py-1 small">
-            Max: &#8369;{{ "{:,.0f}".format(max_cat_rev) }}
-          </span>
-        </div>
-        
-        <div class="chart-scroll-wrapper" style="overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding-bottom: 4px;">
-          <div class="d-flex align-items-end justify-content-between gap-1" style="min-width: 560px;">
-            {% for cat in cat_sales %}
-              {% set pct = (cat.revenue / max_cat_rev) if max_cat_rev > 0 else 0 %}
-              {% set bar_height = [(pct * 120)|round|int, 4]|max if cat.revenue > 0 else 3 %}
-              <div class="d-flex flex-column align-items-center text-center" style="min-width: 50px; flex: 1 1 0;">
-                <!-- Bar Plot Track (fixed height 160px with bottom axis line) -->
-                <div class="w-100 d-flex flex-column align-items-center justify-content-end pb-0" style="height: 160px; border-bottom: 2px solid #E2E8F0;">
-                  <!-- Value Label -->
-                  <span class="small fw-semibold mb-1 text-nowrap {% if cat.revenue > 0 %}text-dark{% else %}text-muted opacity-50{% endif %}" style="font-size: 0.68rem; line-height: 1;" title="&#8369;{{ '{:,.2f}'.format(cat.revenue) }}">
-                    {% if cat.revenue > 0 %}&#8369;{{ "{:,.0f}".format(cat.revenue) }}{% else %}—{% endif %}
-                  </span>
-                  <!-- Bar Element with strictly bounded height -->
-                  <div style="width: 24px; height: {{ bar_height }}px; max-height: 120px; background-color: {% if cat.revenue > 0 %}#C83126{% else %}#E2E8F0{% endif %}; border-radius: 4px 4px 0 0; transition: all 0.2s ease;"
-                       title="{{ cat.name }}: &#8369;{{ '{:,.2f}'.format(cat.revenue) }}"></div>
-                </div>
-                <!-- Category Name Below Axis -->
-                <div class="pt-2 w-100">
-                  <span class="d-inline-block text-muted text-truncate w-100" style="max-width: 56px; font-size: 0.68rem; line-height: 1.2;" title="{{ cat.name }}">
-                    {{ cat.name }}
-                  </span>
-                </div>
-              </div>
-            {% else %}
-              <div class="w-100 text-center text-muted small py-5">No category sales recorded yet.</div>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
-
-      <div class="d-flex justify-content-between align-items-center small text-muted mt-3 pt-2 border-top">
-        <span><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background-color: #C83126;"></span> Category Revenue (PHP)</span>
-        <span>{{ cat_sales|length }} Categories Tracked</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Chart 2: Daily Orders & Approvals Trend -->
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm p-4 h-100 rounded-3 bg-white d-flex flex-column justify-content-between">
-      <div>
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <div>
-            <h6 class="fw-bold mb-0 text-dark">Daily Orders &amp; Approvals</h6>
-            <span class="text-muted small">Order volume vs. approved dispatches</span>
-          </div>
-          <span class="badge bg-light text-dark border px-2 py-1 small">
-            Peak: {{ max_daily_count }} Orders
-          </span>
-        </div>
-
-        <div class="chart-scroll-wrapper" style="overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding-bottom: 4px;">
-          <div class="d-flex align-items-end justify-content-around gap-2" style="min-width: 320px;">
-            {% for d in daily_orders %}
-              {% set total_pct = (d.count / max_daily_count) if max_daily_count > 0 else 0 %}
-              {% set appr_pct = (d.approved_count / max_daily_count) if max_daily_count > 0 else 0 %}
-              {% set total_h = [(total_pct * 120)|round|int, 6]|max if d.count > 0 else 3 %}
-              {% set appr_h = [(appr_pct * 120)|round|int, 6]|max if d.approved_count > 0 else (3 if d.count > 0 else 0) %}
-              
-              <div class="d-flex flex-column align-items-center text-center" style="min-width: 44px; flex: 1 1 0;">
-                <!-- Bar Plot Track (fixed height 160px with bottom axis line) -->
-                <div class="w-100 d-flex flex-column align-items-center justify-content-end pb-0" style="height: 160px; border-bottom: 2px solid #E2E8F0;">
-                  <!-- Value Label -->
-                  <span class="small fw-bold text-dark mb-1" style="font-size: 0.75rem; line-height: 1;">{{ d.count }}</span>
-                  <!-- Paired Bars -->
-                  <div class="d-flex gap-1 align-items-end">
-                    <!-- Total Placed Bar (Navy) -->
-                    <div style="width: 14px; height: {{ total_h }}px; max-height: 120px; background-color: #1F5776; border-radius: 3px 3px 0 0; transition: all 0.2s ease;"
-                         title="Total Placed: {{ d.count }} on {{ d.order_date }}"></div>
-                    <!-- Approved Bar (Red) -->
-                    <div style="width: 14px; height: {{ appr_h }}px; max-height: 120px; background-color: #C83126; border-radius: 3px 3px 0 0; transition: all 0.2s ease;"
-                         title="Approved: {{ d.approved_count }} on {{ d.order_date }}"></div>
-                  </div>
-                </div>
-                <!-- Date Label Below Axis -->
-                <div class="pt-2 w-100">
-                  <span class="small text-muted text-nowrap" style="font-size: 0.72rem; line-height: 1.2;">
-                    {{ d.order_date[5:] }}
-                  </span>
-                </div>
-              </div>
-            {% else %}
-              <div class="w-100 text-center text-muted small py-5">No orders recorded in this period.</div>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
-
-      <!-- Legend & Period -->
-      <div class="d-flex justify-content-between align-items-center small text-muted mt-3 pt-2 border-top">
-        <span>
-          <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background-color: #1F5776;"></span> Total Placed
-          <span class="d-inline-block rounded-circle ms-3 me-1" style="width: 8px; height: 8px; background-color: #C83126;"></span> Approved
-        </span>
-        <span>{% if start_date or end_date %}Selected Range{% else %}Past 7 Days{% endif %}</span>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- KPI Cards -->
-<div class="row g-3 mb-3">
-  <div class="col-12 col-md-4">
-    <div class="card border-0 shadow-sm p-3 rounded-3 h-100 bg-white">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Total Sales (Filtered)</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(200, 49, 38, 0.1); color: #C83126;">
-          <i class="bi bi-cash-stack"></i>
-        </div>
-      </div>
-      <div class="fs-2 fw-bold text-rml mb-1">&#8369;{{ "{:,.2f}".format(total_sales) }}</div>
-      <div class="small text-muted">Confirmed paid &amp; verified orders (excludes cancelled/unpaid)</div>
-    </div>
-  </div>
-  <div class="col-12 col-md-4">
-    <div class="card border-0 shadow-sm p-3 rounded-3 h-100 bg-white">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Low-Stock Products</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(245, 158, 11, 0.1); color: #D97706;">
-          <i class="bi bi-exclamation-triangle-fill"></i>
-        </div>
-      </div>
-      <div class="fs-2 fw-bold text-warning mb-1">{{ low_stock_items|length }}</div>
-      <div class="small text-muted">{{ total_active_products or 0 }} active SKUs &middot; {{ "{:,}".format(total_inventory_units or 0) }} total yard units</div>
-    </div>
-  </div>
-  <div class="col-12 col-md-4">
-    <div class="card border-0 shadow-sm p-3 rounded-3 h-100 bg-white">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Total Orders Analyzed</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(31, 87, 118, 0.1); color: #1F5776;">
-          <i class="bi bi-receipt"></i>
-        </div>
-      </div>
-      <div class="fs-2 fw-bold text-dark mb-1">{{ orders|length }}</div>
-      <div class="small text-muted">{{ completed_orders_count or 0 }} delivered &middot; {{ pending_orders_count or 0 }} active &middot; {{ cancelled_orders_count or 0 }} cancelled</div>
-    </div>
-  </div>
-</div>
-
-<!-- Secondary Operational Breakdown Cards -->
-<div class="row g-3 mb-4">
-  <div class="col-12 col-md-6">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="fw-bold small text-dark mb-2"><i class="bi bi-truck text-rml me-1"></i> Delivery Performance Summary</div>
-      <div class="d-flex justify-content-between flex-wrap gap-2 small">
-        <span>Total Scheduled: <strong>{{ delivery_stats.total_deliveries if delivery_stats else 0 }}</strong></span>
-        <span class="text-success">Completed: <strong>{{ delivery_stats.completed_deliveries if delivery_stats else 0 }}</strong></span>
-        <span class="text-primary">Active / Pending: <strong>{{ delivery_stats.active_deliveries if delivery_stats else 0 }}</strong></span>
-        <span class="text-danger">Cancelled: <strong>{{ delivery_stats.cancelled_deliveries if delivery_stats else 0 }}</strong></span>
-      </div>
-    </div>
-  </div>
-  <div class="col-12 col-md-6">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="fw-bold small text-dark mb-2"><i class="bi bi-credit-card text-rml me-1"></i> Payment Reconciliation Summary</div>
-      <div class="d-flex justify-content-between flex-wrap gap-2 small">
-        <span class="text-success">Verified / Paid: <strong>{{ payment_stats.paid_count if payment_stats else 0 }}</strong></span>
-        <span class="text-warning-emphasis">Pending / COD Due: <strong>{{ payment_stats.pending_count if payment_stats else 0 }}</strong></span>
-        <span class="text-danger">Rejected: <strong>{{ payment_stats.rejected_count if payment_stats else 0 }}</strong></span>
-        <span class="text-secondary">Refunded: <strong>{{ payment_stats.refunded_count if payment_stats else 0 }}</strong></span>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Orders Ledger Table -->
-<div class="card border-0 shadow-sm rounded-3 overflow-hidden mb-4 bg-white">
-  <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+<!-- Printed Report Header -->
+<div class="rml-print-header d-none d-print-block">
+  <div class="d-flex justify-content-between align-items-end">
     <div>
-      <h6 class="fw-bold mb-0 text-dark">Order Transactions Ledger</h6>
-      <span class="text-muted small">Itemized ledger of orders within the selected filter range</span>
+      <div class="fw-bold text-uppercase" style="color: #C83126; font-size: 0.85rem; letter-spacing: 0.06em;">RML Construction Supply</div>
+      <h2 class="fw-bold mb-0" style="color: #0F172A;">Operational Reports</h2>
+      <div class="small text-muted">Business performance and operational analytics for RML Construction Supply.</div>
     </div>
-    <span class="badge bg-light text-dark border px-2 py-1 small">
-      {{ orders|length }} Record{% if orders|length != 1 %}s{% endif %}
-    </span>
+    <div class="text-end small text-muted">
+      <div><strong>Reporting Period:</strong> {{ filters.period_label }}</div>
+      <div><strong>Generated:</strong> <span id="printExportTimestamp">Generated on Print</span></div>
+    </div>
   </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th class="ps-4">Order Code</th>
-          <th>Customer Name</th>
-          <th>Date Placed</th>
-          <th>Status</th>
-          <th>Payment Method</th>
-          <th class="text-end pe-4">Total Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for o in orders %}
-        <tr>
-          <td class="ps-4 fw-bold text-dark">{{ o.order_code|order_code }}</td>
-          <td>{{ o.customer_name or o.recipient_name }}</td>
-          <td class="small text-muted">{{ o.created_at }}</td>
-          <td>
-            <span class="badge {% if o.order_status in ('approved', 'payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered') %}badge-instock{% elif o.order_status in ('cancelled', 'rejected', 'payment_rejected') %}badge-danger{% else %}badge-check{% endif %} text-uppercase">
-              {{ o.order_status|replace('_', ' ') }}
-            </span>
-          </td>
-          <td>
-            <span class="badge text-bg-light border text-uppercase">{{ o.payment_method or 'Pending' }}</span>
-            <span class="small text-muted ms-1">{{ o.payment_status or '' }}</span>
-          </td>
-          <td class="text-end pe-4 fw-bold">&#8369;{{ "{:,.2f}".format(o.total_amount) }}</td>
-        </tr>
+</div>
+
+<!-- 1. Page Header -->
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 d-print-none">
+  <div>
+    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em;">Executive Analytics &middot; {{ filters.period_label }}</div>
+    <h2 class="fw-bold mb-1 text-dark">Operational Reports</h2>
+    <p class="text-muted small mb-0">Business performance and operational analytics for RML Construction Supply.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap align-items-center">
+    <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}"
+       class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+      <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+    </a>
+    <button type="button" onclick="printOperationalReport()" class="btn btn-rml btn-sm px-3 fw-semibold">
+      <i class="bi bi-printer me-1"></i> Print / Download PDF
+    </button>
+  </div>
+</div>
+
+<!-- 2. Filter and KPI Summary Row (6 Equal-Proportion Columns on Desktop) -->
+<div class="row g-3 mb-4 rml-bi-kpi-row">
+  <!-- Filter Card (1 of 6) -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-filter-col d-print-none">
+    <div class="rml-bi-kpi-card">
+      <form method="GET" action="{{ url_for('main.admin_reports') }}" id="reportsFilterForm" class="d-flex flex-column gap-2 h-100 justify-content-between">
+        <div>
+          <div class="rml-bi-kpi-title mb-2">Report Filters</div>
+          <select name="product_id" class="form-select form-select-sm mb-2" aria-label="Select Product" onchange="this.form.submit()">
+            <option value="">All Products</option>
+            {% for p in report.products_dropdown %}
+              <option value="{{ p.id }}" {% if filters.product_id == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+          <select name="category_id" class="form-select form-select-sm mb-2" aria-label="Select Category" onchange="this.form.submit()">
+            <option value="">All Categories</option>
+            {% for c in report.categories_dropdown %}
+              <option value="{{ c.id }}" {% if filters.category_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+          <select name="preset" id="reportPeriodSelect" class="form-select form-select-sm" aria-label="Reporting Period" onchange="handlePeriodChange(this)">
+            <option value="all" {% if filters.preset == 'all' %}selected{% endif %}>All Time</option>
+            <option value="daily" {% if filters.preset == 'daily' %}selected{% endif %}>Daily (Today)</option>
+            <option value="weekly" {% if filters.preset == 'weekly' %}selected{% endif %}>Weekly (This Week)</option>
+            <option value="monthly" {% if filters.preset == 'monthly' %}selected{% endif %}>Monthly (This Month)</option>
+            <option value="yearly" {% if filters.preset == 'yearly' %}selected{% endif %}>Yearly (This Year)</option>
+            <option value="custom" {% if filters.preset == 'custom' %}selected{% endif %}>Custom Date Range</option>
+          </select>
+          <div id="customDateFields" class="mt-2 {% if filters.preset != 'custom' %}d-none{% endif %}">
+            <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm mb-1" aria-label="Start Date">
+            <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm mb-1" aria-label="End Date">
+            <button type="submit" id="applyReportsBtn" class="btn btn-dark btn-sm w-100">Apply</button>
+          </div>
+        </div>
+        {% if filters.preset != 'all' or filters.category_id or filters.product_id %}
+          <a href="{{ url_for('main.admin_reports') }}" class="smaller text-muted text-decoration-none">Reset filters</a>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+
+  <!-- KPI 1: Total Revenue -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
+    <div class="rml-bi-kpi-card">
+      <div class="rml-bi-kpi-title">Total Revenue</div>
+      <div class="rml-bi-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.total_revenue) }}</div>
+      <div class="rml-bi-kpi-sub">
+        {% if report.revenue_delta_pct is not none %}
+          {{ '+' if report.revenue_delta_pct > 0 else '' }}{{ report.revenue_delta_pct }}% vs prior period
         {% else %}
-        <tr>
-          <td colspan="6" class="text-center py-5 text-muted">No orders found in the selected date range.</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<!-- Modal: Set Date Range -->
-<div class="modal fade" id="dateRangeModal" tabindex="-1" aria-labelledby="dateRangeModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <form method="GET" action="{{ url_for('main.admin_reports') }}" class="modal-content border-0 shadow">
-      <div class="modal-header border-bottom">
-        <h5 class="modal-title fw-bold text-dark" id="dateRangeModalLabel">Report Date Range</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body p-4">
-        <div class="fw-semibold fs-5 mb-1 text-dark">Custom Interval Filter</div>
-        <p class="small text-muted mb-4">Select custom date parameters to filter sales and delivery performance.</p>
-        <div class="mb-3">
-          <label class="form-label small fw-semibold text-secondary">Start Date</label>
-          <input type="date" name="start_date" class="form-control" value="{{ start_date or '2026-11-01' }}">
-        </div>
-        <div class="mb-3">
-          <label class="form-label small fw-semibold text-secondary">End Date</label>
-          <input type="date" name="end_date" class="form-control" value="{{ end_date or '2026-11-30' }}">
-        </div>
-      </div>
-      <div class="modal-footer border-top bg-light">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-rml btn-sm px-4">Apply Date Range</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Modal: Export Report Preview -->
-<div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 shadow">
-      <div class="modal-header border-bottom">
-        <h5 class="modal-title fw-bold text-dark" id="exportModalLabel">Report Export Preview</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body p-4">
-        <div class="fw-bold fs-5 mb-1 text-dark">Operational Reports &middot; Summary Export</div>
-        <p class="small text-muted mb-3">
-          Sales by category, daily orders, transactions, and inventory movements are included in this export.
-        </p>
-        <div class="p-3 bg-light rounded-3 border mb-3 small">
-          <div class="d-flex justify-content-between py-1 border-bottom">
-            <span class="text-muted">Total Sales (Filtered):</span>
-            <strong class="text-rml">&#8369;{{ "{:,.2f}".format(total_sales) }}</strong>
-          </div>
-          <div class="d-flex justify-content-between py-1 border-bottom">
-            <span class="text-muted">Total Orders:</span>
-            <strong>{{ orders|length }}</strong>
-          </div>
-          <div class="d-flex justify-content-between py-1 border-bottom">
-            <span class="text-muted">Low Stock Items:</span>
-            <strong class="text-warning">{{ low_stock_items|length }}</strong>
-          </div>
-          <div class="d-flex justify-content-between py-1">
-            <span class="text-muted">Export Format:</span>
-            <strong>PDF / Print Document</strong>
-          </div>
-        </div>
-        <div class="d-grid gap-2">
-          <a href="{{ url_for('main.admin_reports_export', start_date=start_date, end_date=end_date) }}" class="btn btn-outline-dark py-2 fw-semibold">
-            <i class="bi bi-filetype-csv me-1"></i> Download CSV Ledger
-          </a>
-          <button onclick="window.print()" class="btn btn-rml py-2 fw-semibold">
-            <i class="bi bi-printer me-1"></i> Print / Download PDF
-          </button>
-        </div>
+          Verified QR &amp; Paid COD
+        {% endif %}
       </div>
     </div>
   </div>
+
+  <!-- KPI 2: Average Order Value -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
+    <div class="rml-bi-kpi-card">
+      <div class="rml-bi-kpi-title">Average Order Value</div>
+      <div class="rml-bi-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.avg_order_value) }}</div>
+      <div class="rml-bi-kpi-sub">{{ kpis.realized_orders|length }} qualifying order(s)</div>
+    </div>
+  </div>
+
+  <!-- KPI 3: Average Units per Transaction -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
+    <div class="rml-bi-kpi-card">
+      <div class="rml-bi-kpi-title">Avg Units / Transaction</div>
+      <div class="rml-bi-kpi-value">{{ "{:.1f}".format(kpis.avg_units_per_tx) }}</div>
+      <div class="rml-bi-kpi-sub">{{ "{:,}".format(kpis.qualifying_units_sold) }} total units sold</div>
+    </div>
+  </div>
+
+  <!-- KPI 4: Customer Retention Rate -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
+    <div class="rml-bi-kpi-card">
+      <div class="rml-bi-kpi-title">Customer Retention Rate</div>
+      <div class="rml-bi-kpi-value">{{ "{:.1f}".format(kpis.retention_rate) }}%</div>
+      <div class="rml-bi-kpi-sub">{{ kpis.repeat_customers }} repeat / {{ kpis.purchasing_customers }} buyers</div>
+    </div>
+  </div>
+
+  <!-- KPI 5: Total Completed Orders -->
+  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
+    <div class="rml-bi-kpi-card">
+      <div class="rml-bi-kpi-title">Completed Orders</div>
+      <div class="rml-bi-kpi-value">{{ kpis.completed_orders }}</div>
+      <div class="rml-bi-kpi-sub">Total orders: {{ kpis.total_orders }} ({{ kpis.cancelled_orders }} cancelled)</div>
+    </div>
+  </div>
 </div>
+
+<!-- 3. Business Insights Section -->
+<div class="card border-0 shadow-sm p-3 p-md-4 mb-4 rounded-3 bg-white rml-bi-insight-wrap" style="border: 1px solid #E2E8F0 !important;">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0 text-dark">Business Insights</h6>
+    <span class="smaller text-muted">{{ filters.period_label }}</span>
+  </div>
+  {% if report.insights %}
+    <div class="d-flex flex-column gap-2">
+      {% for ins in report.insights %}
+        <div class="rml-bi-insight-banner rml-bi-insight--{{ ins.tone }} small">
+          <strong class="text-dark me-1">{{ ins.title }}:</strong>
+          <span class="text-secondary">{{ ins.text }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="rml-bi-insight-banner small text-muted">
+      Insufficient qualifying sales data in the selected reporting period to generate automated insights.
+    </div>
+  {% endif %}
+</div>
+
+<!-- 4. 2x2 Analytics Chart Grid -->
+<div class="row g-4 rml-bi-chart-grid">
+  <!-- Chart 1 (Top-Left): Top 5 Products by Revenue -->
+  <div class="col-lg-6 rml-bi-chart-col">
+    <div class="rml-bi-chart-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <h6 class="fw-bold mb-0 text-dark">Top 5 Products by Revenue</h6>
+          <div class="smaller text-muted">Ranked by realized sales revenue (PHP)</div>
+        </div>
+        <span class="smaller text-muted">Sorted High &rarr; Low</span>
+      </div>
+      {% if report.chart1_bars %}
+        <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Top 5 Products by Revenue">
+          <!-- Horizontal Gridlines -->
+          {% for g in [30, 60, 90, 120] %}
+            <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
+          {% endfor %}
+          <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
+          <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_top5_rev) }}</text>
+          <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_top5_rev / 2) }}</text>
+          <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
+          {% for b in report.chart1_bars %}
+            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" fill="#1E3A8A">
+              <title>{{ b.name }}: ₱{{ "{:,.2f}".format(b.revenue) }}</title>
+            </rect>
+            <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" font-size="9" font-weight="600" fill="#0F172A">{{ b.label }}</text>
+            <text x="{{ b.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ b.short_name }}</text>
+          {% endfor %}
+        </svg>
+      {% else %}
+        <div class="text-center text-muted small py-5">No qualifying product revenue in this period.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Chart 2 (Top-Right): Monthly Sales Trend (Last 6 Months) -->
+  <div class="col-lg-6 rml-bi-chart-col">
+    <div class="rml-bi-chart-card">
+      <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+        <div>
+          <h6 class="fw-bold mb-0 text-dark">Monthly Sales Trend (Last 6 Months)</h6>
+          <div class="smaller text-muted">Rolling 6-month realized sales vs. pending/cancelled order value</div>
+        </div>
+        <div class="smaller text-muted d-flex gap-3">
+          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#1E3A8A;"></span>Realized Sales</span>
+          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#94A3B8;"></span>Pending / Cancelled</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Monthly Sales Trend Last 6 Months">
+        {% for g in [30, 60, 90, 120] %}
+          <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
+        {% endfor %}
+        <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
+        <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_m_sales) }}</text>
+        <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_m_sales / 2) }}</text>
+        <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
+        {% for g in report.chart2_groups %}
+          {% if g.h1 > 0 %}
+            <rect x="{{ g.x1 }}" y="{{ g.y1 }}" width="{{ g.bw }}" height="{{ g.h1 }}" rx="2" fill="#1E3A8A">
+              <title>{{ g.label }} Realized: ₱{{ "{:,.2f}".format(g.realized) }}</title>
+            </rect>
+            <text x="{{ g.x1 + g.bw / 2 }}" y="{{ g.y1 - 4 }}" text-anchor="middle" font-size="8" font-weight="600" fill="#1E3A8A">{{ g.real_label }}</text>
+          {% endif %}
+          {% if g.h2 > 0 %}
+            <rect x="{{ g.x2 }}" y="{{ g.y2 }}" width="{{ g.bw }}" height="{{ g.h2 }}" rx="2" fill="#94A3B8">
+              <title>{{ g.label }} Pending/Cancelled: ₱{{ "{:,.2f}".format(g.pending_cancelled) }}</title>
+            </rect>
+            <text x="{{ g.x2 + g.bw / 2 }}" y="{{ g.y2 - 4 }}" text-anchor="middle" font-size="8" fill="#64748B">{{ g.pend_label }}</text>
+          {% endif %}
+          <text x="{{ g.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ g.label }}</text>
+        {% endfor %}
+      </svg>
+    </div>
+  </div>
+
+  <!-- Chart 3 (Bottom-Left): Sales by Product Category -->
+  <div class="col-lg-6 rml-bi-chart-col">
+    <div class="rml-bi-chart-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <h6 class="fw-bold mb-0 text-dark">Sales by Product Category</h6>
+          <div class="smaller text-muted">Qualifying order-item revenue across active categories</div>
+        </div>
+        <span class="smaller text-muted">Max: &#8369;{{ "{:,.0f}".format(report.max_cat_rev) }}</span>
+      </div>
+      {% if report.chart3_bars %}
+        <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Sales by Product Category">
+          {% for g in [30, 60, 90, 120] %}
+            <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
+          {% endfor %}
+          <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
+          <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_cat_rev) }}</text>
+          <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_cat_rev / 2) }}</text>
+          <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
+          {% for b in report.chart3_bars %}
+            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" fill="{% if b.revenue > 0 %}#0D9488{% else %}#E2E8F0{% endif %}">
+              <title>{{ b.name }}: ₱{{ "{:,.2f}".format(b.revenue) }}</title>
+            </rect>
+            <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0F172A">{{ b.label }}</text>
+            <text x="{{ b.cx }}" y="168" text-anchor="middle" font-size="8.5" fill="#475569">{{ b.short_name }}</text>
+          {% endfor %}
+        </svg>
+      {% else %}
+        <div class="text-center text-muted small py-5">No category sales recorded in this period.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Chart 4 (Bottom-Right): Monthly Units Ordered & Average Order Value (Dual-Axis) -->
+  <div class="col-lg-6 rml-bi-chart-col">
+    <div class="rml-bi-chart-card">
+      <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+        <div>
+          <h6 class="fw-bold mb-0 text-dark">Monthly Units Ordered &amp; Average Order Value</h6>
+          <div class="smaller text-muted">Rolling 6-month unit volume (bars) vs. AOV in PHP (line)</div>
+        </div>
+        <div class="smaller text-muted d-flex gap-3">
+          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#0D9488;"></span>Units Ordered</span>
+          <span><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:#059669;"></span>Avg Order Value</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Monthly Units Ordered and Average Order Value">
+        {% for g in [30, 60, 90, 120] %}
+          <line x1="50" y1="{{ g }}" x2="440" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
+        {% endfor %}
+        <line x1="50" y1="150" x2="440" y2="150" stroke="#94A3B8" stroke-width="1.2" />
+        <!-- Left Y-Axis: Units -->
+        <text x="45" y="34" text-anchor="end" font-size="9" fill="#0D9488">{{ report.max_m_units }} u</text>
+        <text x="45" y="94" text-anchor="end" font-size="9" fill="#0D9488">{{ (report.max_m_units / 2)|round|int }} u</text>
+        <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">0</text>
+        <!-- Right Y-Axis: AOV -->
+        <text x="445" y="34" text-anchor="start" font-size="9" fill="#059669">&#8369;{{ "{:,.0f}".format(report.max_m_aov) }}</text>
+        <text x="445" y="94" text-anchor="start" font-size="9" fill="#059669">&#8369;{{ "{:,.0f}".format(report.max_m_aov / 2) }}</text>
+        <text x="445" y="153" text-anchor="start" font-size="9" fill="#64748B">&#8369;0</text>
+
+        {% for item in report.chart4_items %}
+          {% if item.bh > 0 %}
+            <rect x="{{ item.bx }}" y="{{ item.by }}" width="{{ item.bw }}" height="{{ item.bh }}" rx="2" fill="#0D9488" fill-opacity="0.78">
+              <title>{{ item.label }}: {{ item.units }} units</title>
+            </rect>
+            <text x="{{ item.cx }}" y="{{ item.by - 4 }}" text-anchor="middle" font-size="8" font-weight="600" fill="#0F172A">{{ item.units }}</text>
+          {% endif %}
+          <text x="{{ item.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ item.label }}</text>
+        {% endfor %}
+
+        {% if report.chart4_polyline %}
+          <polyline fill="none" stroke="#059669" stroke-width="2.5" points="{{ report.chart4_polyline }}" />
+        {% endif %}
+        {% for item in report.chart4_items %}
+          {% if item.aov > 0 %}
+            <circle cx="{{ item.cx }}" cy="{{ item.ay }}" r="4" fill="#059669" stroke="#ffffff" stroke-width="1.5">
+              <title>{{ item.label }} AOV: ₱{{ "{:,.2f}".format(item.aov) }}</title>
+            </circle>
+          {% endif %}
+        {% endfor %}
+      </svg>
+    </div>
+  </div>
+</div>
+
+<script>
+  function handlePeriodChange(sel) {
+    var customBox = document.getElementById("customDateFields");
+    if (sel.value === "custom") {
+      if (customBox) customBox.classList.remove("d-none");
+    } else {
+      if (customBox) customBox.classList.add("d-none");
+      sel.form.submit();
+    }
+  }
+  function printOperationalReport() {
+    var tsEl = document.getElementById("printExportTimestamp");
+    if (tsEl) {
+      tsEl.textContent = new Date().toLocaleString();
+    }
+    window.print();
+  }
+</script>
 {% endblock %}

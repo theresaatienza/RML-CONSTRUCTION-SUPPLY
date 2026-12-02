@@ -425,8 +425,11 @@ def seed_catalog(cur):
                 """, (pid, v_name, v_price, v_unit, v_img))
 
 
-def init_db():
-    """Create tables if they do not exist, run migrations, and seed sample data."""
+def init_db(seed_demo=None):
+    """Create tables if they do not exist, run migrations, and optionally seed demo data."""
+    if seed_demo is None:
+        env_mode = (os.environ.get("FLASK_ENV") or os.environ.get("APP_ENV") or "development").strip().lower()
+        seed_demo = env_mode != "production"
     conn = get_db()
     cur = conn.cursor()
 
@@ -791,11 +794,36 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_deliv_loc_driver ON delivery_locations(driver_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_deliv_loc_recorded ON delivery_locations(recorded_at);")
 
+    # Preserve payment submission & verification attempt history
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payment_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            method TEXT NOT NULL CHECK(method IN ('cash', 'qr')),
+            reference_number TEXT,
+            payer_name TEXT,
+            bank_used TEXT,
+            receipt_note TEXT,
+            amount REAL NOT NULL,
+            attempt_status TEXT NOT NULL DEFAULT 'submitted',
+            rejection_reason TEXT,
+            reviewed_by INTEGER,
+            reviewed_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+            FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+        );
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_payment_attempts_order ON payment_attempts(order_id);")
+
     # Seed default delivery settings
     cur.executemany(
         "INSERT OR IGNORE INTO delivery_settings (setting_key, setting_value) VALUES (?, ?)",
         [
             ("reservation_timeout_hours", "24"),
+            ("payment_timeout_hours", "48"),
             ("default_slot_capacity", "3"),
             ("lead_time_days", "1"),
             ("horizon_days", "14"),
@@ -823,28 +851,35 @@ def init_db():
                     (day_str, s_name, is_avail, day_note),
                 )
 
-    # Ensure PostgreSQL CHECK constraints on orders, payments, and deliveries include all workflow statuses
+    # Ensure PostgreSQL CHECK constraints on orders, payments, and deliveries include all workflow statuses (one-time)
     if _is_postgres():
-        pg_constraints = [
-            (
-                "orders",
-                "orders_order_status_check",
-                "CHECK(order_status IN ('pending', 'pending_review', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'schedule_confirmed', 'pending_payment', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'payment_pending', 'out_for_delivery', 'delivered', 'cancelled', 'approved', 'rejected', 'payment_rejected', 'preparing', 'in_transit'))",
-            ),
-            (
-                "payments",
-                "payments_payment_status_check",
-                "CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid', 'refunded', 'failed'))",
-            ),
-            (
-                "deliveries",
-                "deliveries_delivery_status_check",
-                "CHECK(delivery_status IN ('pending_schedule', 'queued', 'assigned', 'proposed', 'reserved', 'confirmed', 'authorized', 'ready_for_dispatch', 'loading', 'en_route', 'delivered', 'cancelled'))",
-            ),
-        ]
-        for tbl, cname, cdef in pg_constraints:
-            cur.execute(f"ALTER TABLE {tbl} DROP CONSTRAINT IF EXISTS {cname}")
-            cur.execute(f"ALTER TABLE {tbl} ADD CONSTRAINT {cname} {cdef}")
+        pg_c_flag = cur.execute(
+            "SELECT setting_value FROM delivery_settings WHERE setting_key = 'pg_constraints_v1'"
+        ).fetchone()
+        if not pg_c_flag:
+            pg_constraints = [
+                (
+                    "orders",
+                    "orders_order_status_check",
+                    "CHECK(order_status IN ('pending', 'pending_review', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation', 'schedule_confirmed', 'pending_payment', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'payment_pending', 'out_for_delivery', 'delivered', 'cancelled', 'approved', 'rejected', 'payment_rejected', 'preparing', 'in_transit'))",
+                ),
+                (
+                    "payments",
+                    "payments_payment_status_check",
+                    "CHECK(payment_status IN ('pending', 'pending_verification', 'verified', 'rejected', 'payment_due', 'unpaid', 'paid', 'refunded', 'failed'))",
+                ),
+                (
+                    "deliveries",
+                    "deliveries_delivery_status_check",
+                    "CHECK(delivery_status IN ('pending_schedule', 'queued', 'assigned', 'proposed', 'reserved', 'confirmed', 'authorized', 'ready_for_dispatch', 'loading', 'en_route', 'delivered', 'cancelled'))",
+                ),
+            ]
+            for tbl, cname, cdef in pg_constraints:
+                cur.execute(f"ALTER TABLE {tbl} DROP CONSTRAINT IF EXISTS {cname}")
+                cur.execute(f"ALTER TABLE {tbl} ADD CONSTRAINT {cname} {cdef}")
+            cur.execute(
+                "INSERT INTO delivery_settings (setting_key, setting_value) VALUES ('pg_constraints_v1', '1') ON CONFLICT (setting_key) DO UPDATE SET setting_value = '1'"
+            )
 
     # Update CHECK constraint on orders table to support payment verification & dispatch authorization statuses (SQLite only)
     orders_sql = None if _is_postgres() else cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").fetchone()
@@ -1008,7 +1043,7 @@ def init_db():
         )
 
     user_count = cur.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    if user_count == 0:
+    if user_count == 0 and seed_demo:
         users_seed = [
             ("RML-ADM-001", "RML Admin", "admin@rml.com", "09175550100", "Purok 6, Brgy. Antipolo del Sur, Lipa City, Batangas", generate_password_hash("admin123"), "admin"),
             ("RML-DRV-014", "Juan Dela Cruz", "driver@rml.com", "09175550140", "Brgy. Marawoy, Lipa City, Batangas", generate_password_hash("driver123"), "driver"),
@@ -1588,17 +1623,21 @@ def deduct_order_inventory(conn, order_id, actor_id=None, reason_prefix="Order")
         pid = item["product_id"]
         vid = item["variation_id"]
         if vid:
-            conn.execute(
+            upd = conn.execute(
                 "UPDATE product_variations SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
                 (qty, vid, qty),
             )
+            if getattr(upd, "rowcount", 1) == 0:
+                raise ValueError(f"Insufficient stock for {item['product_name']} ({item['variation_name']}).")
             sync_product_from_variations(conn, pid)
             var_note = f" ({item['variation_name']})" if item["variation_name"] else ""
         else:
-            conn.execute(
+            upd = conn.execute(
                 "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
                 (qty, pid, qty),
             )
+            if getattr(upd, "rowcount", 1) == 0:
+                raise ValueError(f"Insufficient stock for {item['product_name']}.")
             var_note = ""
 
         conn.execute(

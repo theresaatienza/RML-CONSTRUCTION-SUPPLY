@@ -3,6 +3,7 @@ from app.services.scheduling_service import (
     get_delivery_setting,
     expire_stale_reservations,
     find_and_reserve_delivery_slot,
+    check_slot_and_resource_conflict,
 )
 from app.services.gps_service import (
     RML_DEPOT_LAT,
@@ -33,6 +34,7 @@ __all__ = [
     "get_delivery_setting",
     "expire_stale_reservations",
     "find_and_reserve_delivery_slot",
+    "check_slot_and_resource_conflict",
     "RML_DEPOT_LAT",
     "RML_DEPOT_LNG",
     "RML_DEPOT_NAME",

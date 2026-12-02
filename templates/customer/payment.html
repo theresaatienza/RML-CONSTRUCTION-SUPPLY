@@ -30,7 +30,7 @@
           {{ item.quantity }} {{ item.unit }} {{ item.name }}{% if not loop.last %}, {% endif %}
         {% endfor %}
       </div>
-      <div class="smaller text-muted">Includes Lipa City delivery fee (&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}) and 12% VAT</div>
+      <div class="smaller text-muted">Includes Lipa City delivery fee (&#8369;{{ "{:,.2f}".format(order.delivery_fee) }})</div>
     </div>
     <div class="text-start text-sm-end">
       <div class="smaller text-muted text-uppercase fw-bold">Total to Pay</div>
@@ -74,6 +74,7 @@
       </p>
       <div class="mt-auto">
         <form method="POST" action="{{ url_for('main.customer_payment', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="to_details">
           <input type="hidden" name="method" value="cash">
           <button type="submit" class="btn btn-rml w-100 py-2 fw-semibold shadow-sm">Choose Cash on Delivery</button>
@@ -94,6 +95,7 @@
       </p>
       <div class="mt-auto">
         <form method="POST" action="{{ url_for('main.customer_payment', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="to_details">
           <input type="hidden" name="method" value="qr">
           <button type="submit" class="btn btn-rml w-100 py-2 fw-semibold shadow-sm">Choose Online QR Payment</button>
@@ -132,6 +134,7 @@
         <p class="text-muted small mb-4">Fields marked * are required. Order recipient details are carried over from checkout.</p>
 
         <form method="POST" action="{{ url_for('main.customer_payment', order_id=order.id) }}" id="detailsForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="review_receipt">
           <input type="hidden" name="method" value="cash">
 
@@ -213,6 +216,7 @@
         <p class="text-muted small mb-4">Enter the details shown on your banking or e-wallet transfer screen.</p>
 
         <form method="POST" action="{{ url_for('main.customer_payment', order_id=order.id) }}" id="detailsForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="review_receipt">
           <input type="hidden" name="method" value="qr">
 
@@ -293,10 +297,6 @@
       <div class="customer-summary-row">
         <span>Delivery Fee</span>
         <span>&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}</span>
-      </div>
-      <div class="customer-summary-row">
-        <span>Estimated VAT (12%)</span>
-        <span>&#8369;{{ "{:,.2f}".format(order.vat_amount) }}</span>
       </div>
       <div class="customer-summary-total">
         <span>Total Due</span>
@@ -404,13 +404,9 @@
             <span>Subtotal</span>
             <span>&#8369;{{ "{:,.2f}".format(order.subtotal) }}</span>
           </div>
-          <div class="d-flex justify-content-between small text-muted mb-1">
+          <div class="d-flex justify-content-between small text-muted mb-2">
             <span>Delivery Fee</span>
             <span>&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}</span>
-          </div>
-          <div class="d-flex justify-content-between small text-muted mb-2">
-            <span>Estimated VAT (12%)</span>
-            <span>&#8369;{{ "{:,.2f}".format(order.vat_amount) }}</span>
           </div>
           <div class="d-flex justify-content-between fw-bold fs-4 pt-2 border-top">
             <span class="text-navy">Amount Due (PHP)</span>
@@ -441,6 +437,7 @@
       </p>
 
       <form method="POST" action="{{ url_for('main.customer_payment', order_id=order.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="confirm_payment">
         <input type="hidden" name="method" value="{{ method }}">
         <button type="submit" class="btn btn-rml w-100 py-2 fw-semibold mb-2 shadow-sm">

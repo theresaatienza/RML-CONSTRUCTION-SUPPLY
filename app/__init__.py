@@ -1,8 +1,49 @@
 import os
+import threading
+import time
 from flask import Flask, session
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 from config import Config
 from app.models import init_db, get_db
 from app.routes import main_bp, verify_bp
+
+csrf = CSRFProtect()
+_EXPIRY_WORKER_STARTED = False
+
+
+def _start_reservation_expiry_worker(flask_app):
+    """Run periodic reservation & unpaid-order expiration in a background daemon thread."""
+    global _EXPIRY_WORKER_STARTED
+    if _EXPIRY_WORKER_STARTED:
+        return
+    # Avoid starting duplicate worker in Werkzeug reloader parent process during local debug
+    if os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes") and os.environ.get("WERKZEUG_RUN_MAIN") not in (None, "true"):
+        return
+    _EXPIRY_WORKER_STARTED = True
+
+    def _loop():
+        from app.services.scheduling_service import expire_stale_reservations
+
+        while True:
+            time.sleep(60)
+            if flask_app.config.get("TESTING"):
+                continue
+            conn = None
+            try:
+                conn = get_db()
+                expire_stale_reservations(conn, force=True)
+            except Exception:
+                flask_app.logger.exception("Error in reservation expiry background worker")
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+    t = threading.Thread(target=_loop, daemon=True, name="rml-expiry-worker")
+    t.start()
 
 
 def create_app(config_class=Config):
@@ -18,15 +59,28 @@ def create_app(config_class=Config):
     flask_app.config["SESSION_COOKIE_HTTPONLY"] = config_class.SESSION_COOKIE_HTTPONLY
     flask_app.config["SESSION_COOKIE_SAMESITE"] = config_class.SESSION_COOKIE_SAMESITE
     flask_app.config["SESSION_COOKIE_SECURE"] = config_class.SESSION_COOKIE_SECURE
+    flask_app.config["MAX_CONTENT_LENGTH"] = getattr(config_class, "MAX_CONTENT_LENGTH", 10 * 1024 * 1024)
     flask_app.config["GOOGLE_CLIENT_ID"] = config_class.GOOGLE_CLIENT_ID
     flask_app.config["GOOGLE_CLIENT_SECRET"] = config_class.GOOGLE_CLIENT_SECRET
     flask_app.config["GOOGLE_REDIRECT_URI"] = config_class.GOOGLE_REDIRECT_URI
 
-    os.makedirs(os.path.dirname(config_class.DATABASE_PATH), exist_ok=True)
-    init_db()
+    if getattr(config_class, "TRUST_PROXY", False):
+        flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=0)
 
+    if getattr(config_class, "AUTO_INIT_DB", False):
+        _db_url = (getattr(config_class, "DATABASE_URL", "") or "").strip()
+        if not (_db_url.startswith("postgres://") or _db_url.startswith("postgresql://")):
+            os.makedirs(os.path.dirname(config_class.DATABASE_PATH), exist_ok=True)
+        init_db(seed_demo=not getattr(config_class, "IS_PRODUCTION", False))
+
+    csrf.init_app(flask_app)
     flask_app.register_blueprint(main_bp)
     flask_app.register_blueprint(verify_bp)
+    if "main.google_auth" in flask_app.view_functions:
+        csrf.exempt(flask_app.view_functions["main.google_auth"])
+
+    if not flask_app.config.get("TESTING"):
+        _start_reservation_expiry_worker(flask_app)
 
     @flask_app.context_processor
     def inject_globals():

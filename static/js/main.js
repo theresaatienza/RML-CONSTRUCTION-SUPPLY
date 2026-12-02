@@ -11,21 +11,25 @@ let driverGpsSimTimer = null;
  */
 function startDriverGps(deliveryId, statusElId) {
   const statusEl = document.getElementById(statusElId);
+  const demoAllowed =
+    window.RML_ALLOW_GPS_SIMULATION === true ||
+    new URLSearchParams(window.location.search).get("demo_gps") === "1";
 
-  // If simulation button or permission denied, start automatic demo simulation
+  // Simulated GPS is only started when explicitly enabled for academic demonstration
   function startSimulation() {
     if (driverGpsSimTimer) clearInterval(driverGpsSimTimer);
     if (statusEl) {
-      statusEl.className = "small text-success fw-semibold";
-      statusEl.textContent = "Live GPS simulation active. Sharing coordinates with dispatch...";
+      statusEl.className = "small text-warning fw-semibold";
+      statusEl.textContent = "Simulated Demo GPS active (not live vehicle coordinates)...";
     }
     // Advance simulation immediately and every 5 seconds
     fetch("/api/gps/simulate/" + deliveryId, { method: "POST" })
       .then((res) => res.json())
       .then((data) => {
         if (data.ok && statusEl) {
+          statusEl.className = "small text-warning fw-semibold";
           statusEl.textContent =
-            "Live GPS active · Lat: " + data.lat.toFixed(4) + ", Lng: " + data.lng.toFixed(4);
+            "Simulated Demo GPS (not live) · Lat: " + data.lat.toFixed(4) + ", Lng: " + data.lng.toFixed(4);
         }
       });
 
@@ -34,8 +38,9 @@ function startDriverGps(deliveryId, statusElId) {
         .then((res) => res.json())
         .then((data) => {
           if (data.ok && statusEl) {
+            statusEl.className = "small text-warning fw-semibold";
             statusEl.textContent =
-              "Live GPS active · Lat: " + data.lat.toFixed(4) + ", Lng: " + data.lng.toFixed(4);
+              "Simulated Demo GPS (not live) · Lat: " + data.lat.toFixed(4) + ", Lng: " + data.lng.toFixed(4);
           }
         })
         .catch(() => {});
@@ -43,7 +48,12 @@ function startDriverGps(deliveryId, statusElId) {
   }
 
   if (!navigator.geolocation) {
-    startSimulation();
+    if (demoAllowed) {
+      startSimulation();
+    } else if (statusEl) {
+      statusEl.className = "small text-danger fw-semibold";
+      statusEl.textContent = "Geolocation is not supported on this browser/device.";
+    }
     return;
   }
 
@@ -94,8 +104,20 @@ function startDriverGps(deliveryId, statusElId) {
       );
     },
     function (err) {
-      // Permission denied or unavailable - gracefully fallback to live simulation
-      startSimulation();
+      if (demoAllowed) {
+        startSimulation();
+        return;
+      }
+      if (statusEl) {
+        statusEl.className = "small text-danger fw-semibold";
+        if (err && err.code === 1) {
+          statusEl.textContent = "Location permission denied. Please allow GPS access in your browser settings.";
+        } else if (err && err.code === 3) {
+          statusEl.textContent = "GPS request timed out. Please retry outdoors or check device location settings.";
+        } else {
+          statusEl.textContent = "GPS location is currently unavailable on this device.";
+        }
+      }
     },
     { timeout: 6000 }
   );

@@ -212,9 +212,7 @@
                     </button>
                   </form>
                 {% elif o.workflow_stage == 'for_scheduling' %}
-                  <button class="btn btn-sm btn-rml fw-semibold" data-bs-toggle="modal" data-bs-target="#orderModal{{ o.id }}">
-                    Schedule &rarr;
-                  </button>
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Needs Fleet Attention</span>
                 {% elif o.workflow_stage == 'ready_for_dispatch' %}
                   {% if o.order_status == 'payment_verified' %}
                     <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=o.id) }}" class="d-inline">
@@ -253,57 +251,6 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
-</div>
-
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-  <div class="d-flex gap-2">
-    <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-rml">
-      <i class="bi bi-truck me-1"></i> Manage Deliveries &amp; Fleet &rarr;
-    </a>
-    <a href="{{ url_for('main.admin_delivery_availability') }}" class="btn btn-outline-dark">
-      <i class="bi bi-calendar2-range me-1"></i> Delivery Availability Rules
-    </a>
-  </div>
-  <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#scheduleOverview">
-    <i class="bi bi-calendar3 me-1"></i> View Existing Fleet Schedules ({{ existing_schedules|length }})
-  </button>
-</div>
-
-<!-- Existing Fleet Schedule Collapse to check conflicts -->
-<div class="collapse mb-4" id="scheduleOverview">
-  <div class="card border-0 shadow-sm p-4">
-    <h6 class="fw-bold mb-3"><i class="bi bi-calendar-check text-rml me-2"></i>Active Delivery Schedule Calendar</h6>
-    <div class="table-responsive">
-      <table class="table table-sm table-bordered align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Date</th>
-            <th>Time Slot</th>
-            <th>Assigned Vehicle</th>
-            <th>Assigned Driver</th>
-            <th>Order Code</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for s in existing_schedules %}
-            <tr>
-              <td class="fw-semibold">{{ s.assigned_date }}</td>
-              <td>{{ s.assigned_time_slot }}</td>
-              <td><span class="badge text-bg-light border">{{ s.truck_code }} ({{ s.plate_number }})</span></td>
-              <td>{{ s.driver_name }}</td>
-              <td class="fw-bold">{{ s.order_code|order_code }}</td>
-              <td><span class="badge badge-instock text-uppercase">{{ s.order_status|replace('_', ' ') }}</span></td>
-            </tr>
-          {% else %}
-            <tr>
-              <td colspan="6" class="text-muted text-center py-2">No active delivery assignments.</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
   </div>
 </div>
 
@@ -494,81 +441,48 @@
             </div>
           {% endif %}
 
-          <!-- Admin Delivery Scheduling & Fleet Assignment (Step 3) -->
-          {% if o.order_status not in ('cancelled', 'rejected', 'delivered', 'out_for_delivery', 'in_transit', 'ready_for_dispatch') %}
-            <div class="card border border-primary-subtle bg-light p-3 mb-3">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0 text-dark">
-                  <i class="bi bi-calendar-event text-rml me-1"></i>
-                  {% if o.assigned_date %}Update Delivery Schedule &amp; Fleet{% else %}Assign Delivery Schedule &amp; Fleet{% endif %}
-                </h6>
+          <!-- Read-Only Delivery Schedule & Fleet Assignment Summary -->
+          <div class="card border bg-light p-3 mb-3 small">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+              <h6 class="fw-bold mb-0 text-dark">
+                <i class="bi bi-calendar-event text-rml me-1"></i> Delivery Schedule &amp; Assigned Fleet
+              </h6>
+              <div class="d-flex align-items-center gap-2">
                 {% if o.schedule_status == 'accepted' %}
                   <span class="badge bg-success-subtle text-success border border-success-subtle">Schedule Confirmed</span>
                 {% elif o.schedule_status == 'proposed' %}
                   <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Proposed to Customer</span>
+                {% elif o.schedule_status == 'expired' %}
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Reservation Expired</span>
+                {% endif %}
+                <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-outline-dark btn-sm py-0 px-2" style="font-size: 0.75rem;">
+                  Manage in Fleet &rarr;
+                </a>
+              </div>
+            </div>
+            <div class="row g-2">
+              <div class="col-sm-6">
+                <strong>Schedule:</strong>
+                {% if o.assigned_date %}
+                  {{ o.assigned_date }} ({{ o.assigned_time_slot or 'Standard Window' }})
+                {% else %}
+                  <span class="text-muted">Unscheduled</span>
                 {% endif %}
               </div>
-              <p class="small text-muted mb-3">
-                Select an available date, time slot, vehicle matching load capacity, and active driver. Overlapping vehicle or driver bookings are blocked automatically.
-              </p>
-
-              <form method="POST" action="{{ url_for('main.admin_order_assign_schedule', order_id=o.id) }}" id="schedForm{{ o.id }}">
-                <div class="row g-2 mb-2">
-                  <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Delivery Date *</label>
-                    <input type="date" name="assigned_date" class="form-control form-control-sm" required
-                           value="{{ o.assigned_date or '' }}">
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Delivery Time Slot *</label>
-                    <select name="assigned_time_slot" class="form-select form-select-sm" required>
-                      <option value="Morning (08:00 - 12:00)" {% if o.assigned_time_slot == 'Morning (08:00 - 12:00)' %}selected{% endif %}>
-                        Morning (08:00 - 12:00)
-                      </option>
-                      <option value="Afternoon (13:00 - 17:00)" {% if o.assigned_time_slot == 'Afternoon (13:00 - 17:00)' %}selected{% endif %}>
-                        Afternoon (13:00 - 17:00)
-                      </option>
-                    </select>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Assign Delivery Vehicle *</label>
-                    <select name="truck_id" class="form-select form-select-sm" required>
-                      <option value="" disabled {% if not d or not d.truck_id %}selected{% endif %}>Choose vehicle...</option>
-                      {% for t in trucks %}
-                        <option value="{{ t.id }}" {% if d and d.truck_id == t.id %}selected{% endif %} {% if t.status == 'maintenance' %}disabled{% endif %}>
-                          {{ t.truck_code }} &middot; {{ vehicle_labels.get(t.vehicle_category, t.vehicle_category|title) }} (Max {{ "{:,.0f}".format(t.max_weight_kg or 0) }} kg){% if t.status == 'maintenance' %} [Maintenance]{% endif %}
-                        </option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small fw-semibold">Assign Driver *</label>
-                    <select name="driver_id" class="form-select form-select-sm" required>
-                      <option value="" disabled {% if not d or not d.driver_id %}selected{% endif %}>Choose driver...</option>
-                      {% for drv in drivers %}
-                        <option value="{{ drv.id }}" {% if d and d.driver_id == drv.id %}selected{% endif %}>
-                          {{ drv.name }} ({{ drv.staff_id }})
-                        </option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                  <div class="col-12 mt-2">
-                    <label class="form-label small fw-semibold">Internal Dispatch Notes</label>
-                    <input type="text" name="approval_notes" class="form-control form-control-sm"
-                           placeholder="e.g. Call site foreman 30 mins prior to arrival"
-                           value="{{ o.approval_notes or '' }}">
-                  </div>
-                </div>
-
-                <div class="d-flex justify-content-end gap-2 mt-3">
-                  <button type="submit" class="btn btn-rml btn-sm fw-semibold">
-                    <i class="bi bi-calendar-check me-1"></i>
-                    {% if o.assigned_date %}Save Schedule &amp; Logistics{% else %}Assign Schedule &amp; Fleet{% endif %}
-                  </button>
-                </div>
-              </form>
+              <div class="col-sm-6">
+                <strong>Assigned Driver:</strong> {{ d.driver_name if d and d.driver_name else 'Unassigned' }}<br>
+                <strong>Assigned Vehicle:</strong>
+                {% if d and d.truck_code %}
+                  {{ d.truck_code }}{% if d.truck_category %} &middot; {{ vehicle_labels.get(d.truck_category, d.truck_category|title) }}{% endif %}
+                {% else %}
+                  Unassigned
+                {% endif %}
+              </div>
+              {% if o.approval_notes %}
+                <div class="col-12 text-muted"><strong>Notes:</strong> {{ o.approval_notes }}</div>
+              {% endif %}
             </div>
-          {% endif %}
+          </div>
 
           <!-- Admin Cancel Order Section -->
           {% set is_cancellable = o.order_status not in ('out_for_delivery', 'in_transit', 'delivered', 'cancelled', 'rejected') %}
@@ -604,12 +518,6 @@
             <a href="{{ url_for('main.order_invoice', order_id=o.id) }}" class="btn btn-outline-secondary btn-sm" target="_blank">
               <i class="bi bi-receipt me-1"></i> View Invoice
             </a>
-            {% if is_cancellable %}
-              <button type="button" class="btn btn-outline-danger btn-sm ms-2 fw-semibold"
-                      onclick="triggerAdminCancelModal({{ o.id }}, '{{ o.order_code|order_code }}', '{{ o.customer_name }}', '{{ o.order_status }}')">
-                <i class="bi bi-x-circle me-1"></i> Cancel Order
-              </button>
-            {% endif %}
           </div>
           <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
         </div>

@@ -16,11 +16,12 @@ The system provides three role-isolated operational portals within a single Flas
 
 ## Technologies Used
 
-- **Backend:** Python 3, Flask, Werkzeug Security, Google Auth (`google-auth`)
-- **Database:** SQLite3 (`database/rml_database.db` active runtime store; reference MySQL GPS DDL in `database/schema_gps_tracking.sql`)
-- **Frontend:** HTML5 (Jinja2 Templates), CSS3, Bootstrap 5.3, Bootstrap Icons, Vanilla JavaScript
+- **Backend:** Python 3, Flask, Flask-WTF (CSRF), Werkzeug Security, Google Auth (`google-auth`)
+- **Database:** Supabase PostgreSQL (production via `DATABASE_URL` & `psycopg2-binary`), SQLite3 (optional local dev/test fallback)
+- **Frontend:** HTML5 (Jinja2 Templates), CSS3, Bootstrap 5.3, Bootstrap Icons, JavaScript
 - **Mapping & Routing:** OpenStreetMap, Leaflet.js, Browser Geolocation API, Open Source Routing Machine (OSRM)
-- **Image Processing:** Pillow
+- **Server & Hosting:** Gunicorn WSGI (`wsgi:app`) on Render
+- **Image & PDF Processing:** Pillow, fpdf2
 
 ---
 
@@ -51,13 +52,13 @@ RML_Construction_Supply/
 │       └── helpers.py              # Input validators, order code formatting, image URL normalization
 ├── templates/                      # Jinja2 HTML templates (admin/, auth/, customer/, driver/)
 ├── static/                         # Static assets (css/, js/, images/, images/products/)
-├── database/                       # Runtime database (gitignored) & SQL schema reference
+├── database/                       # Local SQLite dev database (gitignored) & backups
 ├── tests/                          # Automated unit and integration test suites
 ├── scripts/                        # Maintenance utilities (schema inspection, catalog check, lock reset)
 ├── docs/design_mockups/            # High-fidelity UI reference mockups
-├── gps_tracking/                   # Standalone PHP/MySQL GPS reference scripts
 ├── config.py                       # Centralized environment and Flask configuration
-├── run.py                          # Application entry point
+├── run.py                          # Local development entry point
+├── wsgi.py                         # Production WSGI entry point (Gunicorn)
 ├── run_app.bat                     # Windows startup helper script
 ├── requirements.txt                # Python dependencies
 ├── .env.example                    # Environment configuration template
@@ -93,40 +94,54 @@ Copy-Item .env.example .env
 ```
 
 Available settings in `.env`:
-- `FLASK_SECRET_KEY` — Secret key used to sign Flask session cookies (set a strong random string in production).
-- `DATABASE_PATH` — Optional custom path to the SQLite database file (defaults to `database/rml_database.db`).
-- `GOOGLE_CLIENT_ID` — Optional Google OAuth 2.0 Web Client ID to enable *Continue with Google* on customer sign-in.
+- `FLASK_ENV` — `development` locally, `production` on Render.
+- `FLASK_DEBUG` — `1` locally if desired, `0` in production.
+- `AUTO_INIT_DB` — `1` locally for SQLite auto-setup, **`0` in production** so existing Supabase PostgreSQL records/schema are never altered on startup.
+- `FLASK_SECRET_KEY` — Secret key used to sign Flask session cookies (required strong 16+ char random string in production).
+- `SESSION_COOKIE_SECURE` — `0` for HTTP local dev, `1` (default in production) for HTTPS.
+- `TRUST_PROXY` — Set to `1` behind a single reverse proxy (e.g. Render).
+- `MAX_CONTENT_LENGTH_MB` — Maximum request payload size in MB (default: `10`).
+- `DATABASE_URL` — Required PostgreSQL connection URI in production (Supabase).
+- `DATABASE_PATH` — Optional local SQLite path when `DATABASE_URL` is unset in development (defaults to `database/rml_database.db`).
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` — Google OAuth 2.0 Web Client credentials and callback URI (`https://<your-domain>/auth/google/callback` in production).
 
 ---
 
 ## Database Setup Instructions
 
-The application initializes and migrates its database automatically on startup via `init_db()` in `app/models/database.py`:
+In **local development** (`AUTO_INIT_DB=1`), `init_db()` in `app/models/database.py` initializes missing SQLite tables, settings, and demo/catalog data. In **production** (`FLASK_ENV=production`), `AUTO_INIT_DB` defaults to `0` and demo-account creation is disabled so the live Supabase PostgreSQL database is never modified on startup.
 
-1. Ensure the `database/` directory is writable.
-2. When `run.py` starts, missing tables, columns, delivery settings, and the official 57-product RML hardware catalog (`app/models/catalog_data.py`) are created and synchronized automatically while preserving existing orders, users, and stock records.
-3. Optional maintenance scripts can be run from the project root:
-   - Inspect database tables and row counts: `python scripts/inspect_schema.py`
-   - Verify database catalog alignment: `python scripts/verify_catalog.py`
-   - Reset temporary login rate-limit locks: `python scripts/reset_account_locks.py`
+Optional maintenance scripts (run intentionally from the project root):
+- Inspect database tables and row counts: `python scripts/inspect_schema.py`
+- Verify database catalog alignment: `python scripts/verify_catalog.py`
+- Reset temporary login rate-limit locks: `python scripts/reset_account_locks.py`
 
 ---
 
 ## Running the Flask Application
 
-Activate the virtual environment from the project root directory and run `run.py` (which replaced the legacy `app.py` entry point when `app/` became a Python package):
-
+### Local Development
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python run.py
 ```
 
-*(Alternatively, run via Flask CLI with `python -m flask run`, or on Windows launch `.\run_app.bat`.)*
-
 The server starts on `http://127.0.0.1:5000`:
 - **Customer Portal / Landing:** `http://127.0.0.1:5000/`
 - **Admin Console Sign-In:** `http://127.0.0.1:5000/admin/login`
 - **Driver Portal Sign-In:** `http://127.0.0.1:5000/driver/login`
+
+### Production Deployment (Render)
+Use the single-worker Gunicorn command (required so the in-process reservation expiry worker runs once without duplicate inventory restoration):
+
+```bash
+gunicorn -w 1 --threads 8 --timeout 120 -b 0.0.0.0:$PORT wsgi:app
+```
+
+### Known Limitations
+- **HTTPS required on mobile devices:** Browser `getUserMedia` (Camera / Face Recognition / ID OCR) and `navigator.geolocation` (Driver GPS) require HTTPS in production (or `127.0.0.1` locally).
+- **Client-side ID OCR:** Step 1 OCR extracts text in the browser; `id_verified = 1` indicates workflow completion rather than government-database authenticity verification.
+- **Simulated GPS:** Disabled by default; only available when explicitly enabled for demo (`?demo_gps=1` or `window.RML_ALLOW_GPS_SIMULATION = true`).
 
 ---
 

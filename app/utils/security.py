@@ -49,30 +49,27 @@ def login_required(role=None):
 
             user_role = live_user["role"]
             if role:
-                if role in ("admin", "staff"):
-                    if user_role not in ("admin", "staff"):
+                allowed_roles = (
+                    set(role) if isinstance(role, (list, tuple, set)) else
+                    ({"admin", "staff"} if role in ("admin", "staff") else {role})
+                )
+                if user_role not in allowed_roles:
+                    if allowed_roles == {"admin", "staff"}:
                         flash("Access denied. Restricted to authorized administrators.", "danger")
-                        if user_role == "customer":
-                            return redirect(url_for("main.customer_dashboard"))
-                        elif user_role == "driver":
-                            return redirect(url_for("main.driver_dashboard"))
-                        return redirect(url_for("main.admin_login"))
-                elif role == "driver":
-                    if user_role != "driver":
+                        target = url_for("main.admin_login")
+                    elif allowed_roles == {"driver"}:
                         flash("Access denied. Restricted to delivery drivers.", "danger")
-                        if user_role == "customer":
-                            return redirect(url_for("main.customer_dashboard"))
-                        elif user_role in ("admin", "staff"):
-                            return redirect(url_for("main.admin_dashboard"))
-                        return redirect(url_for("main.driver_login"))
-                elif role == "customer":
-                    if user_role != "customer":
-                        flash("Please access customer features from an authorized customer session.", "warning")
-                        if user_role in ("admin", "staff"):
-                            return redirect(url_for("main.admin_dashboard"))
-                        elif user_role == "driver":
-                            return redirect(url_for("main.driver_dashboard"))
-                        return redirect(url_for("main.login"))
+                        target = url_for("main.driver_login")
+                    else:
+                        flash("Access denied. Insufficient permissions for this resource.", "danger")
+                        target = url_for("main.login")
+                    if user_role == "customer":
+                        return redirect(url_for("main.customer_dashboard"))
+                    elif user_role == "driver":
+                        return redirect(url_for("main.driver_dashboard"))
+                    elif user_role in ("admin", "staff"):
+                        return redirect(url_for("main.admin_dashboard"))
+                    return redirect(target)
             return f(*args, **kwargs)
         return wrapped
     return decorator

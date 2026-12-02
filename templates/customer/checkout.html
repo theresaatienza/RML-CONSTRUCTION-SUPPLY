@@ -14,7 +14,9 @@
   <p class="customer-portal-subtitle">Confirm your delivery site address, review your automatically matched RML fleet vehicle, and verify distance-based shipping.</p>
 </div>
 
-<form method="POST" action="{{ url_for('main.customer_checkout') }}" id="checkoutForm">
+<form method="POST" action="{{ url_for('main.customer_checkout') }}" id="checkoutForm"
+      onsubmit="const btn=document.getElementById('checkoutSubmitBtn'); if(btn){btn.disabled=true; btn.innerText='Submitting Order...';}">
+  <input type="hidden" name="checkout_token" value="{{ checkout_token }}">
   <div class="row g-4">
     <!-- Left Column: Shipping, Site Details & Suitable Delivery Vehicles -->
     <div class="col-lg-7">
@@ -196,11 +198,6 @@
           <span class="fw-bold text-dark" id="summaryShippingFee">&#8369;{{ "{:,.2f}".format(delivery_fee) }}</span>
         </div>
 
-        <div class="customer-summary-row">
-          <span>Estimated Tax (12% VAT)</span>
-          <span class="fw-bold text-dark" id="summaryVat">&#8369;{{ "{:,.2f}".format(vat_amount) }}</span>
-        </div>
-
         <div class="customer-summary-row total">
           <span>Final Order Total</span>
           <span class="text-rml" id="summaryTotal">&#8369;{{ "{:,.2f}".format(total_amount) }}</span>
@@ -247,7 +244,8 @@
         document.getElementById("liveDistanceLabel").textContent = Number(data.distance_km).toFixed(2) + " km";
         document.getElementById("summaryDistanceKm").textContent = Number(data.distance_km).toFixed(2) + " km";
         document.getElementById("summaryShippingFee").textContent = formatPeso(data.delivery_fee);
-        document.getElementById("summaryVat").textContent = formatPeso(data.vat_amount);
+        var vatEl = document.getElementById("summaryVat");
+        if (vatEl) vatEl.textContent = formatPeso(data.vat_amount || 0);
         document.getElementById("summaryTotal").textContent = formatPeso(data.total_amount);
 
         const alertEl = document.getElementById("unschedulableAlert");

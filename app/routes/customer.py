@@ -2,6 +2,7 @@ from datetime import datetime
 import io
 import random
 import re
+import uuid
 from flask import flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -15,10 +16,12 @@ from app.models import (
 from app.routes import main_bp
 from app.services import (
     VEHICLE_CATEGORY_LABELS,
+    check_slot_and_resource_conflict,
     expire_stale_reservations,
     find_and_reserve_delivery_slot,
     get_customer_cart_details,
 )
+from app.services.scheduling_service import acquire_scheduling_lock
 from app.utils import (
     clean_order_code,
     extract_first_name,
@@ -755,6 +758,14 @@ def api_shipping_quote():
 @login_required("customer")
 def customer_checkout():
     user_id = session.get("user_id")
+    if request.method == "POST":
+        submitted_token = request.form.get("checkout_token")
+        if submitted_token is not None:
+            expected_token = session.get("checkout_token")
+            if not expected_token or submitted_token != expected_token:
+                flash("Your order was already submitted or your checkout session expired. Please check your orders.", "info")
+                return redirect(url_for("main.customer_orders"))
+
     conn = get_db()
     user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     default_addr = (user["address"] if user and user["address"] else "Lipa City, Batangas")
@@ -795,6 +806,8 @@ def customer_checkout():
         return redirect(url_for("main.customer_cart"))
 
     def _render_checkout():
+        if not session.get("checkout_token"):
+            session["checkout_token"] = uuid.uuid4().hex
         return render_template(
             "customer/checkout.html",
             cart_items=cart_items,
@@ -811,6 +824,7 @@ def customer_checkout():
             can_schedule=cart_data["can_schedule"],
             unschedulable_reason=cart_data["unschedulable_reason"],
             ineligible_reasons=cart_data["delivery_eval"]["ineligible_reasons"],
+            checkout_token=session["checkout_token"],
         )
 
     if request.method == "POST":
@@ -855,7 +869,11 @@ def customer_checkout():
         chosen_category = chosen_method["category_key"]
         distance_info = cart_data["delivery_eval"]["distance_info"]
         delivery_fee = round(float(chosen_method["shipping_fee"]), 2)
-        total_amount = round(subtotal + delivery_fee + vat_amount, 2)
+        vat_amount = 0.00
+        total_amount = round(subtotal + delivery_fee, 2)
+
+        # Serialize concurrent checkout reservations & inventory deductions
+        acquire_scheduling_lock(conn)
 
         # Automatic Delivery Availability & Suitable Vehicle Proposal
         proposed_slot = find_and_reserve_delivery_slot(
@@ -989,6 +1007,7 @@ def customer_checkout():
 
             cur.execute("DELETE FROM cart_items WHERE user_id = ?", (user_id,))
             session.pop("cart", None)
+            session.pop("checkout_token", None)
 
             conn.commit()
             conn.close()
@@ -1009,6 +1028,7 @@ def customer_checkout():
 def customer_order_confirmation(order_id):
     """Post-checkout confirmation view displaying submitted order details and waiting notice."""
     conn = get_db()
+    expire_stale_reservations(conn)
     order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     if not order:
         conn.close()
@@ -1056,6 +1076,7 @@ def customer_payment(order_id):
     """Multi-step payment flow matching high-fidelity mockups.
     Enforces that payment cannot be accessed until schedule is approved by customer."""
     conn = get_db()
+    expire_stale_reservations(conn)
     order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     if not order:
         conn.close()
@@ -1165,6 +1186,14 @@ def customer_payment(order_id):
                     (order_id, method, ref, note, payer_name, bank_used, order["total_amount"], new_payment_status),
                 )
 
+            conn.execute(
+                """
+                INSERT INTO payment_attempts (order_id, method, reference_number, payer_name, bank_used, receipt_note, amount, attempt_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (order_id, method, ref, payer_name, bank_used, note, order["total_amount"], new_payment_status),
+            )
+
             # Move order status to pending_payment_verification
             conn.execute(
                 """
@@ -1255,7 +1284,7 @@ def customer_accept_schedule(order_id):
     if order["reservation_expires_at"]:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if order["reservation_expires_at"] <= now_str:
-            expire_stale_reservations(conn)
+            expire_stale_reservations(conn, force=True)
             conn.close()
             flash("Your schedule reservation has expired. The reserved delivery slot has been released.", "warning")
             return redirect(url_for("main.customer_orders"))
@@ -1482,6 +1511,7 @@ def customer_support():
 def _fetch_invoice_context(order_id):
     """Fetch order, customer, items, payment, and delivery for an invoice, enforcing access control."""
     conn = get_db()
+    expire_stale_reservations(conn)
     order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     if not order:
         conn.close()
@@ -1646,7 +1676,6 @@ def order_invoice_pdf(order_id):
     for lbl, val, bold in [
         ("Subtotal:", f"PHP {float(order['subtotal']):,.2f}", False),
         ("Delivery & Logistics Fee:", f"PHP {float(order['delivery_fee']):,.2f}", False),
-        ("Value Added Tax (12% VAT):", f"PHP {float(order['vat_amount']):,.2f}", False),
         ("Total Amount Due:", f"PHP {float(order['total_amount']):,.2f}", True),
     ]:
         pdf.set_x(115)

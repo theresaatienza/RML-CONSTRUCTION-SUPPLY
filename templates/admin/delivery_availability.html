@@ -8,7 +8,7 @@
     <div>
       <div class="text-muted small">Ops Console &middot; Logistics &amp; Fleet</div>
       <h2 class="fw-bold mb-1">Delivery Availability &amp; Capacity</h2>
-      <p class="text-muted small mb-0">Configure available delivery windows, truck capacity per slot, driver availability, and booking rules to prevent overbooking.</p>
+      <p class="text-muted small mb-0">Configure delivery windows, multi-vehicle fleet capacity (motorcycles, pickups, vans, and heavy trucks), driver availability, and booking rules to prevent overbooking.</p>
     </div>
     <div class="rml-avail-header__actions">
       <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">
@@ -74,7 +74,7 @@
         <div class="rml-avail-kpi-label">Fleet Ready</div>
         <div class="rml-avail-kpi-value">{{ metrics.active_trucks }}/{{ metrics.total_trucks }} <span class="fs-6 text-muted fw-normal">Vehicles</span></div>
         <div class="rml-avail-kpi-sub">
-          {{ metrics.active_motorcycles or 0 }} Moto &middot; {{ metrics.active_four_wheel or 0 }} Trucks &middot; {{ metrics.active_drivers }} Drivers
+          {{ metrics.active_motorcycles or 0 }} Moto &middot; {{ metrics.active_pickups or 0 }} Pickup &middot; {{ metrics.active_l300 or 0 }} Van &middot; {{ metrics.active_heavy_trucks or 0 }} Heavy &middot; {{ metrics.active_drivers }} Drivers
         </div>
       </div>
       <div class="rml-avail-kpi-icon bg-warning bg-opacity-10 text-warning-emphasis">
@@ -88,7 +88,7 @@
     <div class="rml-avail-panel__top">
       <div>
         <h5 class="fw-bold mb-1"><i class="bi bi-calendar2-week text-rml me-2"></i>Configured Delivery Schedule Windows</h5>
-        <p class="text-muted small mb-0">Automatic schedule proposals select the earliest open window with available truck capacity and active drivers.</p>
+        <p class="text-muted small mb-0">Automatic schedule proposals select the earliest open window with a suitable vehicle (by order weight, dimensions, and quantity) and an active driver.</p>
       </div>
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <span class="rml-avail-status-badge rml-avail-status-badge--available"><i class="bi bi-check-circle-fill"></i> Available</span>
@@ -166,11 +166,16 @@
           <!-- MIDDLE SECTION: Availability Information -->
           <div class="rml-avail-card__metrics">
             <div class="rml-avail-stat">
-              <span class="rml-avail-stat__label">Truck Capacity</span>
+              <span class="rml-avail-stat__label">Fleet Capacity</span>
               <span class="rml-avail-stat__value">
                 {{ slot.max_capacity }}
-                <span class="rml-avail-stat__unit">{{ 'truck' if slot.max_capacity == 1 else 'trucks' }}</span>
+                <span class="rml-avail-stat__unit">{{ 'vehicle' if slot.max_capacity == 1 else 'vehicles' }}</span>
               </span>
+              {% if slot.is_available %}
+                <div class="smaller text-muted">
+                  {{ slot.free_by_cat.motorcycle or 0 }} Moto &middot; {{ slot.free_by_cat.pickup or 0 }} Pickup &middot; {{ slot.free_by_cat.l300 or 0 }} Van &middot; {{ slot.free_by_cat.heavy_truck or 0 }} Heavy
+                </div>
+              {% endif %}
             </div>
 
             <div class="rml-avail-stat">
@@ -192,7 +197,7 @@
             </div>
 
             <div class="rml-avail-stat">
-              <span class="rml-avail-stat__label">Available Slots</span>
+              <span class="rml-avail-stat__label">Open Capacity</span>
               <span class="rml-avail-stat__value {% if slot.is_available and slot.remaining > 0 %}text-success{% elif not slot.is_available %}text-muted{% else %}text-secondary{% endif %}">
                 {% if not slot.is_available %}
                   0 <span class="rml-avail-stat__unit">closed</span>
@@ -200,6 +205,9 @@
                   {{ slot.remaining }} <span class="rml-avail-stat__unit">open</span>
                 {% endif %}
               </span>
+              {% if slot.is_available %}
+                <div class="smaller text-muted">{{ slot.free_drivers_count }} {{ 'driver' if slot.free_drivers_count == 1 else 'drivers' }} free</div>
+              {% endif %}
             </div>
 
             <div class="rml-avail-stat">
@@ -434,7 +442,7 @@
                   <tr>
                     <th>Order</th>
                     <th>Customer</th>
-                    <th>Assigned Truck</th>
+                    <th>Assigned Vehicle</th>
                     <th>Assigned Driver</th>
                     <th>Status</th>
                     <th>Amount</th>
@@ -445,7 +453,10 @@
                     <tr>
                       <td class="fw-bold">{{ b.order_code|order_code }}</td>
                       <td>{{ b.customer_name }}</td>
-                      <td><span class="badge text-bg-light border">{{ b.truck_code or 'Pending Vehicle' }} ({{ b.plate_number or 'N/A' }})</span></td>
+                      <td>
+                        <span class="badge text-bg-light border">{{ b.truck_code or 'Pending Vehicle' }} ({{ b.plate_number or 'N/A' }})</span>
+                        {% if b.vehicle_category %}<span class="smaller text-muted ms-1">{{ vehicle_labels.get(b.vehicle_category, b.vehicle_category) }}</span>{% endif %}
+                      </td>
                       <td>{{ b.driver_name or 'Unassigned' }}</td>
                       <td><span class="badge bg-secondary text-uppercase">{{ b.order_status|replace('_', ' ') }}</span></td>
                       <td class="fw-semibold">&#8369;{{ "{:,.2f}".format(b.total_amount) }}</td>
@@ -478,13 +489,19 @@
           <div class="mb-3">
             <label class="form-label small fw-semibold">Customer Reservation Expiration Timeout (Hours) *</label>
             <input type="number" name="reservation_timeout_hours" class="form-control" min="1" max="168" required value="{{ settings.reservation_timeout_hours }}">
-            <small class="text-muted">If a customer does not accept their proposed schedule within this window, the slot and truck reservation is automatically released.</small>
+            <small class="text-muted">If a customer does not accept their proposed schedule within this window, the slot and vehicle reservation is automatically released.</small>
           </div>
 
           <div class="mb-3">
-            <label class="form-label small fw-semibold">Default Slot Capacity (Trucks per window) *</label>
+            <label class="form-label small fw-semibold">Unpaid Confirmed-Order Timeout (Hours) *</label>
+            <input type="number" name="payment_timeout_hours" class="form-control" min="0" max="168" required value="{{ settings.payment_timeout_hours }}">
+            <small class="text-muted">Hours allowed to submit payment after accepting a schedule (0 = disabled).</small>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Default Slot Capacity (Vehicles per window) *</label>
             <input type="number" name="default_slot_capacity" class="form-control" min="1" max="20" required value="{{ settings.default_slot_capacity }}">
-            <small class="text-muted">The baseline capacity applied to unconfigured schedule slots.</small>
+            <small class="text-muted">The baseline vehicle capacity applied to unconfigured schedule slots.</small>
           </div>
 
           <div class="mb-3">
@@ -519,14 +536,29 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body p-4">
-          <p class="small text-muted">Generate availability records for future dates that do not yet have specific entries. Existing customized records will be preserved.</p>
+          <p class="small text-muted mb-2">Generate availability records for future dates using your registered operational fleet:</p>
+          <div class="alert alert-light border small mb-3">
+            <strong>Registered Fleet ({{ metrics.active_trucks }} Operational):</strong>
+            {{ metrics.active_motorcycles or 0 }} Motorcycles &middot;
+            {{ metrics.active_pickups or 0 }} Pickup &middot;
+            {{ metrics.active_l300 or 0 }} L300 Van &middot;
+            {{ metrics.active_heavy_trucks or 0 }} Heavy Trucks
+            <div class="smaller text-muted mt-1">Active Drivers: {{ metrics.active_drivers }} (caps simultaneous dispatches per window)</div>
+          </div>
           <div class="mb-3">
             <label class="form-label small fw-semibold">Days to Populate Forward *</label>
             <input type="number" name="days_ahead" class="form-control" min="7" max="60" value="14" required>
           </div>
-          <div class="mb-0">
-            <label class="form-label small fw-semibold">Default Slot Capacity *</label>
-            <input type="number" name="default_capacity" class="form-control" min="1" max="20" value="{{ settings.default_slot_capacity }}" required>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Slot Vehicle Capacity *</label>
+            <input type="number" name="default_capacity" class="form-control" min="1" max="50" value="{{ metrics.active_trucks or 1 }}" required>
+            <small class="text-muted">Pre-filled with your {{ metrics.active_trucks }} operational fleet vehicles.</small>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="sync_existing" value="1" id="syncExistingSlots">
+            <label class="form-check-label small" for="syncExistingSlots">
+              Also update existing slots to match this registered fleet capacity
+            </label>
           </div>
         </div>
         <div class="modal-footer">

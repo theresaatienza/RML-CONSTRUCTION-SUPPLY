@@ -105,10 +105,6 @@
             <td class="text-muted">Delivery &amp; Logistics Fee:</td>
             <td class="text-end fw-semibold">&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}</td>
           </tr>
-          <tr>
-            <td class="text-muted">Value Added Tax (12% VAT):</td>
-            <td class="text-end fw-semibold">&#8369;{{ "{:,.2f}".format(order.vat_amount) }}</td>
-          </tr>
           <tr class="border-top border-dark">
             <td class="fs-5 fw-bold">Total Amount Due:</td>
             <td class="fs-5 fw-bold text-end text-rml">&#8369;{{ "{:,.2f}".format(order.total_amount) }}</td>

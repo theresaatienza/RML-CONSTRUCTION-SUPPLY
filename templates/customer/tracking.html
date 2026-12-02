@@ -355,8 +355,8 @@
               <span>&#8369;{{ "{:,.2f}".format(order.subtotal) }}</span>
             </div>
             <div class="d-flex justify-content-between smaller text-muted mb-2">
-              <span>Delivery &amp; Tax (12% VAT)</span>
-              <span>&#8369;{{ "{:,.2f}".format(order.delivery_fee + order.vat_amount) }}</span>
+              <span>Delivery Fee</span>
+              <span>&#8369;{{ "{:,.2f}".format(order.delivery_fee) }}</span>
             </div>
             <div class="d-flex justify-content-between fw-bold fs-5 pt-2 border-top" style="border-color: #DDE5EC !important;">
               <span class="text-navy">Total Amount</span>

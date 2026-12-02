@@ -3,9 +3,15 @@
 
 {% block content %}
 <div class="mb-3">
-  <a href="{{ url_for('main.driver_schedule') }}" class="small text-decoration-none text-muted">
-    &larr; Back to my daily schedule
-  </a>
+  {% if current_user and current_user.role in ('admin', 'staff') %}
+    <a href="{{ url_for('main.admin_deliveries') }}" class="small text-decoration-none text-muted">
+      &larr; Back to Drivers &amp; Deliveries
+    </a>
+  {% else %}
+    <a href="{{ url_for('main.driver_schedule') }}" class="small text-decoration-none text-muted">
+      &larr; Back to my daily schedule
+    </a>
+  {% endif %}
 </div>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
@@ -290,6 +296,13 @@
             <input type="hidden" name="action" value="confirm_cash_payment">
 
             <div class="mb-3">
+              <label class="form-label small fw-semibold">Collected Cash Amount (&#8369;) *</label>
+              <input type="number" step="0.01" min="0.01" name="collected_amount" class="form-control form-control-sm fw-bold"
+                     value="{{ '{:.2f}'.format(payment.amount or delivery.order_total) }}" required>
+              <small class="text-muted">Must match exact amount due: &#8369;{{ "{:,.2f}".format(payment.amount or delivery.order_total) }}</small>
+            </div>
+
+            <div class="mb-3">
               <label class="form-label small fw-semibold">Collection Notes (Optional)</label>
               <input type="text" name="payment_notes" class="form-control form-control-sm" placeholder="e.g. Received exact cash amount from customer on-site">
             </div>
@@ -405,8 +418,20 @@
         </form>
       {% endif %}
 
-      <div class="mt-4 pt-3 border-top small text-muted">
-        <i class="bi bi-telephone me-1"></i> <strong>Unable to complete delivery?</strong> Call Ana Garcia &middot; 0917 555 0140 for missing recipients, route diversions, or site access issues.
+      <div class="mt-4 pt-3 border-top small">
+        <div class="p-3 rounded border bg-light">
+          <div class="fw-bold text-dark mb-1">
+            <i class="bi bi-telephone-fill text-rml me-1"></i> Unable to complete delivery?
+          </div>
+          <div class="text-muted mb-2">
+            Contact <strong class="text-dark">Romel Libres</strong> for missing recipients, route diversions, or site access issues.
+          </div>
+          <div class="d-flex flex-column gap-1">
+            <div><span class="text-muted">Telephone:</span> <a href="tel:0437023162" class="fw-semibold text-decoration-none text-dark">(043) 702-3162</a></div>
+            <div><span class="text-muted">Mobile:</span> <a href="tel:+639158580937" class="fw-semibold text-decoration-none text-dark">+63 915 858 0937</a></div>
+            <div><span class="text-muted">Mobile:</span> <a href="tel:+639199457111" class="fw-semibold text-decoration-none text-dark">+63 919 945 7111</a></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -280,24 +280,44 @@ h1, h2, h3, h4, h5, h6,
   min-width: 0;
 }
 
-@media (max-width: 991.98px) {
-  .rml-sidebar {
-    width: 210px;
-    flex: 0 0 210px;
-  }
-
-  .rml-sidebar + main {
-    max-width: calc(100% - 210px);
-  }
+.rml-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 1040;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }
 
-@media (max-width: 767.98px) {
+.rml-drawer-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.rml-drawer-open {
+  overflow: hidden;
+}
+
+@media (max-width: 991.98px) {
   .rml-sidebar {
-    width: 100%;
-    flex: 0 0 100%;
-    min-height: auto;
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(280px, 84vw);
+    max-width: 280px;
+    height: 100vh;
+    min-height: 100vh;
+    z-index: 1050;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 4px 0 24px rgba(15, 23, 42, 0.28);
+  }
+
+  .rml-sidebar.is-open {
+    transform: translateX(0);
   }
 
   .rml-sidebar + main {
@@ -5516,4 +5536,197 @@ html {
     flex: 1 1 auto;
     padding: 0 14px;
   }
+}
+
+
+/* =========================================================================
+   GLOBAL ADAPTIVE & RESPONSIVE LAYER (320px to Ultrawide, Portrait/Landscape)
+   ========================================================================= */
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.rml-brand-title {
+  font-size: clamp(0.88rem, 2.2vw, 1.08rem);
+  max-width: clamp(135px, 42vw, 320px);
+}
+
+main {
+  min-width: 0;
+}
+
+main h1,
+.customer-portal-title {
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+}
+
+main h2 {
+  font-size: clamp(1.2rem, 2.1vw, 1.6rem);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}
+
+#enrollFaceVideo,
+#enrollFaceSnapshot,
+#faceLoginVideo {
+  max-width: 100%;
+  width: 100%;
+  height: auto !important;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+@media (min-width: 1600px) {
+  .rml-sidebar {
+    width: 260px;
+    flex: 0 0 260px;
+  }
+
+  .rml-sidebar + main {
+    max-width: calc(100% - 260px);
+  }
+
+  .rml-sidebar + main > *:not(.modal) {
+    max-width: 1680px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .rml-map {
+    height: clamp(220px, 42vh, 340px) !important;
+  }
+
+  .nav-pills {
+    flex-wrap: wrap !important;
+  }
+
+  .nav-pills .nav-item {
+    flex: 1 1 auto;
+  }
+
+  .table td,
+  .table th {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.82rem;
+  }
+
+  .modal-dialog {
+    margin: 0.5rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .navbar .btn-sm {
+    padding: 0.25rem 0.45rem;
+    font-size: 0.78rem;
+  }
+
+  .card {
+    border-radius: 10px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .rml-map {
+    height: 220px !important;
+  }
+
+  #enrollFaceVideo,
+  #faceLoginVideo {
+    max-height: 200px !important;
+  }
+}
+
+/* Stage 2 QA: Landing navbar fit on narrow viewports (320px - 575px) */
+@media (max-width: 575.98px) {
+  .rml-store-nav-inner {
+    padding-left: 12px;
+    padding-right: 12px;
+    gap: 8px;
+  }
+
+  .rml-store-brand {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 8px;
+  }
+
+  .rml-store-brand-text {
+    min-width: 0;
+  }
+
+  .rml-store-brand-name {
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rml-store-nav-actions {
+    gap: 2px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 399.98px) {
+  .rml-store-brand-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .rml-brand-title {
+    max-width: clamp(96px, 32vw, 145px);
+  }
+
+  .navbar .badge.start-100 {
+    transform: translate(-80%, -35%) !important;
+  }
+}
+
+/* Stage 2 QA: Accessible touch targets (< 992px) & keyboard focus states */
+@media (max-width: 991.98px) {
+  #rmlDrawerToggle,
+  #rmlDrawerClose,
+  .navbar .btn-sm,
+  .rml-nav-icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  main .btn:not(table .btn):not(p .btn),
+  main .form-control-sm,
+  main .form-select-sm,
+  main .nav-pills .nav-link,
+  main .nav-tabs .nav-link {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  main a.btn:not(table .btn):not(p .btn),
+  main .nav-pills .nav-link,
+  main .nav-tabs .nav-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #2563EB !important;
+  outline-offset: 2px;
 }

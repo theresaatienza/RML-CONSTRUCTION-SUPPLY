@@ -73,6 +73,7 @@
               action="{{ url_for('main.login', next=request.args.get('next')) if request.args.get('next') else url_for('main.login') }}"
               id="customerLoginForm"
               novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="{{ request.args.get('next', '') or request.form.get('next', '') }}">
 
           <!-- Email Address -->
@@ -334,6 +335,7 @@ function showAuthNotice(message) {
 
 // Face Recognition Login
 const LOGIN_FACE_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
+const LOGIN_FACE_MODEL_FALLBACK_URL = "https://unpkg.com/@vladmandic/face-api@1.7.13/model/";
 const LOGIN_IR_CAM_RE = /\b(ir\b|infrared|depth|windows hello|virtual|obs\b|snap camera)/i;
 let loginFaceStream = null;
 let loginFaceModelsLoaded = false;
@@ -392,11 +394,19 @@ async function openFaceLoginModal() {
     try { await video.play(); } catch (_) {}
 
     if (!loginFaceModelsLoaded) {
-      await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(LOGIN_FACE_MODEL_URL),
-        faceapi.nets.faceLandmark68Net.loadFromUri(LOGIN_FACE_MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(LOGIN_FACE_MODEL_URL),
-      ]);
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(LOGIN_FACE_MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(LOGIN_FACE_MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(LOGIN_FACE_MODEL_URL),
+        ]);
+      } catch (_) {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(LOGIN_FACE_MODEL_FALLBACK_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(LOGIN_FACE_MODEL_FALLBACK_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(LOGIN_FACE_MODEL_FALLBACK_URL),
+        ]);
+      }
       loginFaceModelsLoaded = true;
     }
 
@@ -431,7 +441,7 @@ async function performFaceLogin() {
 
   try {
     const detection = await faceapi
-      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 }))
       .withFaceLandmarks()
       .withFaceDescriptor();
 
@@ -441,9 +451,13 @@ async function performFaceLogin() {
       return;
     }
 
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
     const res = await fetch("/api/auth/face-login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfMeta ? csrfMeta.getAttribute("content") : "",
+      },
       body: JSON.stringify({
         descriptor: Array.from(detection.descriptor),
         email: email,

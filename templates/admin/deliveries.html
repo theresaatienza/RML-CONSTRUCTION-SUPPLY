@@ -53,82 +53,8 @@
   </div>
 </div>
 
-<div class="row g-4 mb-4">
-  <!-- Schedule Delivery Form -->
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm p-4 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0"><i class="bi bi-calendar2-plus text-rml me-2"></i>Assign Vehicle &amp; Schedule</h5>
-        <span class="badge bg-light text-dark border">Capacity &amp; Conflict Guard</span>
-      </div>
-      <p class="small text-muted mb-3">Assign an available motorcycle or truck and driver. Overweight or oversized orders cannot be assigned to motorcycles.</p>
-
-      <form method="POST" action="{{ url_for('main.admin_deliveries') }}">
-        <input type="hidden" name="action" value="assign_delivery">
-        <div class="mb-3">
-          <label class="form-label small fw-semibold">Select Order *</label>
-          <select name="order_id" class="form-select" required>
-            {% for o in ready_orders %}
-              <option value="{{ o.id }}">
-                {{ o.order_code|order_code }} &middot; {{ o.customer_name }}
-                {% if o.vehicle_category %}[{{ vehicle_labels.get(o.vehicle_category, o.vehicle_category) }}{% if o.total_weight_kg %} &middot; {{ "{:,.1f}".format(o.total_weight_kg) }} kg{% endif %}]{% endif %}
-                ({{ o.order_status|replace('_', ' ')|title }})
-              </option>
-            {% else %}
-              <option value="" disabled>No orders waiting for delivery scheduling</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="row g-2 mb-3">
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">Delivery Date *</label>
-            <input type="date" name="assigned_date" class="form-control" required>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">Delivery Time Slot *</label>
-            <select name="assigned_time_slot" class="form-select" required>
-              <option value="Morning (08:00 - 12:00)">Morning (08:00 - 12:00)</option>
-              <option value="Afternoon (13:00 - 17:00)">Afternoon (13:00 - 17:00)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="row g-2 mb-4">
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">Select Vehicle (Motorcycle / Truck) *</label>
-            <select name="truck_id" class="form-select" required>
-              <option value="" disabled selected>Choose vehicle...</option>
-              {% for t in trucks %}
-                <option value="{{ t.id }}" {% if t.status == 'maintenance' %}disabled{% endif %}>
-                  {{ t.truck_code }} &middot; {{ vehicle_labels.get(t.vehicle_category, 'Truck') }} (Max {{ "{:,.0f}".format(t.max_weight_kg or 0) }} kg){% if t.status == 'maintenance' %} [Maintenance]{% endif %}
-                </option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">Select Driver *</label>
-            <select name="driver_id" class="form-select" required>
-              <option value="" disabled selected>Choose driver...</option>
-              {% for d in drivers %}
-                <option value="{{ d.id }}">
-                  {{ d.name }} &middot; {{ d.staff_id }}
-                </option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-rml w-100 py-2 fw-semibold" {% if not ready_orders %}disabled{% endif %}>
-          <i class="bi bi-calendar-check me-1"></i> Assign Schedule &amp; Propose to Customer
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Live Fleet GPS Map -->
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm p-4 h-100">
+<!-- Live Fleet GPS Map -->
+<div class="card border-0 shadow-sm p-4 mb-4">
       <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
         <h5 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-rml me-2"></i>Live Fleet GPS</h5>
         <div class="d-flex align-items-center gap-2">
@@ -145,7 +71,7 @@
         <label class="small text-muted fw-semibold">Map View:</label>
         <select id="fleetMapSelector" class="form-select form-select-sm" style="max-width: 280px;">
           <option value="all">Overview: All Active Vehicles</option>
-          {% for d in deliveries %}
+          {% for d in all_deliveries %}
             <option value="{{ d.id }}"
                     data-destlat="{{ d.dest_lat or 13.9535 }}"
                     data-destlng="{{ d.dest_lng or 121.1550 }}"
@@ -162,9 +88,7 @@
         </span>
       </div>
 
-      <div id="admin-gps-map" class="rml-map" style="height: 380px; border-radius: 8px;"></div>
-    </div>
-  </div>
+      <div id="admin-gps-map" class="rml-map" style="height: 360px; border-radius: 8px;"></div>
 </div>
 
 <!-- RML Fleet Vehicles & Capacity Configuration Table -->
@@ -236,10 +160,36 @@
 <!-- Active Deliveries Table -->
 <div class="card border-0 shadow-sm overflow-hidden mb-4">
   <div class="card-header bg-white border-0 py-3">
-    <div class="d-flex justify-content-between align-items-center">
-      <h5 class="fw-bold mb-0">Dispatched &amp; Scheduled Deliveries</h5>
-      <span class="badge bg-light text-dark border">{{ deliveries|length }} total</span>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <h5 class="fw-bold mb-0">Fleet Deliveries &amp; Monitoring</h5>
+      <span class="badge bg-light text-dark border">{{ deliveries|length }} shown</span>
     </div>
+    <ul class="nav nav-pills nav-fill gap-1 small">
+      <li class="nav-item">
+        <a class="nav-link py-1 {% if view_filter == 'confirmed' %}active bg-dark{% else %}text-dark border{% endif %}"
+           href="{{ url_for('main.admin_deliveries', view='confirmed') }}">
+          Confirmed &amp; Active ({{ tab_counts.confirmed }})
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link py-1 {% if view_filter == 'proposed' %}active bg-warning text-dark{% else %}text-dark border{% endif %}"
+           href="{{ url_for('main.admin_deliveries', view='proposed') }}">
+          Temp Reservations ({{ tab_counts.proposed }})
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link py-1 {% if view_filter == 'completed' %}active bg-success{% else %}text-dark border{% endif %}"
+           href="{{ url_for('main.admin_deliveries', view='completed') }}">
+          Completed ({{ tab_counts.completed }})
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link py-1 {% if view_filter == 'all' %}active bg-secondary{% else %}text-dark border{% endif %}"
+           href="{{ url_for('main.admin_deliveries', view='all') }}">
+          All ({{ tab_counts.all }})
+        </a>
+      </li>
+    </ul>
   </div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -303,7 +253,7 @@
               {% endif %}
             </td>
             <td class="text-end">
-              <div class="d-flex justify-content-end align-items-center gap-1">
+              <div class="d-flex justify-content-end align-items-center gap-1 flex-wrap">
                 <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-outline-danger btn-sm fw-semibold" title="Live GPS & Route">
                   <i class="bi bi-geo-alt-fill me-1"></i> Live GPS
                 </a>
@@ -313,6 +263,11 @@
                       <i class="bi bi-send-check me-1"></i> Authorize
                     </button>
                   </form>
+                {% endif %}
+                {% if d.delivery_status not in ('delivered', 'cancelled') and d.order_status not in ('delivered', 'cancelled', 'rejected') %}
+                  <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#reassignModal{{ d.id }}" title="Emergency Driver/Vehicle Reassignment">
+                    <i class="bi bi-arrow-left-right"></i>
+                  </button>
                 {% endif %}
                 <a href="{{ url_for('main.driver_delivery_task', delivery_id=d.id) }}" class="btn btn-outline-dark btn-sm">
                   View Task
@@ -329,6 +284,141 @@
     </table>
   </div>
 </div>
+
+<!-- Resolve Assignment Exception Modals (Outside Table DOM) -->
+{% for o in assignment_exceptions %}
+<div class="modal fade" id="resolveExceptionModal{{ o.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="{{ url_for('main.admin_deliveries') }}" class="modal-content">
+      <input type="hidden" name="action" value="assign_delivery">
+      <input type="hidden" name="order_id" value="{{ o.id }}">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-octagon text-danger me-2"></i>Inspect Exception &middot; {{ o.order_code|order_code }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="alert alert-danger py-2 px-3 small mb-3">
+          <strong>Reason:</strong> {{ o.failure_reason }}
+        </div>
+        <div class="bg-light p-3 rounded border small mb-3">
+          <div><strong>Customer:</strong> {{ o.customer_name }}</div>
+          <div><strong>Address:</strong> {{ o.delivery_address }}</div>
+          <div>
+            <strong>Order Status:</strong> {{ o.order_status|replace('_', ' ')|title }} &middot;
+            <strong>Payment:</strong> {{ (o.payment_method or 'N/A')|upper }} ({{ (o.payment_status or 'pending')|replace('_', ' ')|title }})
+          </div>
+          {% if o.total_weight_kg %}
+            <div><strong>Load Weight:</strong> {{ "{:,.1f}".format(o.total_weight_kg) }} kg</div>
+          {% endif %}
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Assign Delivery Date *</label>
+            <input type="date" name="assigned_date" class="form-control form-control-sm" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Time Slot *</label>
+            <select name="assigned_time_slot" class="form-select form-select-sm" required>
+              <option value="Morning (08:00 - 12:00)">Morning (08:00 - 12:00)</option>
+              <option value="Afternoon (13:00 - 17:00)">Afternoon (13:00 - 17:00)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row g-2 mb-0">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Assign Vehicle *</label>
+            <select name="truck_id" class="form-select form-select-sm" required>
+              <option value="" disabled selected>Choose vehicle...</option>
+              {% for t in trucks %}
+                <option value="{{ t.id }}" {% if t.status == 'maintenance' %}disabled{% endif %}>
+                  {{ t.truck_code }} &middot; {{ vehicle_labels.get(t.vehicle_category, 'Truck') }} (Max {{ "{:,.0f}".format(t.max_weight_kg or 0) }} kg){% if t.status == 'maintenance' %} [Maintenance]{% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Assign Driver *</label>
+            <select name="driver_id" class="form-select form-select-sm" required>
+              <option value="" disabled selected>Choose driver...</option>
+              {% for drv in drivers %}
+                <option value="{{ drv.id }}">{{ drv.name }} ({{ drv.staff_id }})</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <a href="{{ url_for('main.admin_orders', tab='for_scheduling') }}" class="btn btn-outline-secondary btn-sm">View in Orders</a>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-rml btn-sm fw-semibold">Resolve &amp; Assign</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+<!-- Emergency Reassignment & Exception Modals (Outside Table DOM) -->
+{% for d in deliveries %}
+  {% if d.delivery_status not in ('delivered', 'cancelled') and d.order_status not in ('delivered', 'cancelled', 'rejected') %}
+  <div class="modal fade" id="reassignModal{{ d.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="POST" action="{{ url_for('main.admin_deliveries') }}" class="modal-content">
+        <input type="hidden" name="action" value="emergency_reassign">
+        <input type="hidden" name="delivery_id" value="{{ d.id }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right text-primary me-2"></i>Emergency Reassign &middot; {{ d.delivery_code }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="alert alert-light border small mb-3">
+            <strong>Order:</strong> {{ d.order_code|order_code }} &middot; <strong>Slot:</strong> {{ d.assigned_date or 'N/A' }} ({{ d.assigned_time_slot or d.delivery_window }})<br>
+            <strong>Current:</strong> {{ d.driver_name or 'Unassigned' }} &middot; {{ d.truck_code or 'No vehicle' }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Emergency Reason *</label>
+            <select name="reason" class="form-select form-select-sm" required>
+              <option value="Driver Absence">Driver Absence / Sick Leave</option>
+              <option value="Vehicle Breakdown">Vehicle Breakdown / Maintenance</option>
+              <option value="Operational Emergency">Operational / Route Emergency</option>
+              <option value="Capacity Adjustment">Load / Capacity Adjustment</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Replacement Driver *</label>
+            <select name="driver_id" class="form-select form-select-sm" required>
+              {% for drv in drivers %}
+                <option value="{{ drv.id }}" {% if drv.id == d.driver_id %}selected{% endif %}>{{ drv.name }} ({{ drv.staff_id }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Replacement Vehicle *</label>
+            <select name="truck_id" class="form-select form-select-sm" required>
+              {% for t in trucks %}
+                <option value="{{ t.id }}" {% if t.id == d.truck_id %}selected{% endif %} {% if t.status == 'maintenance' %}disabled{% endif %}>
+                  {{ t.truck_code }} ({{ vehicle_labels.get(t.vehicle_category, 'Truck') }}, Max {{ "{:,.0f}".format(t.max_weight_kg or 0) }} kg){% if t.status == 'maintenance' %} [Maintenance]{% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-0">
+            <label class="form-label small fw-semibold">Additional Notes</label>
+            <input type="text" name="reason_detail" class="form-control form-control-sm" placeholder="Optional details for audit log &amp; customer">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm fw-semibold">Confirm Reassignment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% endif %}
+{% endfor %}
 
 <!-- Edit Vehicle Capacity Modals (Outside Table DOM) -->
 {% for t in trucks %}
@@ -519,9 +609,9 @@
 {% block scripts %}
 <script>
   document.addEventListener("DOMContentLoaded", function () {
-    const defaultLat = {{ deliveries[0].current_lat if deliveries and deliveries[0].current_lat else 13.9411 }};
-    const defaultLng = {{ deliveries[0].current_lng if deliveries and deliveries[0].current_lng else 121.1631 }};
-    initLiveGpsMap("admin-gps-map", {{ deliveries[0].id if deliveries else 0 }}, defaultLat, defaultLng);
+    const defaultLat = {{ all_deliveries[0].current_lat if all_deliveries and all_deliveries[0].current_lat else 13.9411 }};
+    const defaultLng = {{ all_deliveries[0].current_lng if all_deliveries and all_deliveries[0].current_lng else 121.1631 }};
+    initLiveGpsMap("admin-gps-map", {{ all_deliveries[0].id if all_deliveries else 0 }}, defaultLat, defaultLng);
   });
 </script>
 {% endblock %}

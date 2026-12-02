@@ -15,6 +15,7 @@ from app.services import (
     is_gps_stale,
     resolve_delivery_coords,
 )
+from app.services.scheduling_service import validate_status_transition
 from app.utils import clean_order_code, login_required
 
 
@@ -553,7 +554,7 @@ def driver_schedule():
 
 
 @main_bp.route("/driver/delivery/<int:delivery_id>", methods=["GET", "POST"])
-@login_required("driver")
+@login_required(("driver", "admin", "staff"))
 def driver_delivery_task(delivery_id):
     conn = get_db()
 
@@ -572,8 +573,8 @@ def driver_delivery_task(delivery_id):
         flash("Delivery task not found.", "danger")
         return redirect(url_for("main.driver_schedule"))
 
-    # Security check: driver can only access their assigned deliveries (unless admin)
-    if session.get("role") != "admin" and delivery_check["driver_id"] != session["user_id"]:
+    # Security check: driver can only access their assigned deliveries (admins/staff may inspect)
+    if session.get("role") not in ("admin", "staff") and delivery_check["driver_id"] != session["user_id"]:
         conn.close()
         flash("Unauthorized access to this delivery task.", "danger")
         return redirect(url_for("main.driver_schedule"))
@@ -600,6 +601,14 @@ def driver_delivery_task(delivery_id):
             if delivery_check["delivery_status"] == "delivered":
                 conn.close()
                 flash("This delivery has already been completed and cannot be reverted.", "warning")
+                return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+
+            if not validate_status_transition("delivery", delivery_check["delivery_status"], new_status):
+                conn.close()
+                flash(
+                    f"Invalid delivery status transition from '{delivery_check['delivery_status']}' to '{new_status}'.",
+                    "danger",
+                )
                 return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
 
             # STRICT RESTRICTION: Driver CANNOT start delivery or load unless authorized by admin!
@@ -734,6 +743,23 @@ def driver_delivery_task(delivery_id):
                 flash("This Cash on Delivery payment has already been confirmed as Paid.", "info")
                 return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
 
+            expected_amount = round(float(payment["amount"] or 0.0), 2)
+            collected_raw = request.form.get("collected_amount")
+            if collected_raw is not None and str(collected_raw).strip() != "":
+                try:
+                    collected_val = round(float(collected_raw), 2)
+                except (ValueError, TypeError):
+                    conn.close()
+                    flash("Please enter a valid numeric collected cash amount.", "warning")
+                    return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+                if abs(collected_val - expected_amount) > 0.01:
+                    conn.close()
+                    flash(
+                        f"Collected amount (₱{collected_val:,.2f}) must match the exact COD amount due (₱{expected_amount:,.2f}).",
+                        "danger",
+                    )
+                    return redirect(url_for("main.driver_delivery_task", delivery_id=delivery_id))
+
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             driver_notes = request.form.get("payment_notes", "").strip()
             collected_note = f" [Cash of ₱{payment['amount']:,.2f} collected on-site by driver {session.get('user_name', 'Driver')}]"
@@ -793,7 +819,7 @@ def driver_delivery_task(delivery_id):
         return redirect(url_for("main.driver_schedule"))
 
     # Security check: if driver, must be assigned to this delivery
-    if session.get("role") != "admin" and delivery["driver_id"] != session["user_id"]:
+    if session.get("role") not in ("admin", "staff") and delivery["driver_id"] != session["user_id"]:
         conn.close()
         flash("Unauthorized access to this delivery task.", "danger")
         return redirect(url_for("main.driver_schedule"))

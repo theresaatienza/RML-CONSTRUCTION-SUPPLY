@@ -19,8 +19,10 @@ from app.services import (
     RML_DEPOT_LNG,
     RML_DEPOT_NAME,
     VEHICLE_CATEGORY_LABELS,
+    check_slot_and_resource_conflict,
     check_vehicle_fits_load,
     expire_stale_reservations,
+    find_and_reserve_delivery_slot,
     get_delivery_setting,
     get_min_online_order_amount,
     get_order_load_profile_from_db,
@@ -982,16 +984,6 @@ def admin_order_cancel(order_id):
         order_id,
     )
 
-    # 6. Audit Logging in access_logs
-    log_access_event(
-        conn,
-        "Order Cancelled by Admin",
-        {"id": order["customer_id"], "name": order["customer_name"], "email": order["customer_email"], "role": "customer"},
-        admin_id,
-        admin_name,
-        f"Cancelled order {clean_order_code(order['order_code'])}. Reason: {full_reason}",
-    )
-
     conn.commit()
     conn.close()
 
@@ -1590,6 +1582,89 @@ def admin_deliveries():
             conn.close()
             return redirect(url_for("main.admin_deliveries"))
 
+        elif form_action == "emergency_reassign":
+            try:
+                delivery_id = int(request.form.get("delivery_id", 0))
+                driver_id = int(request.form.get("driver_id", 0))
+                truck_id = int(request.form.get("truck_id", 0))
+            except (ValueError, TypeError):
+                delivery_id = driver_id = truck_id = 0
+            reason = request.form.get("reason", "").strip()
+            reason_detail = request.form.get("reason_detail", "").strip()
+
+            if not delivery_id or not driver_id or not truck_id or not reason:
+                conn.close()
+                flash("Driver, vehicle, and emergency reassignment reason are required.", "warning")
+                return redirect(url_for("main.admin_deliveries"))
+
+            deliv = conn.execute(
+                """
+                SELECT d.*, o.order_code, o.customer_id, o.order_status, o.assigned_date, o.assigned_time_slot
+                FROM deliveries d
+                JOIN orders o ON d.order_id = o.id
+                WHERE d.id = ?
+                """,
+                (delivery_id,),
+            ).fetchone()
+            if not deliv or deliv["delivery_status"] in ("delivered", "cancelled") or deliv["order_status"] in ("delivered", "cancelled", "rejected"):
+                conn.close()
+                flash("Cannot reassign a completed or cancelled delivery.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            truck_row = conn.execute("SELECT * FROM trucks WHERE id = ?", (truck_id,)).fetchone()
+            driver_row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'driver' AND is_active = 1", (driver_id,)).fetchone()
+            if not truck_row or truck_row["status"] == "maintenance":
+                conn.close()
+                flash("Selected replacement vehicle is unavailable or under maintenance.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+            if not driver_row:
+                conn.close()
+                flash("Selected replacement driver is unavailable or inactive.", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            load_profile = get_order_load_profile_from_db(conn, deliv["order_id"])
+            fits, fit_reason = check_vehicle_fits_load(truck_row, load_profile)
+            if not fits:
+                conn.close()
+                flash(f"Vehicle Capacity Restriction ({truck_row['truck_code']}): {fit_reason}", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            conflict_msg = check_slot_and_resource_conflict(
+                conn,
+                deliv["order_id"],
+                deliv["assigned_date"],
+                deliv["assigned_time_slot"],
+                truck_id,
+                driver_id,
+            )
+            if conflict_msg:
+                conn.close()
+                flash(f"Reassignment Conflict: {conflict_msg}", "danger")
+                return redirect(url_for("main.admin_deliveries"))
+
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            full_reason = f"{reason}" + (f" - {reason_detail}" if reason_detail else "")
+            note_entry = f"[REASSIGNED {now_str}] {full_reason} -> {driver_row['name']} / {truck_row['truck_code']}"
+            existing_notes = (deliv["delivery_notes"] or "").strip()
+            updated_notes = f"{existing_notes}\n{note_entry}".strip() if existing_notes else note_entry
+
+            conn.execute(
+                "UPDATE deliveries SET driver_id = ?, truck_id = ?, vehicle_category = ?, delivery_notes = ? WHERE id = ?",
+                (driver_id, truck_id, truck_row["vehicle_category"], updated_notes, delivery_id),
+            )
+            create_notification(
+                conn,
+                deliv["customer_id"],
+                "Delivery Fleet Updated",
+                f"Driver/vehicle for order {clean_order_code(deliv['order_code'])} was reassigned ({reason}) to {driver_row['name']} ({truck_row['truck_code']}).",
+                "delivery",
+                deliv["order_id"],
+            )
+            conn.commit()
+            conn.close()
+            flash(f"Emergency reassignment saved for {deliv['delivery_code']}: {driver_row['name']} ({truck_row['truck_code']}).", "success")
+            return redirect(url_for("main.admin_deliveries"))
+
         try:
             order_id = int(request.form.get("order_id", 0))
             driver_id = int(request.form.get("driver_id", 0))
@@ -1636,37 +1711,17 @@ def admin_deliveries():
             return redirect(url_for("main.admin_deliveries"))
 
         # CONFLICT CHECK: Does truck or driver have overlapping delivery on assigned_date & time slot?
-        conflict = conn.execute(
-            """
-            SELECT o.order_code, o.assigned_date, o.assigned_time_slot,
-                   t.truck_code, t.plate_number, u.name AS driver_name,
-                   (d.truck_id = ?) AS truck_conflict,
-                   (d.driver_id = ?) AS driver_conflict
-            FROM deliveries d
-            JOIN orders o ON d.order_id = o.id
-            LEFT JOIN trucks t ON d.truck_id = t.id
-            LEFT JOIN users u ON d.driver_id = u.id
-            WHERE o.id != ?
-              AND o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
-              AND o.assigned_date = ?
-              AND o.assigned_time_slot = ?
-              AND (d.truck_id = ? OR d.driver_id = ?)
-            """,
-            (truck_id, driver_id, order_id, assigned_date, assigned_time_slot, truck_id, driver_id),
-        ).fetchone()
-
-        if conflict:
+        conflict_msg = check_slot_and_resource_conflict(
+            conn,
+            order_id,
+            assigned_date,
+            assigned_time_slot,
+            truck_id,
+            driver_id,
+        )
+        if conflict_msg:
             conn.close()
-            conflict_msg = []
-            if conflict["truck_conflict"]:
-                conflict_msg.append(f"Truck {conflict['truck_code']} ({conflict['plate_number']})")
-            if conflict["driver_conflict"]:
-                conflict_msg.append(f"Driver {conflict['driver_name']}")
-            reason = " and ".join(conflict_msg)
-            flash(
-                f"Scheduling Conflict: {reason} is already booked for Order {clean_order_code(conflict['order_code'])} on {assigned_date} ({assigned_time_slot}). Please select an alternate vehicle, driver, or time slot.",
-                "danger",
-            )
+            flash(f"Scheduling Conflict: {conflict_msg} Please select an alternate vehicle, driver, or time slot.", "danger")
             return redirect(url_for("main.admin_deliveries"))
 
         try:
@@ -1759,9 +1814,14 @@ def admin_deliveries():
     trucks = conn.execute("SELECT * FROM trucks ORDER BY max_weight_kg ASC, truck_code ASC").fetchall()
     vehicle_types = get_vehicle_types(conn, active_only=False)
     min_order_amount = get_min_online_order_amount(conn)
-    deliveries = conn.execute(
+    view_filter = request.args.get("view", "confirmed").strip().lower()
+    if view_filter not in ("confirmed", "proposed", "exceptions", "completed", "all"):
+        view_filter = "confirmed"
+
+    all_deliveries = conn.execute(
         """
         SELECT d.*, o.order_code, o.recipient_name, o.delivery_address, o.assigned_date, o.assigned_time_slot, o.order_status,
+               o.reservation_expires_at, o.schedule_status,
                o.vehicle_category AS order_vehicle_category, o.delivery_distance_km, o.total_weight_kg,
                u.name AS driver_name, t.truck_code, t.plate_number, t.vehicle_category AS fleet_category, t.vehicle_name,
                p.payment_status, p.method AS payment_method
@@ -1773,15 +1833,62 @@ def admin_deliveries():
         ORDER BY d.id DESC
         """
     ).fetchall()
+
+    raw_unassigned = conn.execute(
+        """
+        SELECT o.*, u.name AS customer_name, p.method AS payment_method, p.payment_status
+        FROM orders o
+        JOIN users u ON o.customer_id = u.id
+        LEFT JOIN payments p ON p.order_id = o.id
+        LEFT JOIN deliveries d ON d.order_id = o.id AND d.delivery_status != 'cancelled'
+        WHERE o.order_status IN ('pending', 'pending_scheduling', 'for_scheduling', 'approved')
+          AND (o.assigned_date IS NULL OR d.id IS NULL)
+        ORDER BY o.id DESC
+        """
+    ).fetchall()
     conn.close()
+
+    assignment_exceptions = []
+    for o in raw_unassigned:
+        item = dict(o)
+        if o["schedule_status"] == "expired":
+            item["failure_reason"] = "24-hour schedule reservation expired without customer confirmation."
+        elif o["approval_notes"]:
+            item["failure_reason"] = o["approval_notes"]
+        elif o["order_status"] == "approved" and not o["assigned_date"]:
+            item["failure_reason"] = "Approved order has no delivery schedule, vehicle, or driver assigned yet."
+        else:
+            item["failure_reason"] = "Automatic assignment could not reserve an open slot, matching vehicle, or active driver."
+        assignment_exceptions.append(item)
+
+    confirmed_statuses = ("confirmed", "assigned", "authorized", "ready_for_dispatch", "loading", "en_route")
+    tab_counts = {
+        "confirmed": sum(1 for d in all_deliveries if d["delivery_status"] in confirmed_statuses and d["order_status"] not in ("cancelled", "rejected")),
+        "proposed": sum(1 for d in all_deliveries if d["delivery_status"] == "proposed" and d["order_status"] not in ("cancelled", "rejected")),
+        "completed": sum(1 for d in all_deliveries if d["delivery_status"] == "delivered"),
+        "all": len(all_deliveries),
+    }
+
+    if view_filter == "confirmed":
+        deliveries = [d for d in all_deliveries if d["delivery_status"] in confirmed_statuses and d["order_status"] not in ("cancelled", "rejected")]
+    elif view_filter == "proposed":
+        deliveries = [d for d in all_deliveries if d["delivery_status"] == "proposed" and d["order_status"] not in ("cancelled", "rejected")]
+    elif view_filter == "completed":
+        deliveries = [d for d in all_deliveries if d["delivery_status"] == "delivered"]
+    else:
+        deliveries = all_deliveries
 
     return render_template(
         "admin/deliveries.html",
         counts=counts,
+        tab_counts=tab_counts,
+        view_filter=view_filter,
         ready_orders=ready_orders,
+        assignment_exceptions=assignment_exceptions,
         drivers=drivers,
         trucks=trucks,
         deliveries=deliveries,
+        all_deliveries=all_deliveries,
         vehicle_types=vehicle_types,
         vehicle_labels=VEHICLE_CATEGORY_LABELS,
         min_order_amount=min_order_amount,
@@ -1801,14 +1908,16 @@ def admin_delivery_availability():
         if action == "update_settings":
             try:
                 timeout_h = max(1, int(request.form.get("reservation_timeout_hours", 24)))
+                pay_timeout_h = max(0, int(request.form.get("payment_timeout_hours", 48)))
                 cap = max(1, int(request.form.get("default_slot_capacity", 3)))
                 lead = max(0, int(request.form.get("lead_time_days", 1)))
                 horizon = max(1, int(request.form.get("horizon_days", 14)))
             except (ValueError, TypeError):
-                timeout_h, cap, lead, horizon = 24, 3, 1, 14
+                timeout_h, pay_timeout_h, cap, lead, horizon = 24, 48, 3, 1, 14
 
             settings_to_save = [
                 ("reservation_timeout_hours", str(timeout_h)),
+                ("payment_timeout_hours", str(pay_timeout_h)),
                 ("default_slot_capacity", str(cap)),
                 ("lead_time_days", str(lead)),
                 ("horizon_days", str(horizon)),
@@ -1838,12 +1947,30 @@ def admin_delivery_availability():
                 default_cap = int(get_delivery_setting(conn, "default_slot_capacity", 3))
                 if row:
                     new_avail = 0 if row["is_available"] == 1 else 1
+                else:
+                    new_avail = 0
+                if new_avail == 0:
+                    existing_bookings = conn.execute(
+                        """
+                        SELECT COUNT(*) FROM orders
+                        WHERE assigned_date = ? AND assigned_time_slot = ?
+                          AND order_status NOT IN ('cancelled', 'rejected', 'delivered')
+                        """,
+                        (delivery_date, time_slot),
+                    ).fetchone()[0]
+                    if existing_bookings > 0:
+                        conn.close()
+                        flash(
+                            f"Cannot block {delivery_date} ({time_slot}): {existing_bookings} active booking(s) already exist in this window.",
+                            "danger",
+                        )
+                        return redirect(url_for("main.admin_delivery_availability"))
+                if row:
                     conn.execute(
                         "UPDATE delivery_availability SET is_available = ? WHERE delivery_date = ? AND time_slot = ?",
                         (new_avail, delivery_date, time_slot),
                     )
                 else:
-                    new_avail = 0
                     conn.execute(
                         """
                         INSERT INTO delivery_availability (delivery_date, time_slot, max_capacity, is_available, notes)
@@ -1868,6 +1995,28 @@ def admin_delivery_availability():
             notes = request.form.get("notes", "").strip()
 
             if delivery_date and time_slot:
+                existing_bookings = conn.execute(
+                    """
+                    SELECT COUNT(*) FROM orders
+                    WHERE assigned_date = ? AND assigned_time_slot = ?
+                      AND order_status NOT IN ('cancelled', 'rejected', 'delivered')
+                    """,
+                    (delivery_date, time_slot),
+                ).fetchone()[0]
+                if not is_available and existing_bookings > 0:
+                    conn.close()
+                    flash(
+                        f"Cannot block {delivery_date} ({time_slot}): {existing_bookings} active booking(s) already exist in this window.",
+                        "danger",
+                    )
+                    return redirect(url_for("main.admin_delivery_availability"))
+                if max_capacity < existing_bookings:
+                    conn.close()
+                    flash(
+                        f"Cannot reduce capacity to {max_capacity}: {existing_bookings} active booking(s) already exist in {delivery_date} ({time_slot}).",
+                        "danger",
+                    )
+                    return redirect(url_for("main.admin_delivery_availability"))
                 conn.execute(
                     """
                     INSERT INTO delivery_availability (delivery_date, time_slot, max_capacity, is_available, notes)
@@ -1885,11 +2034,16 @@ def admin_delivery_availability():
             return redirect(url_for("main.admin_delivery_availability"))
 
         elif action == "bulk_generate":
+            operational_fleet = conn.execute(
+                "SELECT id, vehicle_category FROM trucks WHERE status != 'maintenance'"
+            ).fetchall()
+            fleet_count = max(1, len(operational_fleet))
             try:
                 days_ahead = max(1, int(request.form.get("days_ahead", 14)))
-                default_cap = max(1, int(request.form.get("default_capacity", 3)))
+                default_cap = max(1, int(request.form.get("default_capacity", fleet_count)))
             except (ValueError, TypeError):
-                days_ahead, default_cap = 14, 3
+                days_ahead, default_cap = 14, fleet_count
+            sync_existing = request.form.get("sync_existing") in ("1", "on", "true")
 
             today_d = datetime.now().date()
             std_slots = ["Morning (08:00 - 12:00)", "Afternoon (13:00 - 17:00)"]
@@ -1899,15 +2053,29 @@ def admin_delivery_availability():
                 is_avail = 0 if day_target.weekday() == 6 else 1
                 day_note = "Sunday - Closed" if day_target.weekday() == 6 else None
                 for s_name in std_slots:
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO delivery_availability (delivery_date, time_slot, max_capacity, is_available, notes)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        (day_str, s_name, default_cap, is_avail, day_note),
-                    )
+                    if sync_existing:
+                        conn.execute(
+                            """
+                            INSERT INTO delivery_availability (delivery_date, time_slot, max_capacity, is_available, notes)
+                            VALUES (?, ?, ?, ?, ?)
+                            ON CONFLICT(delivery_date, time_slot) DO UPDATE SET
+                                max_capacity = excluded.max_capacity
+                            """,
+                            (day_str, s_name, default_cap, is_avail, day_note),
+                        )
+                    else:
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO delivery_availability (delivery_date, time_slot, max_capacity, is_available, notes)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (day_str, s_name, default_cap, is_avail, day_note),
+                        )
             conn.commit()
-            flash(f"Populated delivery schedule availability for the next {days_ahead} days.", "success")
+            flash(
+                f"Populated delivery schedule availability for the next {days_ahead} days using {default_cap} registered fleet vehicle capacity.",
+                "success",
+            )
             conn.close()
             return redirect(url_for("main.admin_delivery_availability"))
 
@@ -1918,9 +2086,39 @@ def admin_delivery_availability():
                 truck_id = 0
             new_status = request.form.get("status", "available").strip()
             if truck_id and new_status in ("available", "maintenance"):
+                if new_status == "maintenance":
+                    active_assigned = conn.execute(
+                        """
+                        SELECT COUNT(*) FROM deliveries d
+                        JOIN orders o ON d.order_id = o.id
+                        WHERE d.truck_id = ?
+                          AND o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
+                          AND d.delivery_status NOT IN ('cancelled', 'delivered')
+                        """,
+                        (truck_id,),
+                    ).fetchone()[0]
+                    if active_assigned > 0:
+                        conn.close()
+                        flash(
+                            f"Cannot set vehicle to Maintenance: {active_assigned} active delivery assignment(s) still use this vehicle. Reassign them first.",
+                            "danger",
+                        )
+                        return redirect(url_for("main.admin_delivery_availability"))
+                elif new_status == "available":
+                    en_route_assigned = conn.execute(
+                        "SELECT COUNT(*) FROM deliveries WHERE truck_id = ? AND delivery_status IN ('loading', 'en_route')",
+                        (truck_id,),
+                    ).fetchone()[0]
+                    if en_route_assigned > 0:
+                        conn.close()
+                        flash(
+                            "Cannot mark vehicle Available while it is actively loading or en route on a delivery.",
+                            "danger",
+                        )
+                        return redirect(url_for("main.admin_delivery_availability"))
                 conn.execute("UPDATE trucks SET status = ? WHERE id = ?", (new_status, truck_id))
                 conn.commit()
-                flash(f"Truck status updated to {new_status.title()}.", "success")
+                flash(f"Vehicle status updated to {new_status.title()}.", "success")
             conn.close()
             return redirect(url_for("main.admin_delivery_availability"))
 
@@ -1941,6 +2139,7 @@ def admin_delivery_availability():
     # GET: Prepare settings, metrics, and schedule matrix
     settings = {
         "reservation_timeout_hours": int(get_delivery_setting(conn, "reservation_timeout_hours", 24)),
+        "payment_timeout_hours": int(get_delivery_setting(conn, "payment_timeout_hours", 48)),
         "default_slot_capacity": int(get_delivery_setting(conn, "default_slot_capacity", 3)),
         "lead_time_days": int(get_delivery_setting(conn, "lead_time_days", 1)),
         "horizon_days": int(get_delivery_setting(conn, "horizon_days", 14)),
@@ -1952,6 +2151,11 @@ def admin_delivery_availability():
     today = datetime.now().date()
     std_slots = ["Morning (08:00 - 12:00)", "Afternoon (13:00 - 17:00)"]
 
+    trucks = conn.execute("SELECT * FROM trucks ORDER BY max_weight_kg ASC, truck_code ASC").fetchall()
+    drivers = conn.execute("SELECT * FROM users WHERE role = 'driver' ORDER BY name").fetchall()
+    operational_trucks = [t for t in trucks if t["status"] != "maintenance"]
+    active_drivers_list = [d for d in drivers if d["is_active"] == 1]
+
     avail_rows = conn.execute("SELECT * FROM delivery_availability").fetchall()
     avail_map = {(r["delivery_date"], r["time_slot"]): r for r in avail_rows}
 
@@ -1959,13 +2163,13 @@ def admin_delivery_availability():
         """
         SELECT o.id, o.order_code, o.assigned_date, o.assigned_time_slot, o.order_status, o.total_amount,
                u.name AS customer_name,
-               d.truck_id, d.driver_id, t.truck_code, t.plate_number, u_drv.name AS driver_name
+               d.truck_id, d.driver_id, t.truck_code, t.plate_number, t.vehicle_category, u_drv.name AS driver_name
         FROM orders o
         JOIN users u ON o.customer_id = u.id
-        LEFT JOIN deliveries d ON o.id = d.order_id
+        LEFT JOIN deliveries d ON o.id = d.order_id AND d.delivery_status NOT IN ('cancelled', 'delivered')
         LEFT JOIN trucks t ON d.truck_id = t.id
         LEFT JOIN users u_drv ON d.driver_id = u_drv.id
-        WHERE o.order_status IN ('awaiting_confirmation', 'schedule_confirmed', 'pending_payment_verification', 'payment_verified', 'ready_for_dispatch', 'scheduled', 'out_for_delivery', 'in_transit')
+        WHERE o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
           AND o.assigned_date IS NOT NULL
         ORDER BY o.assigned_date, o.assigned_time_slot
         """
@@ -1981,6 +2185,7 @@ def admin_delivery_availability():
     available_slots_count = 0
     booked_slots_count = 0
     blackout_slots_count = 0
+    fleet_total_active = len(operational_trucks)
 
     for i in range(0, horizon + lead_time):
         day_d = today + timedelta(days=i)
@@ -1997,22 +2202,34 @@ def admin_delivery_availability():
                 notes = cfg["notes"] or ""
             else:
                 is_available = False if day_d.weekday() == 6 else True
-                max_capacity = default_capacity
+                max_capacity = fleet_total_active or default_capacity
                 notes = "Sunday - Closed" if day_d.weekday() == 6 else ""
 
             bookings = bookings_map.get((day_str, slot_name), [])
             booked_count = len(bookings)
-            remaining = max(0, max_capacity - booked_count)
+            booked_truck_ids = {b["truck_id"] for b in bookings if b["truck_id"]}
+            booked_driver_ids = {b["driver_id"] for b in bookings if b["driver_id"]}
+
+            free_by_cat = {"motorcycle": 0, "pickup": 0, "l300": 0, "heavy_truck": 0}
+            for t in operational_trucks:
+                if t["id"] not in booked_truck_ids:
+                    cat_k = (t["vehicle_category"] or "heavy_truck").lower()
+                    free_by_cat[cat_k] = free_by_cat.get(cat_k, 0) + 1
+            free_vehicles_count = sum(free_by_cat.values())
+            free_drivers_count = max(0, len(active_drivers_list) - len(booked_driver_ids))
 
             if not is_available:
+                remaining = 0
                 status = "unavailable"
                 blackout_slots_count += 1
-            elif booked_count >= max_capacity:
-                status = "full"
-                booked_slots_count += 1
             else:
-                status = "available"
-                available_slots_count += 1
+                remaining = max(0, min(max_capacity - booked_count, free_vehicles_count, free_drivers_count))
+                if remaining == 0:
+                    status = "full"
+                    booked_slots_count += 1
+                else:
+                    status = "available"
+                    available_slots_count += 1
 
             if "(" in slot_name and slot_name.endswith(")"):
                 shift_title, shift_hours = slot_name.split("(", 1)
@@ -2033,14 +2250,15 @@ def admin_delivery_availability():
                 "max_capacity": max_capacity,
                 "booked_count": booked_count,
                 "remaining": remaining,
+                "free_by_cat": free_by_cat,
+                "free_vehicles_count": free_vehicles_count,
+                "free_drivers_count": free_drivers_count,
                 "notes": notes,
                 "status": status,
                 "is_lead_day": is_lead_day,
                 "bookings": bookings,
             })
 
-    trucks = conn.execute("SELECT * FROM trucks ORDER BY max_weight_kg ASC, truck_code ASC").fetchall()
-    drivers = conn.execute("SELECT * FROM users WHERE role = 'driver' ORDER BY name").fetchall()
     vehicle_types = get_vehicle_types(conn, active_only=False)
     min_order_amount = get_min_online_order_amount(conn)
     conn.close()
@@ -2051,13 +2269,16 @@ def admin_delivery_availability():
         "available_slots": available_slots_count,
         "full_slots": booked_slots_count,
         "blackout_slots": blackout_slots_count,
-        "active_trucks": sum(1 for t in trucks if t["status"] != "maintenance"),
+        "active_trucks": fleet_total_active,
         "total_trucks": len(trucks),
-        "active_motorcycles": sum(1 for t in trucks if t["status"] != "maintenance" and (t["vehicle_category"] or "") == "motorcycle"),
+        "active_motorcycles": sum(1 for t in operational_trucks if (t["vehicle_category"] or "") == "motorcycle"),
         "total_motorcycles": sum(1 for t in trucks if (t["vehicle_category"] or "") == "motorcycle"),
-        "active_four_wheel": sum(1 for t in trucks if t["status"] != "maintenance" and (t["vehicle_category"] or "heavy_truck") != "motorcycle"),
+        "active_pickups": sum(1 for t in operational_trucks if (t["vehicle_category"] or "") == "pickup"),
+        "active_l300": sum(1 for t in operational_trucks if (t["vehicle_category"] or "") == "l300"),
+        "active_heavy_trucks": sum(1 for t in operational_trucks if (t["vehicle_category"] or "heavy_truck") == "heavy_truck"),
+        "active_four_wheel": sum(1 for t in operational_trucks if (t["vehicle_category"] or "heavy_truck") != "motorcycle"),
         "total_four_wheel": sum(1 for t in trucks if (t["vehicle_category"] or "heavy_truck") != "motorcycle"),
-        "active_drivers": sum(1 for d in drivers if d["is_active"] == 1),
+        "active_drivers": len(active_drivers_list),
         "total_drivers": len(drivers),
     }
 
@@ -2155,6 +2376,10 @@ def admin_payments():
                     "payment",
                     p_row["order_id"],
                 )
+                conn.execute(
+                    "UPDATE payment_attempts SET attempt_status = 'payment_due', reviewed_by = ?, reviewed_at = ? WHERE order_id = ? AND attempt_status IN ('pending', 'pending_verification', 'submitted')",
+                    (session["user_id"], now_str, p_row["order_id"]),
+                )
                 flash(f"Cash on Delivery arrangement for Order {clean_order_code(p_row['order_code'])} approved! Order is now eligible for delivery authorization.", "success")
             else:
                 # Online QR: verify actual receipt of payment
@@ -2175,6 +2400,10 @@ def admin_payments():
                         "UPDATE orders SET order_status = 'payment_verified', rejection_reason = NULL WHERE id = ?",
                         (p_row["order_id"],),
                     )
+                conn.execute(
+                    "UPDATE payment_attempts SET attempt_status = 'verified', reviewed_by = ?, reviewed_at = ? WHERE order_id = ? AND attempt_status IN ('pending', 'pending_verification', 'submitted')",
+                    (session["user_id"], now_str, p_row["order_id"]),
+                )
                 create_notification(
                     conn,
                     p_row["customer_id"],
@@ -2226,6 +2455,10 @@ def admin_payments():
                     """,
                     (rejection_reason, p_row["order_id"]),
                 )
+            conn.execute(
+                "UPDATE payment_attempts SET attempt_status = 'rejected', rejection_reason = ?, reviewed_by = ?, reviewed_at = ? WHERE order_id = ? AND attempt_status IN ('pending', 'pending_verification', 'submitted')",
+                (rejection_reason, session["user_id"], now_str, p_row["order_id"]),
+            )
             create_notification(
                 conn,
                 p_row["customer_id"],
@@ -2462,197 +2695,77 @@ def admin_payments():
 @main_bp.route("/admin/reports")
 @login_required("admin")
 def admin_reports():
-    start_date = request.args.get("start_date", "").strip()
-    end_date = request.args.get("end_date", "").strip()
+    from app.services.reports_service import build_operational_reports
 
     conn = get_db()
-    query = """
-        SELECT o.*, u.name AS customer_name, p.method AS payment_method, p.payment_status, d.delivery_status
-        FROM orders o
-        JOIN users u ON o.customer_id = u.id
-        LEFT JOIN payments p ON o.id = p.order_id
-        LEFT JOIN deliveries d ON o.id = d.order_id
-        WHERE 1=1
-    """
-    params = []
-    if start_date:
-        query += " AND date(o.created_at) >= date(?)"
-        params.append(start_date)
-    if end_date:
-        query += " AND date(o.created_at) <= date(?)"
-        params.append(end_date)
-    query += " ORDER BY o.id DESC"
-
-    orders = conn.execute(query, params).fetchall()
-
-    # Financial & Order Status Breakdowns (strictly excluding cancelled/rejected/unpaid from realized revenue)
-    total_sales = round(sum(
-        float(o["total_amount"] or 0)
-        for o in orders
-        if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("verified", "paid")
-    ), 2)
-    pending_cod_receivable = round(sum(
-        float(o["total_amount"] or 0)
-        for o in orders
-        if o["order_status"] not in ("cancelled", "rejected") and o["payment_method"] == "cash" and o["payment_status"] not in ("paid", "refunded")
-    ), 2)
-
-    completed_orders_count = sum(1 for o in orders if o["order_status"] == "delivered")
-    cancelled_orders_count = sum(1 for o in orders if o["order_status"] in ("cancelled", "rejected"))
-    pending_orders_count = sum(1 for o in orders if o["order_status"] not in ("delivered", "cancelled", "rejected"))
-
-    # Active Product & Inventory Summaries (active products only)
-    low_stock_items = conn.execute(
-        "SELECT * FROM products WHERE is_active = 1 AND stock_quantity <= low_stock_threshold ORDER BY stock_quantity ASC"
-    ).fetchall()
-    total_active_products = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
-    total_inventory_units = conn.execute("SELECT COALESCE(SUM(stock_quantity), 0) FROM products WHERE is_active = 1").fetchone()[0]
-
-    delivery_stats = {
-        "completed": conn.execute("SELECT COUNT(*) FROM deliveries WHERE delivery_status = 'delivered'").fetchone()[0],
-        "in_progress": conn.execute("SELECT COUNT(*) FROM deliveries d JOIN orders o ON d.order_id = o.id WHERE o.order_status NOT IN ('cancelled', 'rejected', 'delivered') AND d.delivery_status IN ('assigned', 'confirmed', 'authorized', 'loading', 'en_route')").fetchone()[0],
-        "cancelled": conn.execute("SELECT COUNT(*) FROM deliveries WHERE delivery_status = 'cancelled'").fetchone()[0],
-    }
-
-    payment_stats = {
-        "paid_count": sum(1 for o in orders if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("verified", "paid")),
-        "pending_count": sum(1 for o in orders if o["order_status"] not in ("cancelled", "rejected") and o["payment_status"] in ("pending", "pending_verification", "payment_due", None)),
-        "rejected_or_refunded": sum(1 for o in orders if o["payment_status"] in ("rejected", "failed", "refunded")),
-        "pending_cod_receivable": pending_cod_receivable,
-    }
-
-    # Sales by category for chart (only valid non-cancelled paid/verified or active confirmed orders)
-    cat_query = """
-        SELECT c.name, COALESCE(SUM(oi.subtotal), 0) AS revenue
-        FROM categories c
-        LEFT JOIN products p ON c.id = p.category_id
-        LEFT JOIN (
-            SELECT oi.product_id, oi.subtotal
-            FROM order_items oi
-            JOIN orders o ON oi.order_id = o.id
-            LEFT JOIN payments pay ON pay.order_id = o.id
-            WHERE o.order_status NOT IN ('cancelled', 'rejected', 'payment_rejected')
-              AND pay.payment_status IN ('verified', 'paid')
-    """
-    cat_params = []
-    if start_date:
-        cat_query += " AND date(o.created_at) >= date(?)"
-        cat_params.append(start_date)
-    if end_date:
-        cat_query += " AND date(o.created_at) <= date(?)"
-        cat_params.append(end_date)
-    cat_query += """
-        ) oi ON p.id = oi.product_id
-        GROUP BY c.id
-        ORDER BY revenue DESC
-    """
-    cat_sales = conn.execute(cat_query, cat_params).fetchall()
-
-    # Daily orders for trend (filtered by date if provided, latest 7 days)
-    daily_query = """
-        SELECT date(created_at) AS order_date, COUNT(*) AS count,
-               SUM(CASE WHEN order_status IN ('payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered', 'approved') THEN 1 ELSE 0 END) AS approved_count
-        FROM orders
-        WHERE 1=1
-    """
-    daily_params = []
-    if start_date:
-        daily_query += " AND date(created_at) >= date(?)"
-        daily_params.append(start_date)
-    if end_date:
-        daily_query += " AND date(created_at) <= date(?)"
-        daily_params.append(end_date)
-    daily_query += """
-        GROUP BY date(created_at)
-        ORDER BY order_date DESC
-        LIMIT 7
-    """
-    daily_orders_raw = conn.execute(daily_query, daily_params).fetchall()
-    daily_orders = list(reversed(daily_orders_raw))
-
+    try:
+        report = build_operational_reports(conn, request.args)
+    except Exception:
+        conn.close()
+        flash("Unable to load operational reports right now. Please verify your filter parameters and try again.", "danger")
+        return redirect(url_for("main.admin_dashboard"))
     conn.close()
 
-    max_cat_rev = max([float(c["revenue"] or 0) for c in cat_sales] or [1.0])
-    if max_cat_rev <= 0:
-        max_cat_rev = 1.0
-
-    max_daily_count = max([int(d["count"] or 0) for d in daily_orders] or [1])
-    if max_daily_count <= 0:
-        max_daily_count = 1
-
+    f = report["filters"]
     return render_template(
         "admin/reports.html",
-        orders=orders,
-        total_sales=total_sales,
-        completed_orders_count=completed_orders_count,
-        cancelled_orders_count=cancelled_orders_count,
-        pending_orders_count=pending_orders_count,
-        total_active_products=total_active_products,
-        total_inventory_units=total_inventory_units,
-        delivery_stats=delivery_stats,
-        payment_stats=payment_stats,
-        low_stock_items=low_stock_items,
-        cat_sales=cat_sales,
-        daily_orders=daily_orders,
-        max_cat_rev=max_cat_rev,
-        max_daily_count=max_daily_count,
-        start_date=start_date,
-        end_date=end_date,
+        report=report,
+        filters=f,
+        kpis=report["kpis"],
+        start_date=f["start_date"],
+        end_date=f["end_date"],
     )
 
 
 @main_bp.route("/admin/reports/export")
 @login_required("admin")
 def admin_reports_export():
-    """Download CSV ledger export of filtered order transactions."""
-    start_date = request.args.get("start_date", "").strip()
-    end_date = request.args.get("end_date", "").strip()
+    """Download Excel (.xls) or CSV export of filtered operational reports."""
+    from app.services.reports_service import build_operational_reports, build_excel_workbook_xml
 
+    export_fmt = (request.args.get("format") or "csv").strip().lower()
     conn = get_db()
-    query = """
-        SELECT o.order_code, u.name AS customer_name, o.recipient_name, o.created_at,
-               o.order_status, COALESCE(p.method, 'unselected') AS payment_method,
-               COALESCE(p.payment_status, 'unpaid') AS payment_status,
-               o.subtotal, o.delivery_fee, o.vat_amount, o.total_amount
-        FROM orders o
-        JOIN users u ON o.customer_id = u.id
-        LEFT JOIN payments p ON o.id = p.order_id
-        WHERE 1=1
-    """
-    params = []
-    if start_date:
-        query += " AND date(o.created_at) >= date(?)"
-        params.append(start_date)
-    if end_date:
-        query += " AND date(o.created_at) <= date(?)"
-        params.append(end_date)
-    query += " ORDER BY o.id DESC"
-    rows = conn.execute(query, params).fetchall()
+    report = build_operational_reports(conn, request.args)
     conn.close()
+
+    ts_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if export_fmt in ("excel", "xls", "xlsx"):
+        xml_body = build_excel_workbook_xml(report)
+        filename = f"rml_operational_report_{ts_tag}.xls"
+        return Response(
+            xml_body,
+            mimetype="application/vnd.ms-excel",
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
 
     out = io.StringIO()
     writer = csv.writer(out)
+    f = report["filters"]
+    writer.writerow(["RML Construction Supply - Operational Reports Export"])
+    writer.writerow(["Reporting Period", f["period_label"]])
+    writer.writerow(["Generated At", datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+    writer.writerow([])
     writer.writerow([
         "Order Code", "Customer", "Recipient", "Date Placed",
         "Order Status", "Payment Method", "Payment Status",
         "Subtotal (PHP)", "Delivery Fee (PHP)", "VAT (PHP)", "Total Amount (PHP)",
     ])
-    for r in rows:
+    for r in report["orders"]:
         writer.writerow([
             clean_order_code(r["order_code"]),
             r["customer_name"],
             r["recipient_name"],
             r["created_at"],
             r["order_status"],
-            r["payment_method"],
-            r["payment_status"],
+            r["payment_method"] or "unselected",
+            r["payment_status"] or "unpaid",
             f"{float(r['subtotal'] or 0):.2f}",
             f"{float(r['delivery_fee'] or 0):.2f}",
             f"{float(r['vat_amount'] or 0):.2f}",
             f"{float(r['total_amount'] or 0):.2f}",
         ])
 
-    filename = f"rml_operations_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"rml_operations_report_{ts_tag}.csv"
     return Response(
         out.getvalue(),
         mimetype="text/csv; charset=utf-8",
