@@ -61,9 +61,9 @@ def home():
         ORDER BY
             CASE p.name
                 WHEN 'Cement' THEN 1
-                WHEN 'Bakal' THEN 2
+                WHEN 'Deformed Steel Rebar' THEN 2
                 WHEN 'Neltex pvc pipe (orange)' THEN 3
-                WHEN 'Yero' THEN 4
+                WHEN 'Corrugated GI Roofing Sheet' THEN 4
                 WHEN 'Marine Plywood' THEN 5
                 WHEN 'G.I Wire' THEN 6
                 WHEN 'CENTRO Varnish' THEN 7
@@ -126,7 +126,7 @@ def home():
         },
         {
             "name": "Steel Products",
-            "image_url": _pick_product_image("name = 'Bakal' OR category_id = 3", fallback="/static/images/products/bakal.jpg"),
+            "image_url": _pick_product_image("name IN ('Deformed Steel Rebar', 'Bakal') OR category_id = 3", fallback="/static/images/products/bakal.jpg"),
             "href": url_for("main.customer_catalog", category=3),
         },
         {
@@ -136,7 +136,7 @@ def home():
         },
         {
             "name": "Roofing Materials",
-            "image_url": _pick_product_image("name IN ('Yero', 'Plain Sheet')", fallback="/static/images/products/yero.jpg"),
+            "image_url": _pick_product_image("name IN ('Corrugated GI Roofing Sheet', 'Yero', 'Plain Sheet')", fallback="/static/images/products/yero.jpg"),
             "href": url_for("main.customer_catalog", collection="roofing"),
         },
         {
@@ -161,7 +161,7 @@ def home():
         },
         {
             "name": "Hardware and Fasteners",
-            "image_url": _pick_product_image("name IN ('Bisagra', 'G.I Wire')", fallback="/static/images/products/bisagra.jpg"),
+            "image_url": _pick_product_image("name IN ('Door & Cabinet Hinge', 'Bisagra', 'G.I Wire')", fallback="/static/images/products/bisagra.jpg"),
             "href": url_for("main.customer_catalog", collection="hardware"),
         },
         {

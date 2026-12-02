@@ -416,13 +416,13 @@ def customer_catalog():
     elif collection == "tools":
         query += " AND p.category_id IN (13, 16)"
     elif collection == "roofing":
-        query += " AND p.name IN ('Yero', 'Plain Sheet', 'ElastoSeal', 'Vulcaseal')"
+        query += " AND p.name IN ('Corrugated GI Roofing Sheet', 'Yero', 'Plain Sheet', 'ElastoSeal', 'Vulcaseal')"
     elif collection == "electrical":
         query += " AND (p.category_id IN (5, 14) OR p.name = 'E Tape')"
     elif collection == "construction-tools":
-        query += " AND p.name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush', 'Bistayan')"
+        query += " AND p.name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush', 'Wire Mesh Sand Sifter', 'Bistayan')"
     elif collection == "hardware":
-        query += " AND (p.category_id IN (12, 13) OR p.name = 'Bisagra')"
+        query += " AND (p.category_id IN (12, 13) OR p.name IN ('Door & Cabinet Hinge', 'Bisagra'))"
     elif collection == "safety":
         query += " AND p.name IN ('Helmet', 'Rubber Gloves')"
     if stock_filter == "instock":

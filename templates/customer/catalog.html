@@ -127,11 +127,11 @@
         <div class="b2b-product-card position-relative" id="productCard{{ p.id }}">
           <div class="position-relative overflow-hidden cursor-pointer" data-bs-toggle="modal" data-bs-target="#productModal{{ p.id }}">
             {% if p.image_url %}
-              <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}">
+              <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
             {% else %}
               <div id="cardImg{{ p.id }}" class="b2b-product-img d-flex flex-column align-items-center justify-content-center bg-light text-muted">
                 <i class="bi bi-image fs-2 mb-1"></i>
-                <span class="smaller">Image Pending</span>
+                <span class="smaller">Image Unavailable</span>
               </div>
             {% endif %}
             <span class="position-absolute top-0 end-0 m-2 badge bg-dark bg-opacity-75 text-white smaller" style="cursor: pointer;">
@@ -237,11 +237,11 @@
           <div class="col-md-5">
             <div class="position-relative rounded overflow-hidden border mb-3" style="background: #F8FAFC;">
               {% if p.image_url %}
-                <img src="{{ p.image_url }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;">
+                <img src="{{ p.image_url }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
               {% else %}
                 <div id="modalImg{{ p.id }}" class="w-100 d-flex flex-column align-items-center justify-content-center bg-light text-muted" style="height: 280px;">
                   <i class="bi bi-image fs-1 mb-2"></i>
-                  <span class="small">Image Pending Verification</span>
+                  <span class="small">Image Unavailable</span>
                 </div>
               {% endif %}
               <span class="position-absolute bottom-0 start-0 m-2 badge bg-navy text-white smaller px-2 py-1">

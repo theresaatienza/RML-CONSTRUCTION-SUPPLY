@@ -324,10 +324,10 @@
               {% for p in popular_products %}
                 <a href="{{ url_for('main.customer_catalog', product=p.id) }}" class="rml-product-slide-card">
                   <div class="rml-product-slide-thumb">
-                    <img src="{{ p.image_url }}"
+                    <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}"
                          alt="{{ p.name }}"
                          loading="lazy"
-                         onerror="this.src='{{ url_for('static', filename='images/products/cement-fortune.jpg') }}';">
+                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
                     {% if p.stock_quantity <= 0 %}
                       <span class="rml-product-stock-tag out">Out of Stock</span>
                     {% elif p.stock_quantity <= (p.low_stock_threshold or 10) %}

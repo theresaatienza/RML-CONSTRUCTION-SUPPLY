@@ -89,7 +89,7 @@
           <tr>
             <td class="fw-semibold" style="min-width: 260px;">
               <div class="d-flex align-items-start gap-2">
-                <img src="{{ p.image_url }}" alt="{{ p.name }}" class="rounded mt-1" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=100';">
+                <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ p.name }}" class="rounded mt-1" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
                 <div class="w-100">
                   <div class="d-flex align-items-center gap-2">
                     <span>{{ p.name }}</span>

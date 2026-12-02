@@ -121,7 +121,7 @@ def get_notification_date_group(dt_str, now=None):
 def normalize_image_url(url):
     """Normalize local product image paths for static serving while preserving full URLs."""
     if not url:
-        return "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=500"
+        return "/static/images/product-placeholder.svg"
     u = str(url).strip()
     if u.startswith(("http://", "https://", "/")):
         return u

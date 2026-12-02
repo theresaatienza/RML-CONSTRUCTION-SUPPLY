@@ -60,7 +60,7 @@ class TestLandingRedesign(unittest.TestCase):
     def test_02_dynamic_popular_products_from_database(self):
         conn = get_db()
         cement = conn.execute("SELECT id, name FROM products WHERE name = 'Cement' AND is_active = 1").fetchone()
-        bakal = conn.execute("SELECT id, name FROM products WHERE name = 'Bakal' AND is_active = 1").fetchone()
+        bakal = conn.execute("SELECT id, name FROM products WHERE name IN ('Deformed Steel Rebar', 'Bakal') AND is_active = 1").fetchone()
         conn.close()
 
         resp = self.client.get("/")
