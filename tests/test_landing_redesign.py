@@ -140,11 +140,9 @@ class TestLandingRedesign(unittest.TestCase):
             sess["role"] = "customer"
             sess["user_name"] = cust["name"]
 
-        resp = self.client.get("/")
-        self.assertEqual(resp.status_code, 200)
-        html = resp.get_data(as_text=True)
-        self.assertIn("Customer Dashboard", html)
-        self.assertIn("Sign Out", html)
+        resp = self.client.get("/", follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/customer/catalog", resp.headers.get("Location", ""))
 
 
 if __name__ == "__main__":

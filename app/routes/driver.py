@@ -276,11 +276,6 @@ def api_gps_order_location(order_id):
 
     dest_lat = row["dest_lat"]
     dest_lng = row["dest_lng"]
-    if not dest_lat or not dest_lng:
-        dest_lat, dest_lng = resolve_delivery_coords(row["delivery_address"])
-        conn.execute("UPDATE deliveries SET dest_lat = ?, dest_lng = ? WHERE id = ?", (dest_lat, dest_lng, row["id"]))
-        conn.execute("UPDATE orders SET dest_lat = ?, dest_lng = ? WHERE id = ?", (dest_lat, dest_lng, order_id))
-        conn.commit()
 
     conn.close()
 
@@ -291,8 +286,9 @@ def api_gps_order_location(order_id):
         "delivery_id": row["id"],
         "delivery_code": row["delivery_code"],
         "delivery_status": row["delivery_status"],
-        "lat": row["current_lat"] or RML_DEPOT_LAT,
-        "lng": row["current_lng"] or RML_DEPOT_LNG,
+        "lat": row["current_lat"],
+        "lng": row["current_lng"],
+        "has_gps_location": row["current_lat"] is not None and row["current_lng"] is not None,
         "last_gps_update": row["last_gps_update"],
         "is_stale": stale,
         "tracking_active": bool(row["tracking_active"]),

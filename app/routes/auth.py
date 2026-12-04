@@ -44,6 +44,8 @@ def home():
         return redirect(url_for("main.admin_dashboard"))
     if role == "driver":
         return redirect(url_for("main.driver_dashboard"))
+    if role == "customer":
+        return redirect(url_for("main.customer_catalog"))
 
     conn = get_db()
 
@@ -188,7 +190,7 @@ def login():
         next_url = request.args.get("next")
         if next_url and next_url.startswith("/") and not next_url.startswith("//"):
             return redirect(next_url)
-        return redirect(url_for("main.customer_dashboard"))
+        return redirect(url_for("main.customer_catalog"))
     elif session.get("role") in ("admin", "staff"):
         return redirect(url_for("main.admin_dashboard"))
     elif session.get("role") == "driver":
@@ -233,7 +235,7 @@ def login():
                 next_url = request.form.get("next") or request.args.get("next")
                 if next_url and next_url.startswith("/") and not next_url.startswith("//"):
                     return redirect(next_url)
-                return redirect(url_for("main.customer_dashboard"))
+                return redirect(url_for("main.customer_catalog"))
             else:
                 record_login_failure(conn, user["id"])
                 conn.close()
@@ -449,7 +451,7 @@ def _authenticate_or_create_google_customer(id_info, next_url="", is_ajax=False)
     session["user_name"] = user_name
     session.permanent = True
 
-    safe_target = _sanitize_next_url(next_url) or url_for("main.customer_dashboard")
+    safe_target = _sanitize_next_url(next_url) or url_for("main.customer_catalog")
     greeting = f"Welcome to RML Construction Supply, {user_name}!" if is_new_customer else f"Welcome back, {user_name}!"
 
     if is_ajax:
@@ -475,7 +477,7 @@ def google_auth_login():
     next_url = _sanitize_next_url(request.args.get("next", ""))
     role = session.get("role")
     if role == "customer":
-        return redirect(next_url or url_for("main.customer_dashboard"))
+        return redirect(next_url or url_for("main.customer_catalog"))
     if role in ("admin", "staff"):
         return redirect(url_for("main.admin_dashboard"))
     if role == "driver":
@@ -630,7 +632,7 @@ def google_auth():
 @main_bp.route("/register", methods=["GET", "POST"])
 def register():
     if session.get("role") == "customer":
-        return redirect(url_for("main.customer_dashboard"))
+        return redirect(url_for("main.customer_catalog"))
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()
@@ -773,7 +775,7 @@ def reset_password(token):
 @main_bp.route("/customer/")
 def customer_portal_entry():
     if session.get("role") == "customer":
-        return redirect(url_for("main.customer_dashboard"))
+        return redirect(url_for("main.customer_catalog"))
     return redirect(url_for("main.login"))
 
 
@@ -1310,7 +1312,7 @@ def api_face_login():
             "ok": True,
             "name": best_user["name"],
             "distance": round(best_dist, 4),
-            "redirect": url_for("main.customer_dashboard"),
+            "redirect": url_for("main.customer_catalog"),
         })
 
     conn.close()

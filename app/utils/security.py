@@ -64,7 +64,7 @@ def login_required(role=None):
                         flash("Access denied. Insufficient permissions for this resource.", "danger")
                         target = url_for("main.login")
                     if user_role == "customer":
-                        return redirect(url_for("main.customer_dashboard"))
+                        return redirect(url_for("main.customer_catalog"))
                     elif user_role == "driver":
                         return redirect(url_for("main.driver_dashboard"))
                     elif user_role in ("admin", "staff"):

@@ -50,53 +50,19 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
             self.assertNotIn("user_id", sess)
 
     def test_02_dashboard_overview_and_statistics(self):
-        """2. Dashboard overview and statistics (NO profile edit forms on dashboard)."""
+        """2. Legacy customer dashboard redirects to the product catalog."""
         self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
-        resp = self.client.get("/customer/dashboard")
-        self.assertEqual(resp.status_code, 200)
-        html = resp.data.decode("utf-8")
+        resp = self.client.get("/customer/dashboard", follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/customer/catalog", resp.headers.get("Location", ""))
+        catalog = self.client.get("/customer/catalog")
+        self.assertEqual(catalog.status_code, 200)
+        self.assertIn("Construction Materials", catalog.data.decode("utf-8"))
 
-        # Must display simplified customer portal welcome banner with dynamic first name and metrics
-        self.assertIn("CUSTOMER PORTAL", html)
-        self.assertIn("Welcome back, Monica!", html)
-        self.assertIn("Ready to build something great today?", html)
-        self.assertNotIn("Lipa City Distribution Hub", html)
-        self.assertNotIn("Monitor your orders, check admin delivery schedules", html)
-        self.assertIn("Order Materials", html)
-        self.assertIn("My Orders", html)
-        self.assertIn("Track Deliveries", html)
-        self.assertIn("/customer/catalog", html)
-        self.assertIn("/customer/orders", html)
-        self.assertIn("/customer/tracking", html)
-        self.assertIn("Total Orders", html)
-        self.assertIn("Pending Orders", html)
-        self.assertIn("In Processing", html)
-        self.assertIn("Active Deliveries", html)
-
-        # Dynamic first-name extraction check across multi-word customer names
-        self.set_session(user_id=4, role="customer", user_name="John Doe", user_email="customer@rml.com")
-        resp_john = self.client.get("/customer/dashboard")
-        self.assertEqual(resp_john.status_code, 200)
-        self.assertIn("Welcome back, John!", resp_john.data.decode("utf-8"))
-        self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
-
-        # CRITICAL: Must NOT contain editable profile fields or profile update forms on the dashboard
-        self.assertNotIn('action="update_profile"', html)
-        self.assertNotIn('action="update_settings"', html)
-        self.assertNotIn('name="current_password"', html)
-        self.assertNotIn('name="new_password"', html)
-        self.assertNotIn('Save Profile Details', html)
-        self.assertNotIn('Update Password', html)
-
-        # Recent orders must be visible on the clean full-width dashboard
-        self.assertIn("Recently Placed Orders", html)
-        self.assertIn("#RML-6320", html)
-
-        # Removed right-column sections must NOT appear on dashboard
-        self.assertNotIn("Quick Action Hub", html)
-        self.assertNotIn("Recent Order &amp; Delivery Updates", html)
-        self.assertNotIn("Recent Order & Delivery Updates", html)
-        self.assertNotIn("Lipa City Central Depot", html)
+        catalog_html = catalog.data.decode("utf-8")
+        self.assertIn("Construction Materials", catalog_html)
+        self.assertIn("/customer/cart", catalog_html)
+        self.assertNotIn("CUSTOMER PORTAL", catalog_html)
 
     def test_03_product_browsing_and_searching(self):
         """3. Product browsing and searching."""
@@ -286,29 +252,40 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
     def test_06_and_07_viewing_order_history_and_details(self):
         """6 & 7. Viewing personal order history, details, and statuses."""
         self.set_session(user_id=7, role="customer", user_name="Monica")
+        conn = get_db()
+        order = conn.execute(
+            "SELECT id, order_code FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 1",
+            (7,),
+        ).fetchone()
+        conn.close()
+        self.assertIsNotNone(order, "Expected seeded customer order history.")
+
         # My Orders page
         resp = self.client.get("/customer/orders")
         self.assertEqual(resp.status_code, 200)
         html = resp.data.decode("utf-8")
         self.assertIn("My Orders", html)
-        self.assertIn("#RML-6320", html)
+        self.assertIn("Payment Method", html)
+        self.assertIn("Payment Status", html)
+        self.assertIn("Delivery Schedule", html)
+        self.assertIn("Details", html)
 
-        # Order tracking / details view for own order #4
-        resp_details = self.client.get("/customer/orders/4/tracking")
+        # Order tracking / details view is associated with the selected customer order.
+        resp_details = self.client.get(f"/customer/orders/{order['id']}/tracking")
         self.assertEqual(resp_details.status_code, 200)
-        self.assertIn(b"RML-6320", resp_details.data)
+        self.assertIn(b"Order Details &amp; Tracking", resp_details.data)
+        self.assertIn(b"Payment Information", resp_details.data)
+        self.assertIn(b"Delivery Information", resp_details.data)
 
     def test_08_delivery_tracking_overview(self):
-        """8. Viewing delivery updates & schedules on /customer/tracking."""
+        """8. Legacy delivery tracking entry redirects into the My Orders module."""
         self.set_session(user_id=7, role="customer", user_name="Monica")
-        resp = self.client.get("/customer/tracking")
-        self.assertEqual(resp.status_code, 200)
-        html = resp.data.decode("utf-8")
-        self.assertIn("Delivery Tracking", html)
-        self.assertIn("Total Dispatches", html)
-        self.assertIn("Active Dispatches", html)
-        self.assertIn("Completed Deliveries", html)
-        self.assertIn("#RML-6320", html)
+        resp = self.client.get("/customer/tracking", follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/customer/orders", resp.headers.get("Location", ""))
+        orders = self.client.get("/customer/orders")
+        self.assertEqual(orders.status_code, 200)
+        self.assertIn("Payment Method", orders.data.decode("utf-8"))
 
     def test_09_notifications_and_mark_as_read(self):
         """9. Receiving notifications and marking as read."""

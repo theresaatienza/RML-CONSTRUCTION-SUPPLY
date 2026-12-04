@@ -89,8 +89,8 @@
                   <div class="fw-semibold text-dark text-truncate">{{ session.get('user_name', 'Customer') }}</div>
                 </li>
                 <li>
-                  <a class="dropdown-item py-2" href="{{ url_for('main.customer_dashboard') }}">
-                    <i class="bi bi-grid me-2"></i>Customer Dashboard
+                  <a class="dropdown-item py-2" href="{{ url_for('main.customer_catalog') }}">
+                    <i class="bi bi-box-seam me-2"></i>Product Catalog
                   </a>
                 </li>
                 <li>
@@ -130,8 +130,8 @@
 
           <!-- Desktop Quick Auth Text Link (subtle utility) -->
           {% if session.get('role') == 'customer' %}
-            <a href="{{ url_for('main.customer_dashboard') }}" class="rml-nav-auth-pill d-none d-md-inline-flex">
-              Portal
+            <a href="{{ url_for('main.customer_catalog') }}" class="rml-nav-auth-pill d-none d-md-inline-flex">
+              Catalog
             </a>
           {% else %}
             <a href="{{ url_for('main.login') }}" class="rml-nav-auth-pill d-none d-md-inline-flex">
@@ -178,8 +178,8 @@
           </nav>
           <div class="rml-mobile-drawer-cta">
             {% if session.get('role') == 'customer' %}
-              <a href="{{ url_for('main.customer_dashboard') }}" class="rml-pill-btn rml-pill-btn-dark w-100 justify-content-center">
-                Customer Dashboard
+              <a href="{{ url_for('main.customer_catalog') }}" class="rml-pill-btn rml-pill-btn-dark w-100 justify-content-center">
+                Browse Catalog
               </a>
               <a href="{{ url_for('main.logout') }}" class="rml-pill-btn rml-pill-btn-outline-dark w-100 justify-content-center">
                 Sign Out
@@ -500,7 +500,7 @@
               <li><a href="#spotlight">Spotlight Categories</a></li>
               <li><a href="#why-rml">About RML</a></li>
               {% if session.get('role') == 'customer' %}
-                <li><a href="{{ url_for('main.customer_dashboard') }}">Customer Dashboard</a></li>
+                <li><a href="{{ url_for('main.customer_catalog') }}">Product Catalog</a></li>
               {% else %}
                 <li><a href="{{ url_for('main.login') }}">Customer Sign In</a></li>
                 <li><a href="{{ url_for('main.register') }}">Create Account</a></li>

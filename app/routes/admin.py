@@ -2744,6 +2744,33 @@ def admin_reports_export():
     writer.writerow(["RML Construction Supply - Operational Reports Export"])
     writer.writerow(["Reporting Period", f["period_label"]])
     writer.writerow(["Generated At", datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+    product_name = next(
+        (p["name"] for p in report["products_dropdown"] if str(p["id"]) == f["product_id"]),
+        "All Products",
+    )
+    category_name = next(
+        (c["name"] for c in report["categories_dropdown"] if str(c["id"]) == f["category_id"]),
+        "All Categories",
+    )
+    kpis = report["kpis"]
+    writer.writerow(["Product Filter", product_name])
+    writer.writerow(["Product Category Filter", category_name])
+    writer.writerow([])
+    writer.writerow(["KPI Metric", "Value"])
+    writer.writerow(["Total Orders", kpis["total_orders"]])
+    writer.writerow(["Pending Orders", report["pending_orders"]])
+    writer.writerow(["Total Revenue (PHP)", f"{kpis['total_revenue']:.2f}"])
+    writer.writerow(["Completed Orders", kpis["completed_orders"]])
+    writer.writerow(["Average Order Value (PHP)", f"{kpis['avg_order_value']:.2f}"])
+    writer.writerow(["Total Units Sold", kpis["total_units_sold"]])
+    writer.writerow(["New Customers", report["customer_mix"]["new"]])
+    writer.writerow(["Returning Customers", report["customer_mix"]["repeat"]])
+    writer.writerow(["Customer Retention Rate (%)", f"{kpis['retention_rate']:.1f}"])
+    writer.writerow(["Cancelled / Rejected Orders", kpis["cancelled_orders"]])
+    writer.writerow([
+        "Retention Basis",
+        "Repeat customers with at least two non-cancelled orders divided by unique purchasing customers in the selected filters.",
+    ])
     writer.writerow([])
     writer.writerow([
         "Order Code", "Customer", "Recipient", "Date Placed",

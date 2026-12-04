@@ -179,7 +179,7 @@ class TestGoogleOAuth2Flow(unittest.TestCase):
             with p_post, p_ver:
                 r_cb = self.client.get(f"/auth/google/callback?code=code_2&state={state}", follow_redirects=False)
                 self.assertEqual(r_cb.status_code, 302)
-                self.assertTrue(r_cb.headers["Location"].endswith("/customer/dashboard"))
+                self.assertTrue(r_cb.headers["Location"].endswith("/customer/catalog"))
 
         with self.app.app_context():
             db = get_db()
@@ -228,7 +228,7 @@ class TestGoogleOAuth2Flow(unittest.TestCase):
         self.client.get("/logout")
         pwd_resp = self.client.post("/login", data={"identifier": email, "password": "LocalPass123!"}, follow_redirects=False)
         self.assertEqual(pwd_resp.status_code, 302)
-        self.assertTrue(pwd_resp.headers["Location"].endswith("/customer/dashboard"))
+        self.assertTrue(pwd_resp.headers["Location"].endswith("/customer/catalog"))
 
         # Confirm attempting to hijack this email from a DIFFERENT google_id is rejected
         self.client.get("/logout")

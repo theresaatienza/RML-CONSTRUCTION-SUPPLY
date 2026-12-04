@@ -77,7 +77,6 @@ class TestApplicationArchitecture(unittest.TestCase):
             sess["role"] = "customer"
             sess["user_name"] = cust["name"]
         for route in [
-            "/customer/dashboard",
             "/customer/catalog",
             "/customer/cart",
             "/customer/orders",
@@ -89,6 +88,10 @@ class TestApplicationArchitecture(unittest.TestCase):
         ]:
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 200, f"Customer route {route} returned {resp.status_code}")
+
+        dashboard_redirect = self.client.get("/customer/dashboard")
+        self.assertEqual(dashboard_redirect.status_code, 302)
+        self.assertIn("/customer/catalog", dashboard_redirect.headers.get("Location", ""))
 
         # Customer blocked from Admin Portal
         r_cross = self.client.get("/admin/dashboard")

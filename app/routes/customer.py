@@ -24,7 +24,6 @@ from app.services import (
 from app.services.scheduling_service import acquire_scheduling_lock
 from app.utils import (
     clean_order_code,
-    extract_first_name,
     format_notification_time,
     get_notification_date_group,
     login_required,
@@ -36,69 +35,7 @@ from app.utils import (
 @main_bp.route("/customer/dashboard")
 @login_required("customer")
 def customer_dashboard():
-    user_id = session.get("user_id")
-    conn = get_db()
-    expire_stale_reservations(conn)
-    sync_customer_notifications(conn, user_id)
-    customer = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-
-    orders = conn.execute(
-        """
-        SELECT o.*,
-               (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
-        FROM orders o
-        WHERE o.customer_id = ?
-        ORDER BY o.created_at DESC
-        """,
-        (user_id,),
-    ).fetchall()
-
-    total_orders_count = len(orders)
-    pending_orders_count = sum(1 for o in orders if o["order_status"] in ("pending", "pending_scheduling", "for_scheduling", "awaiting_confirmation"))
-    processing_orders_count = sum(1 for o in orders if o["order_status"] in ("scheduled", "schedule_confirmed", "pending_payment", "pending_payment_verification", "payment_verified", "approved", "preparing"))
-    active_deliveries_count = sum(1 for o in orders if o["order_status"] in ("ready_for_dispatch", "out_for_delivery", "in_transit") or (o["assigned_date"] and o["order_status"] not in ("delivered", "cancelled", "rejected")))
-    awaiting_orders = [o for o in orders if o["order_status"] == "awaiting_confirmation"]
-    awaiting_count = len(awaiting_orders)
-    completed_orders_count = sum(1 for o in orders if o["order_status"] == "delivered")
-    recent_orders = orders[:5]
-
-    recent_updates = conn.execute(
-        """
-        SELECT n.*, o.order_code
-        FROM notifications n
-        LEFT JOIN orders o ON o.id = n.order_id
-        WHERE n.user_id = ?
-        ORDER BY n.created_at DESC
-        LIMIT 6
-        """,
-        (user_id,),
-    ).fetchall()
-
-    unread_count = conn.execute(
-        "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
-        (user_id,),
-    ).fetchone()[0]
-
-    customer_first_name = extract_first_name(
-        customer["name"] if customer else session.get("user_name")
-    )
-
-    conn.close()
-    return render_template(
-        "customer/dashboard.html",
-        customer=customer,
-        customer_first_name=customer_first_name,
-        total_orders_count=total_orders_count,
-        pending_orders_count=pending_orders_count,
-        processing_orders_count=processing_orders_count,
-        active_deliveries_count=active_deliveries_count,
-        awaiting_count=awaiting_count,
-        awaiting_orders=awaiting_orders,
-        completed_orders_count=completed_orders_count,
-        recent_orders=recent_orders,
-        recent_updates=recent_updates,
-        unread_count=unread_count,
-    )
+    return redirect(url_for("main.customer_catalog"))
 
 
 @main_bp.route("/customer/settings", methods=["GET", "POST"], endpoint="customer_settings")
@@ -178,51 +115,7 @@ def customer_settings():
 @main_bp.route("/customer/tracking")
 @login_required("customer")
 def customer_tracking():
-    user_id = session.get("user_id")
-    conn = get_db()
-    expire_stale_reservations(conn)
-
-    deliveries = conn.execute(
-        """
-        SELECT o.id AS order_id, o.order_code, o.order_status, o.total_amount,
-               o.delivery_address, o.assigned_date, o.assigned_time_slot,
-               o.created_at AS order_date,
-               d.id AS delivery_id, d.delivery_code, d.delivery_status,
-               d.current_lat, d.current_lng, d.last_gps_update, d.delivered_at,
-               d.recipient_received_by, d.quantity_received, d.completion_time,
-               t.truck_code, t.plate_number, t.capacity AS truck_capacity,
-               u_drv.name AS driver_name, u_drv.phone AS driver_phone
-        FROM orders o
-        LEFT JOIN deliveries d ON d.order_id = o.id
-        LEFT JOIN trucks t ON t.id = d.truck_id
-        LEFT JOIN users u_drv ON u_drv.id = d.driver_id
-        WHERE o.customer_id = ?
-        ORDER BY o.created_at DESC
-        """,
-        (user_id,),
-    ).fetchall()
-
-    conn.close()
-
-    active_deliveries = [
-        d for d in deliveries
-        if d["order_status"] not in ("cancelled", "rejected", "delivered")
-        and (
-            d["delivery_status"] in ("en_route", "loading", "ready_for_dispatch", "authorized", "confirmed", "proposed", "assigned")
-            or d["order_status"] in ("ready_for_dispatch", "out_for_delivery", "in_transit", "scheduled", "schedule_confirmed", "pending_payment_verification", "payment_verified")
-        )
-    ]
-    completed_deliveries = [
-        d for d in deliveries
-        if (d["delivery_status"] == "delivered" or d["order_status"] == "delivered")
-    ]
-
-    return render_template(
-        "customer/delivery_tracking.html",
-        deliveries=deliveries,
-        active_deliveries=active_deliveries,
-        completed_deliveries=completed_deliveries,
-    )
+    return redirect(url_for("main.customer_orders"))
 
 
 @main_bp.route("/customer/notifications")
@@ -1042,8 +935,9 @@ def customer_order_confirmation(order_id):
 
     items = conn.execute(
         """
-        SELECT oi.*, p.name, p.unit FROM order_items oi
+        SELECT oi.*, p.name, p.unit, pv.variation_name FROM order_items oi
         JOIN products p ON oi.product_id = p.id
+        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
         WHERE oi.order_id = ?
         """,
         (order_id,),

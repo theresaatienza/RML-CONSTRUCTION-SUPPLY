@@ -23,26 +23,11 @@ class TestCustomerNotificationsAndDashboard(unittest.TestCase):
             sess["_fresh"] = True
 
     def test_dashboard_clean_layout_and_navigation(self):
-        """Verify Customer Dashboard has removed Quick Action Hub, Updates, and Depot sections while keeping table full-width."""
+        """Verify the legacy customer dashboard redirects to the catalog."""
         self.set_session(user_id=7, role="customer", user_name="Monica")
-        resp = self.client.get("/customer/dashboard")
-        self.assertEqual(resp.status_code, 200)
-        html = resp.data.decode("utf-8")
-
-        # 1. Removed sections must NOT be present on the dashboard
-        self.assertNotIn("Quick Action Hub", html)
-        self.assertNotIn("Recent Order &amp; Delivery Updates", html)
-        self.assertNotIn("Recent Order & Delivery Updates", html)
-        self.assertNotIn("Lipa City Central Depot", html)
-
-        # 2. Recently placed orders table is intact and prominent
-        self.assertIn("Recently Placed Orders", html)
-        self.assertIn("#RML-6320", html)
-
-        # 3. Key functionalities remain accessible via navbar/banner links
-        self.assertIn("/customer/catalog", html)
-        self.assertIn("/customer/orders", html)
-        self.assertIn("/customer/tracking", html)
+        resp = self.client.get("/customer/dashboard", follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/customer/catalog", resp.headers.get("Location", ""))
 
     def test_notifications_page_renders_with_required_elements(self):
         """Verify Notifications page displays modern e-commerce notification center with date grouping and required elements."""

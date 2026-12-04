@@ -11,8 +11,8 @@
         <span class="mx-1">&rsaquo;</span>
         <span>Order {{ order.order_code|order_code }}</span>
       </div>
-      <h1 class="customer-portal-title">Order Tracking</h1>
-      <p class="customer-portal-subtitle">Track your delivery progress, assigned driver and vehicle, and real-time GPS location.</p>
+      <h1 class="customer-portal-title">Order Details &amp; Tracking</h1>
+      <p class="customer-portal-subtitle">Review your order, payment, delivery schedule, and available dispatch updates.</p>
     </div>
     <div class="d-flex gap-2">
       <a href="{{ url_for('main.customer_orders') }}" class="btn btn-outline-secondary btn-sm fw-semibold">
@@ -68,7 +68,7 @@
       </div>
     </div>
   </div>
-{% elif order.order_status in ('out_for_delivery', 'in_transit') %}
+{% elif order.order_status in ('out_for_delivery', 'in_transit') or (delivery and delivery.delivery_status == 'en_route') %}
   <div class="customer-portal-card border-start border-primary border-4 mb-4" style="background: #EFF6FF;">
     <div class="d-flex align-items-center gap-3">
       <div class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-circle flex-shrink-0" style="width: 52px; height: 52px;">
@@ -222,52 +222,57 @@
   <div class="p-4 p-lg-5">
     <!-- Step Completion Calculations -->
     {% set is_cancelled = order.order_status in ('cancelled', 'rejected') %}
-    {% set st1_done = not is_cancelled %}
-    {% set st2_done = not is_cancelled and order.order_status in ('payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered') %}
-    {% set st3_done = not is_cancelled and order.order_status in ('out_for_delivery', 'in_transit', 'delivered') %}
-    {% set st4_done = not is_cancelled and order.order_status == 'delivered' %}
+    {% set st2_done = order.order_status in ('payment_verified', 'ready_for_dispatch', 'out_for_delivery', 'in_transit', 'delivered') or (delivery and delivery.delivery_status in ('authorized', 'loading', 'en_route', 'delivered')) %}
+    {% set st3_done = order.order_status in ('out_for_delivery', 'in_transit', 'delivered') or (delivery and delivery.delivery_status in ('authorized', 'loading', 'en_route', 'delivered')) %}
+    {% set st4_done = order.order_status in ('out_for_delivery', 'in_transit', 'delivered') or (delivery and delivery.delivery_status in ('en_route', 'delivered')) %}
+    {% set st5_done = order.order_status == 'delivered' or (delivery and delivery.delivery_status == 'delivered') %}
 
-    <!-- 4-Stage High-Fidelity Tracking Stepper (Figma Node 172:9786) -->
     <div class="customer-tracking-timeline">
-      <!-- Stage 1: Confirmed -->
-      <div class="customer-tracking-step {% if st1_done %}completed{% else %}active{% endif %}">
+      <div class="customer-tracking-step completed">
         <div class="customer-tracking-dot">
           <i class="bi bi-check-lg"></i>
         </div>
-        <div class="customer-tracking-step-label">Confirmed</div>
-        <div class="customer-tracking-step-time">{{ order.created_at[:10] if order.created_at else 'Recorded' }}</div>
+        <div class="customer-tracking-step-label">Order Placed</div>
+        <div class="customer-tracking-step-time">{{ order.created_at[:10] if order.created_at else '' }}</div>
       </div>
 
-      <!-- Stage 2: Preparing -->
-      <div class="customer-tracking-step {% if st2_done %}completed{% elif st1_done and not st2_done %}active{% endif %}">
+      <div class="customer-tracking-step {% if st2_done %}completed{% elif not is_cancelled %}active{% endif %}">
         <div class="customer-tracking-dot">
           {% if st2_done %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-box-seam"></i>{% endif %}
         </div>
-        <div class="customer-tracking-step-label">Preparing</div>
+        <div class="customer-tracking-step-label">Processing</div>
         <div class="customer-tracking-step-time">
-          {% if st2_done %}Warehouse Prepared{% elif st1_done %}Staging Materials{% else %}Upcoming{% endif %}
+          {% if st2_done %}Payment verified{% elif order.order_status == 'awaiting_confirmation' %}Awaiting schedule confirmation{% elif order.order_status in ('scheduled', 'schedule_confirmed', 'pending_payment_verification') %}Schedule confirmed{% else %}{{ order.order_status|replace('_', ' ')|title }}{% endif %}
         </div>
       </div>
 
-      <!-- Stage 3: In Transit -->
-      <div class="customer-tracking-step {% if st3_done %}completed{% elif st2_done and not st3_done %}active{% endif %}">
+      <div class="customer-tracking-step {% if st3_done %}completed{% elif st2_done and not is_cancelled %}active{% endif %}">
         <div class="customer-tracking-dot">
           {% if st3_done %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-truck"></i>{% endif %}
         </div>
-        <div class="customer-tracking-step-label">In Transit</div>
+        <div class="customer-tracking-step-label">Dispatch</div>
         <div class="customer-tracking-step-time">
-          {% if st3_done %}En Route via GPS{% elif order.assigned_date %}Est. {{ order.assigned_date }}{% else %}Upcoming{% endif %}
+          {% if delivery and delivery.delivery_status %}{{ delivery.delivery_status|replace('_', ' ')|title }}{% elif order.order_status == 'ready_for_dispatch' %}Ready for dispatch{% elif order.assigned_date %}Scheduled {{ order.assigned_date }}{% else %}Not yet scheduled{% endif %}
         </div>
       </div>
 
-      <!-- Stage 4: Delivered -->
-      <div class="customer-tracking-step {% if st4_done %}completed{% endif %}">
+      <div class="customer-tracking-step {% if st4_done %}completed{% elif st3_done and not is_cancelled %}active{% endif %}">
         <div class="customer-tracking-dot">
-          {% if st4_done %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-pin-map"></i>{% endif %}
+          {% if st4_done %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-geo-alt"></i>{% endif %}
+        </div>
+        <div class="customer-tracking-step-label">In Transit</div>
+        <div class="customer-tracking-step-time">
+          {% if delivery and delivery.delivery_status == 'en_route' %}En route{% elif order.order_status in ('out_for_delivery', 'in_transit') %}{{ order.order_status|replace('_', ' ')|title }}{% else %}Not in transit{% endif %}
+        </div>
+      </div>
+
+      <div class="customer-tracking-step {% if st5_done %}completed{% elif st4_done and not is_cancelled %}active{% endif %}">
+        <div class="customer-tracking-dot">
+          {% if st5_done %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-pin-map"></i>{% endif %}
         </div>
         <div class="customer-tracking-step-label">Delivered</div>
         <div class="customer-tracking-step-time">
-          {% if st4_done %}Delivered to Site{% else %}Pending Arrival{% endif %}
+          {% if st5_done %}{{ delivery.delivered_at if delivery and delivery.delivered_at else 'Delivered' }}{% else %}Not yet delivered{% endif %}
         </div>
       </div>
     </div>
@@ -295,22 +300,27 @@
 
           <div class="mb-3">
             <div class="text-muted smaller text-uppercase fw-bold mb-1">Driver &amp; Fleet Logistics</div>
-            {% if delivery and delivery.driver_name and order.order_status not in ('pending', 'pending_scheduling') %}
-              <div class="d-flex align-items-center gap-3 p-2 bg-white rounded border">
-                <div class="bg-navy text-white rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px; background: #142235;">
-                  <i class="bi bi-person-fill fs-5"></i>
-                </div>
-                <div>
-                  <div class="fw-bold text-navy">{{ delivery.driver_name }}</div>
-                  <div class="smaller text-muted">
-                    <i class="bi bi-telephone me-1"></i>{{ delivery.driver_phone or 'Direct dispatch' }} &middot; Plate: <span class="fw-semibold text-dark">{{ delivery.plate_number }}</span> ({{ delivery.truck_code }})
-                  </div>
-                </div>
-              </div>
+            {% if delivery %}
+              {% if delivery.delivery_status %}
+                <div class="small mb-2"><span class="text-muted">Dispatch status:</span> <strong>{{ delivery.delivery_status|replace('_', ' ')|title }}</strong></div>
+              {% endif %}
+              {% if delivery.delivery_code %}
+                <div class="small mb-2"><span class="text-muted">Delivery reference:</span> <strong>{{ delivery.delivery_code }}</strong></div>
+              {% endif %}
+              {% if delivery.truck_code or delivery.plate_number %}
+                <div class="small mb-2"><span class="text-muted">Assigned truck:</span> <strong>{{ delivery.truck_code or '' }}{% if delivery.truck_code and delivery.plate_number %} &middot; {% endif %}{{ delivery.plate_number or '' }}</strong></div>
+              {% endif %}
+              {% if delivery.driver_name %}
+                <div class="small mb-2"><span class="text-muted">Assigned driver:</span> <strong>{{ delivery.driver_name }}</strong>{% if delivery.driver_phone %} &middot; {{ delivery.driver_phone }}{% endif %}</div>
+              {% endif %}
+              {% if delivery.last_gps_update %}
+                <div class="smaller text-muted">Last GPS update: {{ delivery.last_gps_update }}</div>
+              {% endif %}
+              {% if delivery.current_lat is none or delivery.current_lng is none %}
+                <div class="smaller text-muted">GPS coordinates have not been reported for this delivery.</div>
+              {% endif %}
             {% else %}
-              <div class="small text-muted p-2 bg-white rounded border">
-                <i class="bi bi-info-circle me-1"></i> Vehicle and driver details will appear once scheduled and authorized.
-              </div>
+              <div class="small text-muted">No delivery dispatch record is available for this order yet.</div>
             {% endif %}
           </div>
 
@@ -318,7 +328,7 @@
             <div class="text-muted smaller text-uppercase fw-bold">Shipping Destination</div>
             <div class="fw-semibold text-dark">{{ order.delivery_address }}</div>
             {% if order.recipient_name %}
-              <div class="smaller text-muted mt-1">Recipient: {{ order.recipient_name }} &middot; {{ order.phone }}</div>
+              <div class="smaller text-muted mt-1">Recipient: {{ order.recipient_name }}{% if order.phone %} &middot; {{ order.phone }}{% endif %}</div>
             {% endif %}
           </div>
 
@@ -342,7 +352,7 @@
           {% for item in items %}
           <div class="d-flex justify-content-between align-items-start py-2 border-bottom" style="border-color: #F1F5F9 !important;">
             <div>
-              <div class="fw-semibold text-navy small">{{ item.quantity }} {{ item.unit }} {{ item.name }}</div>
+              <div class="fw-semibold text-navy small">{{ item.quantity }} {{ item.unit }} {{ item.name }}{% if item.variation_name %} &middot; {{ item.variation_name }}{% endif %}</div>
               <div class="smaller text-muted">&#8369;{{ "{:,.2f}".format(item.unit_price) }} / {{ item.unit }}</div>
             </div>
             <div class="fw-bold text-navy small">&#8369;{{ "{:,.2f}".format(item.subtotal) }}</div>
@@ -362,14 +372,19 @@
               <span class="text-navy">Total Amount</span>
               <span class="text-rml">&#8369;{{ "{:,.2f}".format(order.total_amount) }}</span>
             </div>
-            <div class="smaller text-muted italic mt-2">
-              <i class="bi bi-wallet2 me-1"></i> Payment Method: 
-              <strong>
-                {% if order.payment_method == 'cash' %}Cash on Delivery (COD)
-                {% elif order.payment_method == 'qr' %}Online QR Payment
-                {% elif payment %}{{ payment.method|title }}
-                {% else %}Pending Settlement{% endif %}
-              </strong>
+            <div class="mt-3 pt-3 border-top">
+              <h6 class="fw-bold text-navy mb-2"><i class="bi bi-wallet2 me-1"></i>Payment Information</h6>
+              <div class="small mb-1"><span class="text-muted">Method:</span> <strong>{% if payment %}{{ 'Cash on Delivery' if payment.method == 'cash' else 'Online QR' if payment.method == 'qr' else payment.method|title }}{% else %}Not selected{% endif %}</strong></div>
+              <div class="small mb-1"><span class="text-muted">Status:</span> <strong>{{ payment.payment_status|replace('_', ' ')|title if payment and payment.payment_status else 'Not recorded' }}</strong></div>
+              {% if payment and payment.reference_number %}
+                <div class="small mb-1"><span class="text-muted">Reference:</span> <strong>{{ payment.reference_number }}</strong></div>
+              {% endif %}
+              {% if payment and payment.amount is not none %}
+                <div class="small mb-1"><span class="text-muted">{% if payment.payment_status in ('verified', 'paid') %}Amount paid:{% else %}Recorded amount:{% endif %}</span> <strong>&#8369;{{ "{:,.2f}".format(payment.amount) }}</strong></div>
+                {% if payment.payment_status in ('verified', 'paid') and payment.amount < order.total_amount %}
+                  <div class="small"><span class="text-muted">Remaining balance:</span> <strong>&#8369;{{ "{:,.2f}".format(order.total_amount - payment.amount) }}</strong></div>
+                {% endif %}
+              {% endif %}
             </div>
           </div>
         </div>
@@ -378,31 +393,32 @@
   </div>
 </div>
 
-<!-- Real-Time GPS Tracking Map (Figma Node 172:9907) -->
+{% if delivery and delivery.current_lat is not none and delivery.current_lng is not none %}
 <div class="customer-portal-card p-4 mb-4">
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 pb-2 border-bottom">
     <div>
-      <h5 class="fw-bold mb-0 text-navy"><i class="bi bi-geo-alt-fill text-rml me-2"></i>Real-Time Fleet GPS Tracking</h5>
-      <div class="smaller text-muted">Live dispatch transit map &middot; Lipa City to Site Destination</div>
+      <h5 class="fw-bold mb-0 text-navy"><i class="bi bi-geo-alt-fill text-rml me-2"></i>Fleet GPS Location</h5>
+      <div class="smaller text-muted">Location based on the latest GPS coordinates received for this order.</div>
     </div>
-    {% if order.order_status in ('out_for_delivery', 'in_transit') %}
-      <span class="customer-status-pill primary"><i class="bi bi-broadcast"></i> Live in Transit &middot; Updating every 5s</span>
+    {% if delivery.tracking_active %}
+      <span class="customer-status-pill primary"><i class="bi bi-broadcast"></i> Live GPS updates &middot; Every 5s</span>
     {% else %}
-      <span class="customer-status-pill secondary"><i class="bi bi-shield-check"></i> Fleet GPS Standby</span>
+      <span class="customer-status-pill secondary"><i class="bi bi-clock-history"></i> Last known location</span>
     {% endif %}
   </div>
 
   <div id="trackingMap" class="gps-map" style="height: 380px; border-radius: 8px; border: 1px solid #DDE5EC;"></div>
 
   <div class="d-flex justify-content-between mt-3 flex-wrap gap-2">
-    <a href="{{ url_for('main.customer_catalog') }}" class="btn btn-outline-dark btn-sm fw-semibold">
-      <i class="bi bi-arrow-left me-1"></i> Back to Catalog
+    <a href="{{ url_for('main.customer_orders') }}" class="btn btn-outline-dark btn-sm fw-semibold">
+      <i class="bi bi-arrow-left me-1"></i> Back to My Orders
     </a>
     <button type="button" class="btn btn-rml btn-sm fw-semibold shadow-sm" onclick="location.reload();">
       <i class="bi bi-arrow-clockwise me-1"></i> Refresh Live GPS
     </button>
   </div>
 </div>
+{% endif %}
 
 <!-- Customer Order Cancellation Modal -->
 {% if order.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation') %}
@@ -443,8 +459,9 @@
 {% block scripts %}
 <script>
   document.addEventListener("DOMContentLoaded", function () {
-    const lat = {{ delivery.current_lat if delivery and delivery.current_lat else 13.9411 }};
-    const lng = {{ delivery.current_lng if delivery and delivery.current_lng else 121.1631 }};
+    const lat = {{ delivery.current_lat if delivery and delivery.current_lat is not none else 'null' }};
+    const lng = {{ delivery.current_lng if delivery and delivery.current_lng is not none else 'null' }};
+    if (lat === null || lng === null) return;
     initTrackingMap("trackingMap", {{ order.id }}, lat, lng);
   });
 </script>

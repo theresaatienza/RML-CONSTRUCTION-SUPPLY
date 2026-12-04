@@ -7,7 +7,7 @@
     <div>
       <div class="customer-breadcrumb">Customer Portal &middot; My Orders</div>
       <h1 class="customer-portal-title">My Orders</h1>
-      <p class="customer-portal-subtitle">Track admin-assigned delivery schedules, customer confirmations, and live truck dispatches.</p>
+      <p class="customer-portal-subtitle">View your orders, payment status, delivery schedules, and order-specific tracking.</p>
     </div>
     <a href="{{ url_for('main.customer_catalog') }}" class="btn btn-rml fw-semibold px-3 py-2 shadow-sm">
       <i class="bi bi-plus-lg me-1"></i> New Order
@@ -58,8 +58,7 @@
                 {% if o.truck_code or o.driver_name %}
                 <div class="col-12 border-top pt-2 mt-2">
                   <span class="text-muted smaller text-uppercase fw-bold">Assigned Logistics:</span>
-                  <span class="fw-semibold text-dark">{{ o.truck_code or 'RML Fleet Truck' }}</span>
-                  {% if o.plate_number %}({{ o.plate_number }}){% endif %}
+                  {% if o.truck_code %}<span class="fw-semibold text-dark">{{ o.truck_code }}{% if o.plate_number %} ({{ o.plate_number }}){% endif %}</span>{% endif %}
                   {% if o.driver_name %}&middot; Driver: <strong>{{ o.driver_name }}</strong>{% endif %}
                 </div>
                 {% endif %}
@@ -95,10 +94,11 @@
         <tr>
           <th class="ps-4 py-3 text-uppercase text-muted smaller fw-bold">Order Code</th>
           <th class="py-3 text-uppercase text-muted smaller fw-bold">Date Placed</th>
-          <th class="py-3 text-uppercase text-muted smaller fw-bold">Delivery Schedule</th>
           <th class="py-3 text-uppercase text-muted smaller fw-bold">Total Amount</th>
-          <th class="py-3 text-uppercase text-muted smaller fw-bold">Payment</th>
+          <th class="py-3 text-uppercase text-muted smaller fw-bold">Payment Method</th>
+          <th class="py-3 text-uppercase text-muted smaller fw-bold">Payment Status</th>
           <th class="py-3 text-uppercase text-muted smaller fw-bold">Order Status</th>
+          <th class="py-3 text-uppercase text-muted smaller fw-bold">Delivery Schedule</th>
           <th class="pe-4 py-3 text-end text-uppercase text-muted smaller fw-bold">Actions</th>
         </tr>
       </thead>
@@ -107,59 +107,35 @@
         <tr style="border-bottom: 1px solid #F1F5F9;">
           <td class="ps-4 py-3">
             <div class="fw-bold text-navy">{{ o.order_code|order_code }}</div>
-            <div class="text-muted smaller text-truncate" style="max-width: 220px;" title="{{ o.delivery_address }}">
-              <i class="bi bi-geo-alt me-1"></i>{{ o.delivery_address }}
-            </div>
           </td>
           <td class="small text-muted py-3">{{ o.created_at[:10] if o.created_at else '' }}</td>
-          <td class="py-3">
-            {% if o.order_status == 'awaiting_confirmation' %}
-              <div class="fw-bold text-navy small">{{ o.assigned_date }}</div>
-              <div class="text-muted smaller">{{ o.assigned_time_slot }}</div>
-              <span class="customer-status-pill warning" style="font-size: 0.72rem; padding: 2px 8px;">Awaiting Confirmation</span>
-            {% elif o.order_status in ('scheduled', 'schedule_confirmed', 'out_for_delivery', 'in_transit', 'delivered') %}
-              <div class="fw-bold text-dark small">{{ o.assigned_date or o.preferred_date or 'Scheduled' }}</div>
-              <div class="text-muted smaller">{{ o.assigned_time_slot or o.delivery_slot or 'Standard Slot' }}</div>
-              {% if o.schedule_status == 'accepted' or o.order_status in ('scheduled', 'schedule_confirmed') %}
-                <span class="customer-status-pill success" style="font-size: 0.72rem; padding: 2px 8px;"><i class="bi bi-check2"></i> Confirmed</span>
-              {% endif %}
-            {% elif o.order_status in ('pending', 'pending_scheduling', 'for_scheduling') %}
-              <div class="text-muted small"><i class="bi bi-clock me-1"></i> Awaiting Admin Schedule</div>
-              <span class="smaller text-muted">Checking fleet availability</span>
-            {% elif o.order_status in ('cancelled', 'rejected') %}
-              <span class="small text-muted text-decoration-line-through">Cancelled</span>
-            {% else %}
-              <span class="small text-muted">Unscheduled</span>
-            {% endif %}
-          </td>
           <td class="fw-bold text-navy py-3">&#8369;{{ "{:,.2f}".format(o.total_amount) }}</td>
           <td class="py-3">
-            {% if o.order_status == 'payment_rejected' %}
-              <span class="customer-status-pill danger mb-1 d-inline-flex">Payment Rejected</span>
-              <a href="{{ url_for('main.customer_payment', order_id=o.id, step=1) }}" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold d-inline-block" style="font-size: 0.75rem;">
-                <i class="bi bi-arrow-repeat me-1"></i> Resubmit
-              </a>
-            {% elif o.order_status == 'pending_payment_verification' %}
-              <div class="small fw-semibold text-capitalize mb-1">{{ 'COD' if o.payment_method == 'cash' else 'Online QR' }}</div>
-              <span class="customer-status-pill warning"><i class="bi bi-clock-history"></i> Verification Pending</span>
-            {% elif o.order_status in ('payment_verified', 'ready_for_dispatch') %}
-              <div class="small fw-semibold text-capitalize mb-1">{{ 'COD' if o.payment_method == 'cash' else 'Online QR' }}</div>
-              <span class="customer-status-pill success"><i class="bi bi-check-circle"></i> Payment Verified</span>
-            {% elif o.payment_method %}
-              <span class="badge text-bg-light border text-uppercase me-1">{{ o.payment_method }}</span>
-              <span class="customer-status-pill {% if o.payment_status in ('verified', 'paid') %}success{% else %}warning{% endif %}">
-                {{ o.payment_status|title }}
-              </span>
-            {% elif o.order_status in ('schedule_confirmed', 'scheduled') %}
-              <a href="{{ url_for('main.customer_payment', order_id=o.id, step=1) }}" class="btn btn-sm btn-rml py-1 px-3 fw-semibold">
-                <i class="bi bi-credit-card me-1"></i> Pay Now
-              </a>
-            {% elif o.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation') %}
-              <span class="customer-status-pill secondary" style="font-size: 0.72rem;">
-                <i class="bi bi-lock me-1"></i> Awaiting Schedule Approval
-              </span>
+            {% if o.payment_method %}
+              <span class="badge text-bg-light border text-uppercase">{{ 'COD' if o.payment_method == 'cash' else 'Online QR' if o.payment_method == 'qr' else o.payment_method }}</span>
+            {% elif o.order_status in ('scheduled', 'schedule_confirmed') %}
+              <a href="{{ url_for('main.customer_payment', order_id=o.id, step=1) }}" class="btn btn-sm btn-rml py-1 px-2 fw-semibold">Select Method</a>
             {% else %}
-              <span class="text-muted smaller">N/A</span>
+              <span class="text-muted smaller">Not selected</span>
+            {% endif %}
+          </td>
+          <td class="py-3">
+            {% if o.payment_status in ('verified', 'paid') %}
+              <span class="customer-status-pill success">{{ o.payment_status|replace('_', ' ')|title }}</span>
+            {% elif o.payment_status in ('pending', 'pending_verification', 'payment_due', 'unpaid') %}
+              <span class="customer-status-pill warning">{{ o.payment_status|replace('_', ' ')|title }}</span>
+            {% elif o.payment_status == 'failed' %}
+              <span class="customer-status-pill danger">{{ o.payment_status|title }}</span>
+            {% elif o.order_status == 'payment_rejected' %}
+              <span class="customer-status-pill danger">Rejected</span>
+            {% elif o.order_status == 'pending_payment_verification' %}
+              <span class="customer-status-pill warning">Verification Pending</span>
+            {% elif o.order_status in ('payment_verified', 'ready_for_dispatch') %}
+              <span class="customer-status-pill success">Verified</span>
+            {% elif o.order_status in ('pending', 'pending_scheduling', 'for_scheduling', 'awaiting_confirmation') %}
+              <span class="customer-status-pill secondary">Not due</span>
+            {% else %}
+              <span class="text-muted smaller">Not recorded</span>
             {% endif %}
           </td>
           <td class="py-3">
@@ -193,13 +169,28 @@
               <div class="smaller text-danger mt-1">{{ o.rejection_reason }}</div>
             {% endif %}
           </td>
+          <td class="py-3">
+            {% if o.order_status == 'awaiting_confirmation' %}
+              <div class="fw-bold text-navy small">{{ o.assigned_date }}</div>
+              <div class="text-muted smaller">{{ o.assigned_time_slot }}</div>
+              <span class="customer-status-pill warning" style="font-size: 0.72rem; padding: 2px 8px;">Awaiting Confirmation</span>
+            {% elif o.assigned_date or o.preferred_date %}
+              <div class="fw-bold text-dark small">{{ o.assigned_date or o.preferred_date }}</div>
+              <div class="text-muted smaller">{{ o.assigned_time_slot or o.delivery_slot or '' }}</div>
+              {% if o.schedule_status == 'accepted' or o.order_status in ('scheduled', 'schedule_confirmed') %}
+                <span class="customer-status-pill success" style="font-size: 0.72rem; padding: 2px 8px;"><i class="bi bi-check2"></i> Confirmed</span>
+              {% endif %}
+            {% elif o.order_status in ('pending', 'pending_scheduling', 'for_scheduling') %}
+              <span class="text-muted small">Awaiting schedule</span>
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
           <td class="pe-4 py-3 text-end">
             <div class="btn-group btn-group-sm">
-              {% if o.order_status not in ('cancelled', 'rejected') %}
-                <a href="{{ url_for('main.customer_order_tracking', order_id=o.id) }}" class="btn btn-outline-dark fw-semibold" title="Track Order">
-                  <i class="bi bi-geo-alt me-1"></i> Track
-                </a>
-              {% endif %}
+              <a href="{{ url_for('main.customer_order_tracking', order_id=o.id) }}" class="btn btn-outline-dark fw-semibold" title="View order details and delivery tracking">
+                <i class="bi bi-geo-alt me-1"></i> Details
+              </a>
               <a href="{{ url_for('main.order_invoice', order_id=o.id) }}" class="btn btn-outline-secondary" title="View Printable Invoice" target="_blank">
                 <i class="bi bi-receipt"></i>
               </a>
@@ -213,7 +204,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="7" class="text-center py-5 text-muted">
+          <td colspan="8" class="text-center py-5 text-muted">
             <div class="d-inline-flex align-items-center justify-content-center bg-light text-secondary rounded-circle mb-3" style="width: 64px; height: 64px;">
               <i class="bi bi-bag-x fs-2"></i>
             </div>

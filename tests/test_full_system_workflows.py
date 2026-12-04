@@ -168,7 +168,7 @@ class TestFullSystemWorkflows(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertIn(ok_login.status_code, (302, 303))
-        self.assertIn("/customer/dashboard", ok_login.headers.get("Location", ""))
+        self.assertIn("/customer/catalog", ok_login.headers.get("Location", ""))
 
         # 20. Unauthorized RBAC blocked (customer cannot access admin or driver routes)
         self.assertIn(cust_client.get("/admin/orders").status_code, (302, 303, 403))
@@ -618,7 +618,9 @@ class TestFullSystemWorkflows(unittest.TestCase):
                 )
 
         # Customer tracking & Admin deliveries reflect live out_for_delivery state
-        self.assertIn(order["order_code"].encode(), cust_client.get("/customer/tracking").data)
+        customer_orders = cust_client.get("/customer/tracking", follow_redirects=True)
+        self.assertEqual(customer_orders.status_code, 200)
+        self.assertIn(order["order_code"].encode(), customer_orders.data)
         self.assertIn(order["order_code"].encode(), admin_client.get("/admin/deliveries").data)
 
         # Verify driver is blocked from confirming cash payment on a QR order

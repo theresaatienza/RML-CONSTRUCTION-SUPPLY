@@ -1,466 +1,429 @@
 {% extends "base.html" %}
-{% block title %}Operational Reports - RML Construction Supply{% endblock %}
+{% block title %}Analytics &amp; Reports - RML Construction Supply{% endblock %}
 
 {% block content %}
+{% set selected_product = (report.products_dropdown|selectattr('id', 'equalto', filters.product_id|int)|first) if filters.product_id else none %}
+{% set selected_category = (report.categories_dropdown|selectattr('id', 'equalto', filters.category_id|int)|first) if filters.category_id else none %}
 <style>
-  .rml-bi-kpi-card {
-    background: #ffffff;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-    padding: 1rem 1.05rem;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .rml-bi-kpi-title {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #64748B;
-    margin-bottom: 0.4rem;
-  }
-  .rml-bi-kpi-value {
-    font-size: 1.55rem;
-    font-weight: 700;
-    color: #0F172A;
-    line-height: 1.15;
-    word-break: break-word;
-  }
-  .rml-bi-kpi-sub {
-    font-size: 0.72rem;
-    color: #64748B;
-    margin-top: 0.45rem;
-  }
-  .rml-bi-insight-banner {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-left-width: 4px;
-    border-radius: 8px;
-    padding: 0.7rem 0.95rem;
-  }
-  .rml-bi-insight--primary { border-left-color: #1E3A8A; }
-  .rml-bi-insight--teal { border-left-color: #0D9488; }
-  .rml-bi-insight--emerald { border-left-color: #059669; }
-  .rml-bi-insight--warning { border-left-color: #C83126; }
-  .rml-bi-chart-card {
-    background: #ffffff;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-    padding: 1.15rem 1.25rem;
-    height: 100%;
-  }
+  .analytics-page { color: #17243A; }
+  .analytics-header { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; margin-bottom: 1.15rem; }
+  .analytics-eyebrow { color: #C83126; font-size: .68rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+  .analytics-title { color: #17243A; font-size: 1.45rem; font-weight: 700; margin: .15rem 0 .2rem; }
+  .analytics-subtitle { color: #758195; font-size: .82rem; margin: 0; }
+  .analytics-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .analytics-actions .btn { font-size: .76rem; font-weight: 600; }
+  .analytics-quick-ranges { background: #F1F4F9; border: 1px solid #E5EAF1; border-radius: 8px; display: inline-flex; gap: .2rem; padding: .2rem; }
+  .analytics-quick-ranges a { border-radius: 6px; color: #64748B; font-size: .7rem; font-weight: 600; padding: .35rem .55rem; text-decoration: none; }
+  .analytics-quick-ranges a:hover { background: #fff; color: #1D4ED8; }
+  .analytics-quick-ranges a.active { background: #2563EB; color: #fff; }
+  .analytics-filterbar { align-items: center; background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; padding: .65rem .8rem; }
+  .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: #E1E7EF; font-size: .75rem; min-width: 130px; }
+  .analytics-filter-label { color: #68758A; font-size: .7rem; font-weight: 700; margin-right: .1rem; }
+  .analytics-kpi { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; height: 100%; min-height: 92px; padding: .85rem .95rem; position: relative; }
+  .analytics-kpi-icon { align-items: center; background: #EFF6FF; border-radius: 7px; color: #2563EB; display: flex; font-size: .95rem; height: 30px; justify-content: center; position: absolute; right: .8rem; top: .8rem; width: 30px; }
+  .analytics-kpi-label { color: #778398; font-size: .68rem; font-weight: 600; letter-spacing: .025em; margin: 0 2.2rem .38rem 0; }
+  .analytics-kpi-value { color: #17243A; font-size: 1.28rem; font-weight: 700; line-height: 1.2; margin: 0; }
+  .analytics-kpi-note { color: #8A95A7; font-size: .66rem; margin-top: .3rem; }
+  .analytics-section-head { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; margin: 1.25rem 0 .65rem; }
+  .analytics-section-title { color: #25334A; font-size: .91rem; font-weight: 700; margin: 0; }
+  .analytics-section-subtitle { color: #8792A3; font-size: .69rem; margin: .15rem 0 0; }
+  .analytics-chart-card { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; height: 100%; min-width: 0; padding: .9rem 1rem; }
+  .analytics-chart-title { color: #27364D; font-size: .78rem; font-weight: 700; margin: 0; }
+  .analytics-chart-subtitle { color: #909AAC; font-size: .66rem; margin: .13rem 0 .6rem; }
+  .analytics-chart-scroll { overflow-x: auto; overflow-y: hidden; }
+  .analytics-chart-scroll svg { display: block; max-width: none; }
+  .analytics-legend { color: #657187; font-size: .68rem; }
+  .analytics-legend-row { align-items: center; display: flex; gap: .45rem; justify-content: space-between; padding: .27rem 0; }
+  .analytics-legend-name { align-items: center; display: inline-flex; gap: .4rem; min-width: 0; }
+  .analytics-swatch { border-radius: 50%; display: inline-block; flex: 0 0 auto; height: 8px; width: 8px; }
+  .analytics-donut-wrap { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; min-height: 205px; }
+  .analytics-donut { flex: 0 0 185px; height: 185px; max-width: 100%; width: 185px; }
+  .analytics-donut-legend { flex: 1 1 155px; max-width: 260px; }
+  .analytics-product-row { align-items: center; display: grid; gap: .15rem .65rem; grid-template-columns: minmax(0, 1fr) auto; margin: .8rem 0; }
+  .analytics-product-name { color: #39475C; font-size: .71rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .analytics-product-value { color: #3D4B62; font-size: .68rem; font-weight: 700; white-space: nowrap; }
+  .analytics-bar-track { background: #EDF1F6; border-radius: 99px; grid-column: 1 / -1; height: 7px; overflow: hidden; }
+  .analytics-bar-fill { background: #2563EB; border-radius: inherit; height: 100%; }
+  .analytics-revenue-fill { background: #1D4ED8; }
+  .analytics-category-fill { background: #4F86E8; }
+  .analytics-product-meta { color: #8A95A7; font-size: .64rem; grid-column: 1 / -1; }
+  .analytics-insight-value { color: #17243A; font-size: 1.3rem; font-weight: 700; }
+  .analytics-insight-label { color: #7A8699; font-size: .68rem; }
+  .analytics-customer-track { background: #EDF1F6; border-radius: 99px; display: flex; height: 9px; margin: .6rem 0; overflow: hidden; }
+  .analytics-customer-new { background: #2563EB; }
+  .analytics-customer-repeat { background: #10A875; }
+  .analytics-mini-table { font-size: .68rem; margin-bottom: 0; }
+  .analytics-mini-table th { color: #748096; font-size: .64rem; font-weight: 700; }
+  .analytics-mini-table td { color: #3C4A60; }
+  .analytics-empty { align-items: center; color: #8792A3; display: flex; font-size: .72rem; justify-content: center; min-height: 185px; text-align: center; }
+  .analytics-export-panel { align-items: center; background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; margin-top: 1.25rem; padding: .85rem 1rem; }
+  .analytics-export-note { color: #748096; font-size: .7rem; margin: 0; }
+  .analytics-print-header { display: none; }
 
+  @media (max-width: 767.98px) {
+    .analytics-title { font-size: 1.25rem; }
+    .analytics-header { align-items: flex-start; }
+    .analytics-filterbar { align-items: stretch; }
+    .analytics-filterbar > * { flex: 1 1 145px; }
+    .analytics-chart-card { padding: .8rem; }
+  }
   @media print {
-    @page {
-      size: landscape;
-      margin: 10mm 12mm;
-      @bottom-right {
-        content: "Page " counter(page) " of " counter(pages);
-        font-size: 9pt;
-        color: #64748B;
-      }
-    }
-    * {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-      color-adjust: exact !important;
-    }
-    html, body {
-      background: #ffffff !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      width: 100% !important;
-    }
-    nav.navbar,
-    aside.rml-sidebar,
-    .modal,
-    .modal-backdrop,
-    .alert,
-    .btn,
-    .rml-bi-filter-col,
-    .d-print-none {
-      display: none !important;
-    }
-    .container-fluid,
-    .container-fluid > .row,
-    main {
-      width: 100% !important;
-      max-width: 100% !important;
-      flex: 0 0 100% !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      background: #ffffff !important;
-    }
-    .rml-print-header {
-      display: block !important;
-      border-bottom: 2px solid #1E3A8A;
-      padding-bottom: 8px;
-      margin-bottom: 14px;
-    }
-    .rml-bi-kpi-row {
-      display: grid !important;
-      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-      gap: 10px !important;
-      margin-bottom: 14px !important;
-    }
-    .rml-bi-kpi-col {
-      width: 100% !important;
-      max-width: 100% !important;
-      padding: 0 !important;
-    }
-    .rml-bi-kpi-card,
-    .rml-bi-insight-wrap,
-    .rml-bi-chart-card {
-      box-shadow: none !important;
-      border: 1px solid #CBD5E1 !important;
-      break-inside: avoid !important;
-      page-break-inside: avoid !important;
-    }
-    .rml-bi-chart-grid {
-      display: grid !important;
-      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-      gap: 12px !important;
-    }
-    .rml-bi-chart-col {
-      width: 100% !important;
-      max-width: 100% !important;
-      padding: 0 !important;
-    }
-    .rml-bi-chart-card svg {
-      width: 100% !important;
-      height: auto !important;
-    }
+    @page { size: landscape; margin: 10mm; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    nav.navbar, aside.rml-sidebar, .modal, .modal-backdrop, .alert, .btn,
+    .analytics-filterbar, .analytics-quick-ranges, .analytics-actions, .analytics-export-panel,
+    .d-print-none { display: none !important; }
+    .analytics-print-header { border-bottom: 2px solid #1D4ED8; display: block !important; margin-bottom: 12px; padding-bottom: 8px; }
+    .analytics-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    .analytics-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .analytics-chart-card, .analytics-kpi { break-inside: avoid; box-shadow: none !important; }
+    .analytics-chart-scroll { overflow: visible; }
+    .analytics-chart-scroll svg { max-width: 100%; }
   }
 </style>
 
-<!-- Printed Report Header -->
-<div class="rml-print-header d-none d-print-block">
-  <div class="d-flex justify-content-between align-items-end">
+<div class="analytics-page">
+  <div class="analytics-print-header">
+    <div class="d-flex justify-content-between align-items-end">
+      <div>
+        <div class="analytics-eyebrow">RML Construction Supply</div>
+        <h1 class="analytics-title">Analytics &amp; Reports</h1>
+      </div>
+      <div class="small text-end text-muted">
+        <div><strong>Period:</strong> {{ filters.period_label }}</div>
+        <div><strong>Product:</strong> {{ selected_product.name if selected_product else "All Products" }} &middot; <strong>Category:</strong> {{ selected_category.name if selected_category else "All Categories" }}</div>
+        <div><strong>Generated:</strong> <span id="printExportTimestamp">Generated on Print</span></div>
+      </div>
+    </div>
+  </div>
+
+  <header class="analytics-header">
     <div>
-      <div class="fw-bold text-uppercase" style="color: #C83126; font-size: 0.85rem; letter-spacing: 0.06em;">RML Construction Supply</div>
-      <h2 class="fw-bold mb-0" style="color: #0F172A;">Operational Reports</h2>
-      <div class="small text-muted">Business performance and operational analytics for RML Construction Supply.</div>
+      <div class="analytics-eyebrow">Admin Insights</div>
+      <h1 class="analytics-title">Analytics &amp; Reports</h1>
+      <p class="analytics-subtitle">Business performance, sales, products, and customer insights.</p>
     </div>
-    <div class="text-end small text-muted">
-      <div><strong>Reporting Period:</strong> {{ filters.period_label }}</div>
-      <div><strong>Generated:</strong> <span id="printExportTimestamp">Generated on Print</span></div>
-    </div>
-  </div>
-</div>
-
-<!-- 1. Page Header -->
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 d-print-none">
-  <div>
-    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em;">Executive Analytics &middot; {{ filters.period_label }}</div>
-    <h2 class="fw-bold mb-1 text-dark">Operational Reports</h2>
-    <p class="text-muted small mb-0">Business performance and operational analytics for RML Construction Supply.</p>
-  </div>
-  <div class="d-flex gap-2 flex-wrap align-items-center">
-    <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}"
-       class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
-      <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
-    </a>
-    <button type="button" onclick="printOperationalReport()" class="btn btn-rml btn-sm px-3 fw-semibold">
-      <i class="bi bi-printer me-1"></i> Print / Download PDF
-    </button>
-  </div>
-</div>
-
-<!-- 2. Filter and KPI Summary Row (6 Equal-Proportion Columns on Desktop) -->
-<div class="row g-3 mb-4 rml-bi-kpi-row">
-  <!-- Filter Card (1 of 6) -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-filter-col d-print-none">
-    <div class="rml-bi-kpi-card">
-      <form method="GET" action="{{ url_for('main.admin_reports') }}" id="reportsFilterForm" class="d-flex flex-column gap-2 h-100 justify-content-between">
-        <div>
-          <div class="rml-bi-kpi-title mb-2">Report Filters</div>
-          <select name="product_id" class="form-select form-select-sm mb-2" aria-label="Select Product" onchange="this.form.submit()">
-            <option value="">All Products</option>
-            {% for p in report.products_dropdown %}
-              <option value="{{ p.id }}" {% if filters.product_id == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>
-            {% endfor %}
-          </select>
-          <select name="category_id" class="form-select form-select-sm mb-2" aria-label="Select Category" onchange="this.form.submit()">
-            <option value="">All Categories</option>
-            {% for c in report.categories_dropdown %}
-              <option value="{{ c.id }}" {% if filters.category_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
-            {% endfor %}
-          </select>
-          <select name="preset" id="reportPeriodSelect" class="form-select form-select-sm" aria-label="Reporting Period" onchange="handlePeriodChange(this)">
-            <option value="all" {% if filters.preset == 'all' %}selected{% endif %}>All Time</option>
-            <option value="daily" {% if filters.preset == 'daily' %}selected{% endif %}>Daily (Today)</option>
-            <option value="weekly" {% if filters.preset == 'weekly' %}selected{% endif %}>Weekly (This Week)</option>
-            <option value="monthly" {% if filters.preset == 'monthly' %}selected{% endif %}>Monthly (This Month)</option>
-            <option value="yearly" {% if filters.preset == 'yearly' %}selected{% endif %}>Yearly (This Year)</option>
-            <option value="custom" {% if filters.preset == 'custom' %}selected{% endif %}>Custom Date Range</option>
-          </select>
-          <div id="customDateFields" class="mt-2 {% if filters.preset != 'custom' %}d-none{% endif %}">
-            <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm mb-1" aria-label="Start Date">
-            <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm mb-1" aria-label="End Date">
-            <button type="submit" id="applyReportsBtn" class="btn btn-dark btn-sm w-100">Apply</button>
-          </div>
-        </div>
-        {% if filters.preset != 'all' or filters.category_id or filters.product_id %}
-          <a href="{{ url_for('main.admin_reports') }}" class="smaller text-muted text-decoration-none">Reset filters</a>
-        {% endif %}
-      </form>
-    </div>
-  </div>
-
-  <!-- KPI 1: Total Revenue -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
-    <div class="rml-bi-kpi-card">
-      <div class="rml-bi-kpi-title">Total Revenue</div>
-      <div class="rml-bi-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.total_revenue) }}</div>
-      <div class="rml-bi-kpi-sub">
-        {% if report.revenue_delta_pct is not none %}
-          {{ '+' if report.revenue_delta_pct > 0 else '' }}{{ report.revenue_delta_pct }}% vs prior period
-        {% else %}
-          Verified QR &amp; Paid COD
-        {% endif %}
+    <div class="analytics-actions">
+      <div class="analytics-quick-ranges" aria-label="Quick date range">
+        {% for key, label in [('last7', '7 Days'), ('last30', '30 Days'), ('last90', '90 Days')] %}
+          <a href="{{ url_for('main.admin_reports', preset=key, product_id=filters.product_id, category_id=filters.category_id) }}" class="{% if filters.preset == key %}active{% endif %}">{{ label }}</a>
+        {% endfor %}
       </div>
+      <a href="{{ url_for('main.admin_dashboard') }}" class="btn btn-sm btn-light border"><i class="bi bi-arrow-left me-1"></i>Back to Dashboard</a>
+      <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+      <button type="button" onclick="printOperationalReport()" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</button>
     </div>
-  </div>
+  </header>
 
-  <!-- KPI 2: Average Order Value -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
-    <div class="rml-bi-kpi-card">
-      <div class="rml-bi-kpi-title">Average Order Value</div>
-      <div class="rml-bi-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.avg_order_value) }}</div>
-      <div class="rml-bi-kpi-sub">{{ kpis.realized_orders|length }} qualifying order(s)</div>
-    </div>
-  </div>
-
-  <!-- KPI 3: Average Units per Transaction -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
-    <div class="rml-bi-kpi-card">
-      <div class="rml-bi-kpi-title">Avg Units / Transaction</div>
-      <div class="rml-bi-kpi-value">{{ "{:.1f}".format(kpis.avg_units_per_tx) }}</div>
-      <div class="rml-bi-kpi-sub">{{ "{:,}".format(kpis.qualifying_units_sold) }} total units sold</div>
-    </div>
-  </div>
-
-  <!-- KPI 4: Customer Retention Rate -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
-    <div class="rml-bi-kpi-card">
-      <div class="rml-bi-kpi-title">Customer Retention Rate</div>
-      <div class="rml-bi-kpi-value">{{ "{:.1f}".format(kpis.retention_rate) }}%</div>
-      <div class="rml-bi-kpi-sub">{{ kpis.repeat_customers }} repeat / {{ kpis.purchasing_customers }} buyers</div>
-    </div>
-  </div>
-
-  <!-- KPI 5: Total Completed Orders -->
-  <div class="col-12 col-sm-6 col-xl-2 rml-bi-kpi-col">
-    <div class="rml-bi-kpi-card">
-      <div class="rml-bi-kpi-title">Completed Orders</div>
-      <div class="rml-bi-kpi-value">{{ kpis.completed_orders }}</div>
-      <div class="rml-bi-kpi-sub">Total orders: {{ kpis.total_orders }} ({{ kpis.cancelled_orders }} cancelled)</div>
-    </div>
-  </div>
-</div>
-
-<!-- 3. Business Insights Section -->
-<div class="card border-0 shadow-sm p-3 p-md-4 mb-4 rounded-3 bg-white rml-bi-insight-wrap" style="border: 1px solid #E2E8F0 !important;">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h6 class="fw-bold mb-0 text-dark">Business Insights</h6>
-    <span class="smaller text-muted">{{ filters.period_label }}</span>
-  </div>
-  {% if report.insights %}
-    <div class="d-flex flex-column gap-2">
-      {% for ins in report.insights %}
-        <div class="rml-bi-insight-banner rml-bi-insight--{{ ins.tone }} small">
-          <strong class="text-dark me-1">{{ ins.title }}:</strong>
-          <span class="text-secondary">{{ ins.text }}</span>
-        </div>
+  <form method="GET" action="{{ url_for('main.admin_reports') }}" id="reportsFilterForm" class="analytics-filterbar">
+    <span class="analytics-filter-label"><i class="bi bi-funnel me-1"></i>Filters</span>
+    <select name="product_id" class="form-select form-select-sm" aria-label="Filter by product" onchange="this.form.submit()">
+      <option value="">All Products</option>
+      {% for p in report.products_dropdown %}
+        <option value="{{ p.id }}" {% if filters.product_id == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>
       {% endfor %}
+    </select>
+    <select name="category_id" class="form-select form-select-sm" aria-label="Filter by category" onchange="this.form.submit()">
+      <option value="">All Categories</option>
+      {% for c in report.categories_dropdown %}
+        <option value="{{ c.id }}" {% if filters.category_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="preset" id="reportPeriodSelect" class="form-select form-select-sm" aria-label="Select date range" onchange="handlePeriodChange(this)">
+      <option value="all" {% if filters.preset == 'all' %}selected{% endif %}>All Time</option>
+      <option value="last7" {% if filters.preset == 'last7' %}selected{% endif %}>Last 7 Days</option>
+      <option value="last30" {% if filters.preset == 'last30' %}selected{% endif %}>Last 30 Days</option>
+      <option value="last90" {% if filters.preset == 'last90' %}selected{% endif %}>Last 90 Days</option>
+      <option value="daily" {% if filters.preset == 'daily' %}selected{% endif %}>Today</option>
+      <option value="weekly" {% if filters.preset == 'weekly' %}selected{% endif %}>This Week</option>
+      <option value="monthly" {% if filters.preset == 'monthly' %}selected{% endif %}>This Month</option>
+      <option value="yearly" {% if filters.preset == 'yearly' %}selected{% endif %}>This Year</option>
+      <option value="custom" {% if filters.preset == 'custom' %}selected{% endif %}>Custom Range</option>
+    </select>
+    <div id="customDateFields" class="d-flex flex-wrap gap-2 {% if filters.preset != 'custom' %}d-none{% endif %}">
+      <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm" aria-label="Start date">
+      <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm" aria-label="End date">
+      <button type="submit" class="btn btn-sm btn-dark">Apply</button>
     </div>
-  {% else %}
-    <div class="rml-bi-insight-banner small text-muted">
-      Insufficient qualifying sales data in the selected reporting period to generate automated insights.
-    </div>
-  {% endif %}
-</div>
+    {% if filters.preset != 'last30' or filters.category_id or filters.product_id %}
+      <a href="{{ url_for('main.admin_reports', preset='last30') }}" class="small text-muted text-decoration-none">Reset</a>
+    {% endif %}
+  </form>
 
-<!-- 4. 2x2 Analytics Chart Grid -->
-<div class="row g-4 rml-bi-chart-grid">
-  <!-- Chart 1 (Top-Left): Top 5 Products by Revenue -->
-  <div class="col-lg-6 rml-bi-chart-col">
-    <div class="rml-bi-chart-card">
-      <div class="d-flex justify-content-between align-items-start mb-2">
-        <div>
-          <h6 class="fw-bold mb-0 text-dark">Top 5 Products by Revenue</h6>
-          <div class="smaller text-muted">Ranked by realized sales revenue (PHP)</div>
-        </div>
-        <span class="smaller text-muted">Sorted High &rarr; Low</span>
+  <section aria-label="KPI overview">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 analytics-kpi-grid">
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon"><i class="bi bi-bag-check"></i></span>
+        <p class="analytics-kpi-label">Total Orders</p>
+        <p class="analytics-kpi-value">{{ "{:,}".format(kpis.total_orders) }}</p>
+        <div class="analytics-kpi-note">{{ filters.period_label }}</div>
+      </article></div>
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon"><i class="bi bi-currency-exchange"></i></span>
+        <p class="analytics-kpi-label">Total Revenue</p>
+        <p class="analytics-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.total_revenue) }}</p>
+        <div class="analytics-kpi-note">Verified / paid transactions only</div>
+      </article></div>
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon"><i class="bi bi-graph-up-arrow"></i></span>
+        <p class="analytics-kpi-label">Average Order Value</p>
+        <p class="analytics-kpi-value">&#8369;{{ "{:,.2f}".format(kpis.avg_order_value) }}</p>
+        <div class="analytics-kpi-note">{{ kpis.realized_orders|length }} realized orders</div>
+      </article></div>
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon"><i class="bi bi-hourglass-split"></i></span>
+        <p class="analytics-kpi-label">Pending Orders</p>
+        <p class="analytics-kpi-value">{{ "{:,}".format(report.pending_orders) }}</p>
+        <div class="analytics-kpi-note">Awaiting next order step</div>
+      </article></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="business-activity-title">
+    <div class="analytics-section-head">
+      <div>
+        <h2 class="analytics-section-title" id="business-activity-title">Business Activity</h2>
+        <p class="analytics-section-subtitle">{{ filters.period_label }} &middot; {{ report.daily_activity.range_label }}</p>
       </div>
-      {% if report.chart1_bars %}
-        <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Top 5 Products by Revenue">
-          <!-- Horizontal Gridlines -->
-          {% for g in [30, 60, 90, 120] %}
-            <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
-          {% endfor %}
-          <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
-          <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_top5_rev) }}</text>
-          <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_top5_rev / 2) }}</text>
-          <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
-          {% for b in report.chart1_bars %}
-            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" fill="#1E3A8A">
-              <title>{{ b.name }}: ₱{{ "{:,.2f}".format(b.revenue) }}</title>
-            </rect>
-            <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" font-size="9" font-weight="600" fill="#0F172A">{{ b.label }}</text>
-            <text x="{{ b.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ b.short_name }}</text>
-          {% endfor %}
-        </svg>
-      {% else %}
-        <div class="text-center text-muted small py-5">No qualifying product revenue in this period.</div>
-      {% endif %}
+      <span class="analytics-filter-label">Daily activity</span>
     </div>
-  </div>
-
-  <!-- Chart 2 (Top-Right): Monthly Sales Trend (Last 6 Months) -->
-  <div class="col-lg-6 rml-bi-chart-col">
-    <div class="rml-bi-chart-card">
-      <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
-        <div>
-          <h6 class="fw-bold mb-0 text-dark">Monthly Sales Trend (Last 6 Months)</h6>
-          <div class="smaller text-muted">Rolling 6-month realized sales vs. pending/cancelled order value</div>
-        </div>
-        <div class="smaller text-muted d-flex gap-3">
-          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#1E3A8A;"></span>Realized Sales</span>
-          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#94A3B8;"></span>Pending / Cancelled</span>
-        </div>
+    <div class="row g-3 analytics-chart-grid">
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Orders per Day</h3>
+          <p class="analytics-chart-subtitle">Order volume by transaction date</p>
+          {% if report.daily_activity.points %}
+            <div class="analytics-chart-scroll">
+              <svg width="{{ report.daily_activity.width }}" height="240" viewBox="0 0 {{ report.daily_activity.width }} 240" role="img" aria-label="Orders per day, {{ report.daily_activity.range_label }}">
+                {% for tick in report.daily_activity.orders_ticks %}
+                  <line x1="48" y1="{{ tick.y }}" x2="{{ report.daily_activity.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
+                  <text x="40" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
+                {% endfor %}
+                {% for point in report.daily_activity.points %}
+                  {% if point.order_count > 0 %}
+                    <rect x="{{ point.bar_x }}" y="{{ point.bar_y }}" width="{{ point.bar_width }}" height="{{ point.bar_height }}" rx="2" fill="#2563EB">
+                      <title>{{ point.label }}: {{ point.order_count }} order(s)</title>
+                    </rect>
+                  {% endif %}
+                  {% if point.show_label %}
+                    <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
+                  {% endif %}
+                {% endfor %}
+              </svg>
+            </div>
+          {% else %}
+            <div class="analytics-empty">No orders are available for the selected filters.</div>
+          {% endif %}
+        </article>
       </div>
-      <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Monthly Sales Trend Last 6 Months">
-        {% for g in [30, 60, 90, 120] %}
-          <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
-        {% endfor %}
-        <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
-        <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_m_sales) }}</text>
-        <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_m_sales / 2) }}</text>
-        <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
-        {% for g in report.chart2_groups %}
-          {% if g.h1 > 0 %}
-            <rect x="{{ g.x1 }}" y="{{ g.y1 }}" width="{{ g.bw }}" height="{{ g.h1 }}" rx="2" fill="#1E3A8A">
-              <title>{{ g.label }} Realized: ₱{{ "{:,.2f}".format(g.realized) }}</title>
-            </rect>
-            <text x="{{ g.x1 + g.bw / 2 }}" y="{{ g.y1 - 4 }}" text-anchor="middle" font-size="8" font-weight="600" fill="#1E3A8A">{{ g.real_label }}</text>
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Revenue Trend</h3>
+          <p class="analytics-chart-subtitle">Realized revenue per day in PHP</p>
+          {% if report.daily_activity.max_revenue > 0 %}
+            <div class="analytics-chart-scroll">
+              <svg width="{{ report.daily_activity.width }}" height="240" viewBox="0 0 {{ report.daily_activity.width }} 240" role="img" aria-label="Daily realized revenue, {{ report.daily_activity.range_label }}">
+                {% for tick in report.daily_activity.revenue_ticks %}
+                  <line x1="60" y1="{{ tick.y }}" x2="{{ report.daily_activity.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
+                  <text x="54" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
+                {% endfor %}
+                <polyline points="{{ report.daily_activity.line_points }}" fill="none" stroke="#4F8DF7" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+                {% for point in report.daily_activity.points %}
+                  <circle cx="{{ point.center }}" cy="{{ point.revenue_y }}" r="2.4" fill="#2563EB">
+                    <title>{{ point.label }}: &#8369;{{ "{:,.2f}".format(point.revenue) }} realized revenue; {{ point.order_count }} total order(s)</title>
+                  </circle>
+                  {% if point.show_label %}
+                    <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
+                  {% endif %}
+                {% endfor %}
+              </svg>
+            </div>
+          {% else %}
+            <div class="analytics-empty">No qualifying realized revenue in this date range.</div>
           {% endif %}
-          {% if g.h2 > 0 %}
-            <rect x="{{ g.x2 }}" y="{{ g.y2 }}" width="{{ g.bw }}" height="{{ g.h2 }}" rx="2" fill="#94A3B8">
-              <title>{{ g.label }} Pending/Cancelled: ₱{{ "{:,.2f}".format(g.pending_cancelled) }}</title>
-            </rect>
-            <text x="{{ g.x2 + g.bw / 2 }}" y="{{ g.y2 - 4 }}" text-anchor="middle" font-size="8" fill="#64748B">{{ g.pend_label }}</text>
-          {% endif %}
-          <text x="{{ g.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ g.label }}</text>
-        {% endfor %}
-      </svg>
-    </div>
-  </div>
-
-  <!-- Chart 3 (Bottom-Left): Sales by Product Category -->
-  <div class="col-lg-6 rml-bi-chart-col">
-    <div class="rml-bi-chart-card">
-      <div class="d-flex justify-content-between align-items-start mb-2">
-        <div>
-          <h6 class="fw-bold mb-0 text-dark">Sales by Product Category</h6>
-          <div class="smaller text-muted">Qualifying order-item revenue across active categories</div>
-        </div>
-        <span class="smaller text-muted">Max: &#8369;{{ "{:,.0f}".format(report.max_cat_rev) }}</span>
+        </article>
       </div>
-      {% if report.chart3_bars %}
-        <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Sales by Product Category">
-          {% for g in [30, 60, 90, 120] %}
-            <line x1="50" y1="{{ g }}" x2="480" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
-          {% endfor %}
-          <line x1="50" y1="150" x2="480" y2="150" stroke="#94A3B8" stroke-width="1.2" />
-          <text x="45" y="34" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_cat_rev) }}</text>
-          <text x="45" y="94" text-anchor="end" font-size="9" fill="#64748B">&#8369;{{ "{:,.0f}".format(report.max_cat_rev / 2) }}</text>
-          <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">&#8369;0</text>
-          {% for b in report.chart3_bars %}
-            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" fill="{% if b.revenue > 0 %}#0D9488{% else %}#E2E8F0{% endif %}">
-              <title>{{ b.name }}: ₱{{ "{:,.2f}".format(b.revenue) }}</title>
-            </rect>
-            <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#0F172A">{{ b.label }}</text>
-            <text x="{{ b.cx }}" y="168" text-anchor="middle" font-size="8.5" fill="#475569">{{ b.short_name }}</text>
-          {% endfor %}
-        </svg>
-      {% else %}
-        <div class="text-center text-muted small py-5">No category sales recorded in this period.</div>
-      {% endif %}
     </div>
-  </div>
+  </section>
 
-  <!-- Chart 4 (Bottom-Right): Monthly Units Ordered & Average Order Value (Dual-Axis) -->
-  <div class="col-lg-6 rml-bi-chart-col">
-    <div class="rml-bi-chart-card">
-      <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
-        <div>
-          <h6 class="fw-bold mb-0 text-dark">Monthly Units Ordered &amp; Average Order Value</h6>
-          <div class="smaller text-muted">Rolling 6-month unit volume (bars) vs. AOV in PHP (line)</div>
-        </div>
-        <div class="smaller text-muted d-flex gap-3">
-          <span><span class="d-inline-block rounded-1 me-1" style="width:9px;height:9px;background:#0D9488;"></span>Units Ordered</span>
-          <span><span class="d-inline-block rounded-circle me-1" style="width:9px;height:9px;background:#059669;"></span>Avg Order Value</span>
-        </div>
+  <section aria-labelledby="order-analytics-title">
+    <div class="analytics-section-head">
+      <div>
+        <h2 class="analytics-section-title" id="order-analytics-title">Order Analytics</h2>
+        <p class="analytics-section-subtitle">Status distribution and realized product sales</p>
       </div>
-      <svg viewBox="0 0 500 190" class="w-100" role="img" aria-label="Monthly Units Ordered and Average Order Value">
-        {% for g in [30, 60, 90, 120] %}
-          <line x1="50" y1="{{ g }}" x2="440" y2="{{ g }}" stroke="#E2E8F0" stroke-width="1" />
-        {% endfor %}
-        <line x1="50" y1="150" x2="440" y2="150" stroke="#94A3B8" stroke-width="1.2" />
-        <!-- Left Y-Axis: Units -->
-        <text x="45" y="34" text-anchor="end" font-size="9" fill="#0D9488">{{ report.max_m_units }} u</text>
-        <text x="45" y="94" text-anchor="end" font-size="9" fill="#0D9488">{{ (report.max_m_units / 2)|round|int }} u</text>
-        <text x="45" y="153" text-anchor="end" font-size="9" fill="#64748B">0</text>
-        <!-- Right Y-Axis: AOV -->
-        <text x="445" y="34" text-anchor="start" font-size="9" fill="#059669">&#8369;{{ "{:,.0f}".format(report.max_m_aov) }}</text>
-        <text x="445" y="94" text-anchor="start" font-size="9" fill="#059669">&#8369;{{ "{:,.0f}".format(report.max_m_aov / 2) }}</text>
-        <text x="445" y="153" text-anchor="start" font-size="9" fill="#64748B">&#8369;0</text>
-
-        {% for item in report.chart4_items %}
-          {% if item.bh > 0 %}
-            <rect x="{{ item.bx }}" y="{{ item.by }}" width="{{ item.bw }}" height="{{ item.bh }}" rx="2" fill="#0D9488" fill-opacity="0.78">
-              <title>{{ item.label }}: {{ item.units }} units</title>
-            </rect>
-            <text x="{{ item.cx }}" y="{{ item.by - 4 }}" text-anchor="middle" font-size="8" font-weight="600" fill="#0F172A">{{ item.units }}</text>
-          {% endif %}
-          <text x="{{ item.cx }}" y="168" text-anchor="middle" font-size="9" fill="#475569">{{ item.label }}</text>
-        {% endfor %}
-
-        {% if report.chart4_polyline %}
-          <polyline fill="none" stroke="#059669" stroke-width="2.5" points="{{ report.chart4_polyline }}" />
-        {% endif %}
-        {% for item in report.chart4_items %}
-          {% if item.aov > 0 %}
-            <circle cx="{{ item.cx }}" cy="{{ item.ay }}" r="4" fill="#059669" stroke="#ffffff" stroke-width="1.5">
-              <title>{{ item.label }} AOV: ₱{{ "{:,.2f}".format(item.aov) }}</title>
-            </circle>
-          {% endif %}
-        {% endfor %}
-      </svg>
     </div>
-  </div>
+    <div class="row g-3 analytics-chart-grid">
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Order Status Distribution</h3>
+          <p class="analytics-chart-subtitle">Current status of orders in the selected results</p>
+          {% if kpis.total_orders %}
+            <div class="analytics-donut-wrap">
+              <svg viewBox="0 0 210 210" class="analytics-donut" role="img" aria-label="Order status distribution">
+                <circle cx="105" cy="105" r="58" fill="none" stroke="#EDF1F6" stroke-width="25"/>
+                {% for status in report.status_distribution %}
+                  {% if status.count %}
+                    <circle cx="105" cy="105" r="58" fill="none" stroke="{{ status.color }}" stroke-width="25" stroke-dasharray="{{ status.dash_length }} {{ 364.42 - status.dash_length }}" stroke-dashoffset="{{ 0 - status.dash_offset }}" transform="rotate(-90 105 105)">
+                      <title>{{ status.label }}: {{ status.count }} ({{ status.percentage }}%) — {{ status.raw_statuses }}</title>
+                    </circle>
+                  {% endif %}
+                {% endfor %}
+                <text x="105" y="100" text-anchor="middle" font-size="11" fill="#8290A4">TOTAL ORDERS</text>
+                <text x="105" y="124" text-anchor="middle" font-size="23" font-weight="700" fill="#17243A">{{ kpis.total_orders }}</text>
+              </svg>
+              <div class="analytics-donut-legend analytics-legend">
+                {% for status in report.status_distribution %}
+                  <div class="analytics-legend-row" title="Database status: {{ status.raw_statuses }}">
+                    <span class="analytics-legend-name"><i class="analytics-swatch" style="background:{{ status.color }};"></i>{{ status.label }}</span>
+                    <span class="text-nowrap">{{ status.count }} <span class="text-muted">({{ status.percentage }}%)</span></span>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% else %}
+            <div class="analytics-empty">No order statuses to display.</div>
+          {% endif %}
+        </article>
+      </div>
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Top-Selling Products</h3>
+          <p class="analytics-chart-subtitle">Ranked by quantity from realized, non-cancelled orders</p>
+          {% if report.top_selling_products %}
+            {% for product in report.top_selling_products %}
+              <div class="analytics-product-row" title="{{ product.name }}: {{ product.qty_sold }} {{ product.unit }}, &#8369;{{ '{:,.2f}'.format(product.revenue) }} realized revenue">
+                <span class="analytics-product-name">{{ product.name }}</span>
+                <span class="analytics-product-value">{{ "{:,}".format(product.qty_sold) }} {{ product.unit }}</span>
+                <div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:{{ (product.qty_sold / report.max_selling_qty * 100) if report.max_selling_qty else 0 }}%;"></div></div>
+                <span class="analytics-product-meta">Revenue: &#8369;{{ "{:,.2f}".format(product.revenue) }}</span>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="analytics-empty">No realized product sales in this selection.</div>
+          {% endif %}
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="business-insights-title">
+    <div class="analytics-section-head">
+      <div>
+        <h2 class="analytics-section-title" id="business-insights-title">Additional Business Insights</h2>
+        <p class="analytics-section-subtitle">Product revenue, category contribution, and customer mix</p>
+        {% for insight in report.insights if insight.title == "Period-over-Period Sales" %}
+          <p class="analytics-section-subtitle">{{ insight.text }}</p>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="row g-3">
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Product Revenue Ranking</h3>
+          <p class="analytics-chart-subtitle">Realized order-item revenue</p>
+          {% if report.top5_products %}
+            {% for product in report.top5_products %}
+              <div class="analytics-product-row" title="{{ product.name }}: &#8369;{{ '{:,.2f}'.format(product.revenue) }}">
+                <span class="analytics-product-name">{{ product.name }}</span>
+                <span class="analytics-product-value">&#8369;{{ "{:,.2f}".format(product.revenue) }}</span>
+                <div class="analytics-bar-track"><div class="analytics-bar-fill analytics-revenue-fill" style="width:{{ (product.revenue / report.max_top5_rev * 100) if report.max_top5_rev else 0 }}%;"></div></div>
+                <span class="analytics-product-meta">{{ "{:,}".format(product.qty_sold) }} units sold</span>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="analytics-empty">No qualifying product revenue.</div>
+          {% endif %}
+        </article>
+      </div>
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Sales by Category</h3>
+          <p class="analytics-chart-subtitle">Share of categorized realized item revenue</p>
+          {% set categories_with_sales = report.category_sales|selectattr('revenue', 'gt', 0)|list %}
+          {% if categories_with_sales %}
+            {% for category in categories_with_sales %}
+              <div class="analytics-product-row" title="{{ category.name }}: &#8369;{{ '{:,.2f}'.format(category.revenue) }} ({{ category.percentage }}%)">
+                <span class="analytics-product-name">{{ category.name }}</span>
+                <span class="analytics-product-value">{{ "{:.1f}".format(category.percentage) }}%</span>
+                <div class="analytics-bar-track"><div class="analytics-bar-fill analytics-category-fill" style="width:{{ (category.revenue / report.max_cat_rev * 100) if report.max_cat_rev else 0 }}%;"></div></div>
+                <span class="analytics-product-meta">&#8369;{{ "{:,.2f}".format(category.revenue) }}</span>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="analytics-empty">No categorized realized sales.</div>
+          {% endif %}
+        </article>
+      </div>
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Customer Insights</h3>
+          <p class="analytics-chart-subtitle">New customers have no earlier non-cancelled purchase; returning customers have prior history or 2+ orders in range.</p>
+          {% if report.customer_mix.total %}
+            <div class="d-flex justify-content-between gap-3 mt-3">
+              <div><div class="analytics-insight-value">{{ report.customer_mix.new }}</div><div class="analytics-insight-label">New customers</div></div>
+              <div class="text-end"><div class="analytics-insight-value">{{ report.customer_mix.repeat }}</div><div class="analytics-insight-label">Returning customers</div></div>
+            </div>
+            <div class="analytics-customer-track" role="img" aria-label="{{ report.customer_mix.new }} new and {{ report.customer_mix.repeat }} returning customers">
+              <div class="analytics-customer-new" style="width:{{ report.customer_mix.new_pct }}%;"></div>
+              <div class="analytics-customer-repeat" style="width:{{ report.customer_mix.repeat_pct }}%;"></div>
+            </div>
+          {% else %}
+            <div class="analytics-empty">No non-cancelled customer orders in this selection.</div>
+          {% endif %}
+          <div class="border-top mt-3 pt-3">
+            <div class="d-flex justify-content-between align-items-baseline">
+              <span class="analytics-insight-label">Customer retention rate</span>
+              <strong class="analytics-insight-value">{{ "{:.1f}".format(kpis.retention_rate) }}%</strong>
+            </div>
+            <div class="analytics-product-meta mt-1">{{ kpis.repeat_customers }} customers with 2+ non-cancelled orders / {{ kpis.purchasing_customers }} purchasing customers in this selection.</div>
+            <div class="analytics-product-meta mt-1">Repeat customers contributed {{ "{:.1f}".format(kpis.repeat_share_pct) }}% of completed orders ({{ kpis.repeat_completed_orders }} / {{ kpis.completed_orders }}).</div>
+          </div>
+        </article>
+      </div>
+    </div>
+    <details class="analytics-chart-card mt-3">
+      <summary class="analytics-chart-title" style="cursor:pointer;">Six-month units and average order value</summary>
+      <p class="analytics-chart-subtitle mt-2">Six-month view limited to the selected filters. Units include non-cancelled orders; AOV is realized revenue divided by realized order count.</p>
+      <div class="table-responsive">
+        <table class="table table-sm analytics-mini-table">
+          <thead><tr><th>Month</th><th class="text-end">Units Ordered</th><th class="text-end">Realized Revenue</th><th class="text-end">Average Order Value</th></tr></thead>
+          <tbody>
+            {% for month in report.monthly_data %}
+              <tr><td>{{ month.label }}</td><td class="text-end">{{ "{:,}".format(month.units) }}</td><td class="text-end">&#8369;{{ "{:,.2f}".format(month.realized) }}</td><td class="text-end">&#8369;{{ "{:,.2f}".format(month.aov) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="analytics-export-panel" aria-label="Export reports">
+    <div>
+      <div class="analytics-chart-title">Export Reports</div>
+      <p class="analytics-export-note">Excel and PDF use the selected date, product, and category filters.</p>
+    </div>
+    <div class="analytics-actions">
+      <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+      <button type="button" onclick="printOperationalReport()" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</button>
+    </div>
+  </section>
 </div>
 
 <script>
-  function handlePeriodChange(sel) {
-    var customBox = document.getElementById("customDateFields");
-    if (sel.value === "custom") {
-      if (customBox) customBox.classList.remove("d-none");
-    } else {
-      if (customBox) customBox.classList.add("d-none");
-      sel.form.submit();
+  function handlePeriodChange(select) {
+    var customFields = document.getElementById("customDateFields");
+    if (select.value === "custom") {
+      if (customFields) customFields.classList.remove("d-none");
+      return;
     }
+    if (customFields) customFields.classList.add("d-none");
+    select.form.submit();
   }
+
   function printOperationalReport() {
-    var tsEl = document.getElementById("printExportTimestamp");
-    if (tsEl) {
-      tsEl.textContent = new Date().toLocaleString();
-    }
+    var timestamp = document.getElementById("printExportTimestamp");
+    if (timestamp) timestamp.textContent = new Date().toLocaleString();
     window.print();
   }
 </script>

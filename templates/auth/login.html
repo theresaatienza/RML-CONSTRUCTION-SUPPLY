@@ -467,7 +467,7 @@ async function performFaceLogin() {
     if (data.ok) {
       stopFaceLoginCamera();
       statusEl.innerHTML = '<span class="text-success fw-semibold">Welcome, ' + data.name + '! Redirecting...</span>';
-      window.location.href = data.redirect || "/customer/dashboard";
+      window.location.href = data.redirect || "/customer/catalog";
     } else {
       statusEl.innerHTML = '<span class="text-danger">' + (data.error || "Face not recognized.") + '</span>';
       btn.disabled = false;

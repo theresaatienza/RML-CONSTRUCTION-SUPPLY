@@ -200,11 +200,6 @@
 
               {% elif current_user.role == 'customer' %}
                 <li class="nav-item">
-                  <a class="nav-link {% if request.endpoint == 'main.customer_dashboard' %}active{% endif %}" href="{{ url_for('main.customer_dashboard') }}">
-                    <i class="bi bi-grid-1x2 me-2"></i> Dashboard
-                  </a>
-                </li>
-                <li class="nav-item">
                   <a class="nav-link {% if request.endpoint == 'main.customer_catalog' %}active{% endif %}" href="{{ url_for('main.customer_catalog') }}">
                     <i class="bi bi-box-seam me-2"></i> Product Catalog
                   </a>
@@ -218,13 +213,8 @@
                   </a>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link {% if request.endpoint in ['main.customer_orders', 'main.customer_order_tracking', 'main.customer_order_confirmation', 'main.customer_payment'] %}active{% endif %}" href="{{ url_for('main.customer_orders') }}">
+                  <a class="nav-link {% if request.endpoint in ['main.customer_orders', 'main.customer_order_tracking', 'main.customer_order_confirmation', 'main.customer_payment', 'main.customer_tracking'] %}active{% endif %}" href="{{ url_for('main.customer_orders') }}">
                     <i class="bi bi-receipt me-2"></i> My Orders
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link {% if request.endpoint == 'main.customer_tracking' %}active{% endif %}" href="{{ url_for('main.customer_tracking') }}">
-                    <i class="bi bi-truck me-2"></i> Delivery Tracking
                   </a>
                 </li>
                 <li class="nav-item">

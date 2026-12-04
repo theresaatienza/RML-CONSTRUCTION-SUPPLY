@@ -130,30 +130,15 @@ function initTrackingMap(mapId, orderId, initialLat, initialLng) {
   const mapEl = document.getElementById(mapId);
   if (!mapEl || typeof L === "undefined") return;
 
-  const depotLat = 13.9411;
-  const depotLng = 121.1631;
-  const lat = initialLat || depotLat;
-  const lng = initialLng || depotLng;
+  const lat = Number(initialLat);
+  const lng = Number(initialLng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
   const map = L.map(mapId).setView([lat, lng], 13);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors | OSRM",
   }).addTo(map);
-
-  const depotIcon = L.divIcon({
-    className: "custom-depot-pin",
-    html: '<div style="background-color:#142235;color:white;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);border:2px solid white;"><i class="bi bi-building"></i></div>',
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-  });
-
-  const destIcon = L.divIcon({
-    className: "custom-dest-pin",
-    html: '<div style="background-color:#059669;color:white;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);border:2px solid white;"><i class="bi bi-geo-alt-fill"></i></div>',
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-  });
 
   const truckIcon = L.divIcon({
     className: "custom-truck-live-pin",
@@ -162,70 +147,30 @@ function initTrackingMap(mapId, orderId, initialLat, initialLng) {
     iconAnchor: [18, 18],
   });
 
-  const depotMarker = L.marker([depotLat, depotLng], { icon: depotIcon })
-    .addTo(map)
-    .bindPopup("<strong>RML Lipa City Central Depot</strong><br>Dispatch Center");
-
-  let destMarker = null;
-  let routePolyline = null;
-
   const marker = L.marker([lat, lng], { icon: truckIcon, zIndexOffset: 1000 })
     .addTo(map)
-    .bindPopup("<strong>RML Delivery Truck</strong><br>In transit to delivery address")
+    .bindPopup("<strong>Reported GPS location</strong>")
     .openPopup();
-
-  // Initial fetch for route and destination
-  fetch("/api/gps/location/" + orderId)
-    .then((res) => res.json())
-    .then((data) => {
-      if (data.ok) {
-        const destLat = data.dest_lat || 13.9535;
-        const destLng = data.dest_lng || 121.1550;
-
-        destMarker = L.marker([destLat, destLng], { icon: destIcon })
-          .addTo(map)
-          .bindPopup("<strong>Your Delivery Site</strong>");
-
-        // Fetch OSRM Route
-        fetch("/api/gps/route-osrm?start_lat=" + depotLat + "&start_lng=" + depotLng + "&dest_lat=" + destLat + "&dest_lng=" + destLng)
-          .then((r) => r.json())
-          .then((rdata) => {
-            if (rdata.ok && rdata.coordinates && rdata.coordinates.length > 0) {
-              routePolyline = L.polyline(rdata.coordinates, {
-                color: "#2563EB",
-                weight: 5,
-                opacity: 0.85,
-                lineJoin: "round",
-              }).addTo(map);
-
-              const group = L.featureGroup([depotMarker, destMarker, marker, routePolyline]);
-              map.fitBounds(group.getBounds().pad(0.12));
-            }
-          })
-          .catch(() => {});
-      }
-    })
-    .catch(() => {});
 
   // Poll server for live truck updates every 5 seconds
   setInterval(function () {
     fetch("/api/gps/location/" + orderId)
       .then((res) => res.json())
       .then((data) => {
-        if (data.ok && data.lat && data.lng) {
+        if (data.ok && data.tracking_active && data.has_gps_location && data.lat && data.lng) {
           const newPos = [data.lat, data.lng];
           marker.setLatLng(newPos);
-          marker.getPopup().setContent(
-            "<strong>RML Delivery Truck (" +
-              (data.delivery_code || "RML") +
-              ")</strong><br>Status: " +
-              (data.delivery_status || "").replace("_", " ").toUpperCase() +
-              "<br>Driver: " +
-              (data.driver_name || "Assigned Driver") +
-              "<br><small class='text-muted'>Updated: " +
-              (data.last_gps_update || "Just now") +
-              "</small>"
-          );
+          let popupContent = "<strong>" + (data.delivery_code || "Delivery") + "</strong>";
+          if (data.delivery_status) {
+            popupContent += "<br>Status: " + data.delivery_status.replace(/_/g, " ").toUpperCase();
+          }
+          if (data.driver_name) {
+            popupContent += "<br>Driver: " + data.driver_name;
+          }
+          if (data.last_gps_update) {
+            popupContent += "<br><small class='text-muted'>Updated: " + data.last_gps_update + "</small>";
+          }
+          marker.getPopup().setContent(popupContent);
         }
       })
       .catch(() => {});
