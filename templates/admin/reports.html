@@ -16,9 +16,9 @@
   .analytics-quick-ranges a { border-radius: 6px; color: #64748B; font-size: .7rem; font-weight: 600; padding: .35rem .55rem; text-decoration: none; }
   .analytics-quick-ranges a:hover { background: #fff; color: #1D4ED8; }
   .analytics-quick-ranges a.active { background: #2563EB; color: #fff; }
-  .analytics-filterbar { align-items: center; background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; padding: .65rem .8rem; }
-  .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: #E1E7EF; font-size: .75rem; min-width: 130px; }
-  .analytics-filter-label { color: #68758A; font-size: .7rem; font-weight: 700; margin-right: .1rem; }
+  .analytics-filterbar { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; margin-bottom: .9rem; padding: .55rem .8rem; }
+  .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: #E1E7EF; font-size: .75rem; height: 32px; }
+  .analytics-filter-label { color: #68758A; font-size: .7rem; font-weight: 700; white-space: nowrap; }
   .analytics-kpi { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; height: 100%; min-height: 92px; padding: .85rem .95rem; position: relative; }
   .analytics-kpi-icon { align-items: center; background: #EFF6FF; border-radius: 7px; color: #2563EB; display: flex; font-size: .95rem; height: 30px; justify-content: center; position: absolute; right: .8rem; top: .8rem; width: 30px; }
   .analytics-kpi-label { color: #778398; font-size: .68rem; font-weight: 600; letter-spacing: .025em; margin: 0 2.2rem .38rem 0; }
@@ -56,22 +56,18 @@
   .analytics-mini-table th { color: #748096; font-size: .64rem; font-weight: 700; }
   .analytics-mini-table td { color: #3C4A60; }
   .analytics-empty { align-items: center; color: #8792A3; display: flex; font-size: .72rem; justify-content: center; min-height: 185px; text-align: center; }
-  .analytics-export-panel { align-items: center; background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; margin-top: 1.25rem; padding: .85rem 1rem; }
-  .analytics-export-note { color: #748096; font-size: .7rem; margin: 0; }
   .analytics-print-header { display: none; }
 
   @media (max-width: 767.98px) {
     .analytics-title { font-size: 1.25rem; }
     .analytics-header { align-items: flex-start; }
-    .analytics-filterbar { align-items: stretch; }
-    .analytics-filterbar > * { flex: 1 1 145px; }
     .analytics-chart-card { padding: .8rem; }
   }
   @media print {
     @page { size: landscape; margin: 10mm; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     nav.navbar, aside.rml-sidebar, .modal, .modal-backdrop, .alert, .btn,
-    .analytics-filterbar, .analytics-quick-ranges, .analytics-actions, .analytics-export-panel,
+    .analytics-filterbar, .analytics-quick-ranges, .analytics-actions,
     .d-print-none { display: none !important; }
     .analytics-print-header { border-bottom: 2px solid #1D4ED8; display: block !important; margin-bottom: 12px; padding-bottom: 8px; }
     .analytics-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
@@ -116,37 +112,49 @@
   </header>
 
   <form method="GET" action="{{ url_for('main.admin_reports') }}" id="reportsFilterForm" class="analytics-filterbar">
-    <span class="analytics-filter-label"><i class="bi bi-funnel me-1"></i>Filters</span>
-    <select name="product_id" class="form-select form-select-sm" aria-label="Filter by product" onchange="this.form.submit()">
-      <option value="">All Products</option>
-      {% for p in report.products_dropdown %}
-        <option value="{{ p.id }}" {% if filters.product_id == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>
-      {% endfor %}
-    </select>
-    <select name="category_id" class="form-select form-select-sm" aria-label="Filter by category" onchange="this.form.submit()">
-      <option value="">All Categories</option>
-      {% for c in report.categories_dropdown %}
-        <option value="{{ c.id }}" {% if filters.category_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
-      {% endfor %}
-    </select>
-    <select name="preset" id="reportPeriodSelect" class="form-select form-select-sm" aria-label="Select date range" onchange="handlePeriodChange(this)">
-      <option value="all" {% if filters.preset == 'all' %}selected{% endif %}>All Time</option>
-      <option value="last7" {% if filters.preset == 'last7' %}selected{% endif %}>Last 7 Days</option>
-      <option value="last30" {% if filters.preset == 'last30' %}selected{% endif %}>Last 30 Days</option>
-      <option value="last90" {% if filters.preset == 'last90' %}selected{% endif %}>Last 90 Days</option>
-      <option value="daily" {% if filters.preset == 'daily' %}selected{% endif %}>Today</option>
-      <option value="weekly" {% if filters.preset == 'weekly' %}selected{% endif %}>This Week</option>
-      <option value="monthly" {% if filters.preset == 'monthly' %}selected{% endif %}>This Month</option>
-      <option value="yearly" {% if filters.preset == 'yearly' %}selected{% endif %}>This Year</option>
-      <option value="custom" {% if filters.preset == 'custom' %}selected{% endif %}>Custom Range</option>
-    </select>
-    <div id="customDateFields" class="d-flex flex-wrap gap-2 {% if filters.preset != 'custom' %}d-none{% endif %}">
-      <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm" aria-label="Start date">
-      <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm" aria-label="End date">
+    <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2">
+      <span class="analytics-filter-label"><i class="bi bi-funnel me-1"></i>Filters</span>
+      <div class="row g-2 flex-grow-1">
+        <div class="col-12 col-sm-6 col-lg-4">
+          <select name="product_id" class="form-select form-select-sm w-100" aria-label="Filter by product" onchange="this.form.submit()">
+            <option value="">All Products</option>
+            {% for p in report.products_dropdown %}
+              <option value="{{ p.id }}" {% if filters.product_id == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-4">
+          <select name="category_id" class="form-select form-select-sm w-100" aria-label="Filter by category" onchange="this.form.submit()">
+            <option value="">All Categories</option>
+            {% for c in report.categories_dropdown %}
+              <option value="{{ c.id }}" {% if filters.category_id == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 col-sm-12 col-lg-4">
+          <select name="preset" id="reportPeriodSelect" class="form-select form-select-sm w-100" aria-label="Select date range" onchange="handlePeriodChange(this)">
+            <option value="all" {% if filters.preset == 'all' %}selected{% endif %}>All Time</option>
+            <option value="last7" {% if filters.preset == 'last7' %}selected{% endif %}>Last 7 Days</option>
+            <option value="last30" {% if filters.preset == 'last30' %}selected{% endif %}>Last 30 Days</option>
+            <option value="last90" {% if filters.preset == 'last90' %}selected{% endif %}>Last 90 Days</option>
+            <option value="daily" {% if filters.preset == 'daily' %}selected{% endif %}>Today</option>
+            <option value="weekly" {% if filters.preset == 'weekly' %}selected{% endif %}>This Week</option>
+            <option value="monthly" {% if filters.preset == 'monthly' %}selected{% endif %}>This Month</option>
+            <option value="yearly" {% if filters.preset == 'yearly' %}selected{% endif %}>This Year</option>
+            <option value="custom" {% if filters.preset == 'custom' %}selected{% endif %}>Custom Range</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div id="customDateFields" class="d-flex flex-wrap gap-2 mt-2 {% if filters.preset != 'custom' %}d-none{% endif %}">
+      <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm" style="max-width: 170px;" aria-label="Start date">
+      <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm" style="max-width: 170px;" aria-label="End date">
       <button type="submit" class="btn btn-sm btn-dark">Apply</button>
     </div>
     {% if filters.preset != 'last30' or filters.category_id or filters.product_id %}
-      <a href="{{ url_for('main.admin_reports', preset='last30') }}" class="small text-muted text-decoration-none">Reset</a>
+      <div class="d-flex justify-content-end mt-1">
+        <a href="{{ url_for('main.admin_reports', preset='last30') }}" class="small text-muted text-decoration-none fw-semibold">Reset Filters</a>
+      </div>
     {% endif %}
   </form>
 
@@ -396,17 +404,6 @@
         </table>
       </div>
     </details>
-  </section>
-
-  <section class="analytics-export-panel" aria-label="Export reports">
-    <div>
-      <div class="analytics-chart-title">Export Reports</div>
-      <p class="analytics-export-note">Excel and PDF use the selected date, product, and category filters.</p>
-    </div>
-    <div class="analytics-actions">
-      <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
-      <button type="button" onclick="printOperationalReport()" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</button>
-    </div>
   </section>
 </div>
 

@@ -20,7 +20,10 @@
           return meta ? meta.getAttribute('content') : '';
         }
         function injectFormToken(form) {
-          if (!form || (form.method || '').toUpperCase() !== 'POST') return;
+          if (!form || typeof form.getAttribute !== 'function') return;
+          var rawMethod = form.getAttribute('method');
+          var method = (typeof rawMethod === 'string' ? rawMethod : '').trim().toUpperCase();
+          if (method !== 'POST') return;
           if (!form.querySelector('input[name="csrf_token"]')) {
             var input = document.createElement('input');
             input.type = 'hidden';
@@ -30,7 +33,13 @@
           }
         }
         document.addEventListener('DOMContentLoaded', function () {
-          document.querySelectorAll('form').forEach(injectFormToken);
+          document.querySelectorAll('form').forEach(function (form) {
+            try {
+              injectFormToken(form);
+            } catch (err) {
+              // Ensure one unexpected form never blocks CSRF injection on remaining forms
+            }
+          });
         });
         document.addEventListener('submit', function (e) {
           injectFormToken(e.target);

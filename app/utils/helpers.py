@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 import re
+from urllib.parse import urlparse
 
 
 def validate_password_strength(password):
@@ -120,14 +121,46 @@ def get_notification_date_group(dt_str, now=None):
 
 def normalize_image_url(url):
     """Normalize local product image paths for static serving while preserving full URLs."""
+    placeholder = "/static/images/product-placeholder.svg"
     if not url:
-        return "/static/images/product-placeholder.svg"
+        return placeholder
     u = str(url).strip()
-    if u.startswith(("http://", "https://", "/")):
+    if not u or u.lower() in ("none", "null", "undefined"):
+        return placeholder
+    if u.startswith(("http://", "https://", "data:image/", "/")):
         return u
+    if u.startswith("www."):
+        return "https://" + u
     if u.startswith("static/"):
         return "/" + u
     return "/static/" + u.lstrip("/")
+
+
+def validate_image_url_input(url):
+    """Validate that an admin-provided image URL or local static path is well-formed."""
+    if not url:
+        return True, "/static/images/product-placeholder.svg"
+    u = str(url).strip()
+    if not u or u.lower() in ("none", "null", "undefined"):
+        return True, "/static/images/product-placeholder.svg"
+    if any(ch.isspace() for ch in u) and not u.startswith("data:image/"):
+        return False, "Image URL must not contain spaces."
+    if u.lower().startswith(("javascript:", "vbscript:", "file:")):
+        return False, "Unsupported image URL scheme."
+    if u.startswith("www."):
+        u = "https://" + u
+    if u.startswith(("http://", "https://")):
+        parsed = urlparse(u)
+        if not parsed.netloc or ("." not in parsed.netloc and not parsed.netloc.startswith("localhost")):
+            return False, "Please enter a valid image URL (e.g., https://example.com/image.jpg)."
+        return True, u
+    if u.startswith("data:image/"):
+        return True, u
+    if u.startswith(("/static/", "static/")):
+        return True, ("/" + u if u.startswith("static/") else u)
+    if u.startswith("/"):
+        return True, u
+    return False, "Image URL must start with https://, http://, or /static/."
 
 
 def _validate_ph_phone(phone):

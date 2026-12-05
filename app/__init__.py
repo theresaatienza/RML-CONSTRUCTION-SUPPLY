@@ -1,9 +1,15 @@
 import os
+import sys
 import threading
 import time
 from flask import Flask, session
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 from config import Config
 from app.models import init_db, get_db
 from app.routes import main_bp, verify_bp

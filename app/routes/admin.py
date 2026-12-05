@@ -26,9 +26,14 @@ from app.services import (
     get_delivery_setting,
     get_min_online_order_amount,
     get_order_load_profile_from_db,
+    get_payment_settings,
     get_vehicle_types,
     is_gps_stale,
+    process_and_encode_qr_upload,
+    QR_REMOVED_SENTINEL,
     resolve_delivery_coords,
+    save_delivery_setting,
+    validate_gcash_info,
 )
 from app.utils import (
     clean_order_code,
@@ -36,6 +41,7 @@ from app.utils import (
     login_required,
     normalize_image_url,
     validate_email_format,
+    validate_image_url_input,
     validate_ph_phone,
 )
 
@@ -1089,7 +1095,12 @@ def admin_inventory():
                 flash(f"An active product named '{name}' already exists.", "danger")
             else:
                 raw_img = request.form.get("image_url", "").strip()
-                image_url = normalize_image_url(raw_img) if raw_img else "/static/images/products/cement-fortune.jpg"
+                img_ok, img_res = validate_image_url_input(raw_img)
+                if not img_ok:
+                    conn.close()
+                    flash(img_res, "danger")
+                    return redirect(url_for("main.admin_inventory"))
+                image_url = img_res
                 cur = conn.cursor()
                 cur.execute(
                     """
@@ -1129,8 +1140,17 @@ def admin_inventory():
             name = request.form.get("name", "").strip()
             description = request.form.get("description", "").strip()
             unit = request.form.get("unit", "pc").strip()
+            has_img_field = "image_url" in request.form
             raw_img = request.form.get("image_url", "").strip()
-            image_url = normalize_image_url(raw_img) if raw_img else ""
+            if has_img_field:
+                img_ok, img_res = validate_image_url_input(raw_img)
+                if not img_ok:
+                    conn.close()
+                    flash(img_res, "danger")
+                    return redirect(url_for("main.admin_inventory"))
+                image_url = img_res
+            else:
+                image_url = ""
 
             old_prod = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
             cat_ok = conn.execute("SELECT id FROM categories WHERE id = ?", (category_id,)).fetchone()
@@ -2605,9 +2625,87 @@ def admin_payments():
             conn.commit()
             flash("Payment and receipt successfully recorded.", "success")
 
+        elif action == "save_payment_policies":
+            allow_partial = "1" if request.form.get("allow_partial_payment") in ("1", "on", "true") else "0"
+            show_qr = "1" if request.form.get("show_qr_on_receipts") in ("1", "on", "true") else "0"
+            save_delivery_setting(conn, "payment_allow_partial", allow_partial)
+            save_delivery_setting(conn, "payment_show_qr_on_receipts", show_qr)
+            conn.commit()
+            conn.close()
+            flash("Payment policies saved successfully.", "success")
+            return redirect(url_for("main.admin_payments", section="settings"))
+
+        elif action == "save_gcash_info":
+            acct_name = request.form.get("gcash_account_name", "")
+            acct_num = request.form.get("gcash_number", "")
+            ok_gc, err_gc, clean_name, clean_num = validate_gcash_info(acct_name, acct_num)
+            if not ok_gc:
+                conn.close()
+                flash(err_gc, "danger")
+                return redirect(url_for("main.admin_payments", section="settings"))
+            save_delivery_setting(conn, "payment_gcash_account_name", clean_name)
+            save_delivery_setting(conn, "payment_gcash_number", clean_num)
+            conn.commit()
+            conn.close()
+            flash("GCash account information updated successfully.", "success")
+            return redirect(url_for("main.admin_payments", section="settings"))
+
+        elif action == "upload_qr_image":
+            qr_file = request.files.get("qr_image")
+            ok_qr, qr_res = process_and_encode_qr_upload(qr_file)
+            if not ok_qr:
+                conn.close()
+                flash(qr_res, "danger")
+                return redirect(url_for("main.admin_payments", section="settings"))
+            save_delivery_setting(conn, "payment_qr_image_url", qr_res)
+            conn.commit()
+            conn.close()
+            flash("Payment QR code uploaded and updated successfully.", "success")
+            return redirect(url_for("main.admin_payments", section="settings"))
+
+        elif action == "remove_qr_image":
+            save_delivery_setting(conn, "payment_qr_image_url", QR_REMOVED_SENTINEL)
+            conn.commit()
+            conn.close()
+            flash("Payment QR code image removed.", "info")
+            return redirect(url_for("main.admin_payments", section="settings"))
+
+        elif action == "toggle_payment_method":
+            method_key = request.form.get("method_key", "").strip().lower()
+            cur_cfg = get_payment_settings(conn)
+            if method_key == "cash":
+                new_val = "0" if cur_cfg["cash_enabled"] else "1"
+                if new_val == "0" and not cur_cfg["qr_enabled"]:
+                    conn.close()
+                    flash("At least one payment method must remain enabled for customers.", "warning")
+                    return redirect(url_for("main.admin_payments", section="settings"))
+                save_delivery_setting(conn, "payment_method_cash_enabled", new_val)
+                lbl = "Cash on Delivery"
+                state_lbl = "enabled" if new_val == "1" else "disabled"
+            elif method_key == "qr":
+                new_val = "0" if cur_cfg["qr_enabled"] else "1"
+                if new_val == "0" and not cur_cfg["cash_enabled"]:
+                    conn.close()
+                    flash("At least one payment method must remain enabled for customers.", "warning")
+                    return redirect(url_for("main.admin_payments", section="settings"))
+                save_delivery_setting(conn, "payment_method_qr_enabled", new_val)
+                lbl = "GCash / Online QR"
+                state_lbl = "enabled" if new_val == "1" else "disabled"
+            else:
+                conn.close()
+                flash("Unsupported payment method.", "danger")
+                return redirect(url_for("main.admin_payments", section="settings"))
+            conn.commit()
+            conn.close()
+            flash(f"{lbl} payment method is now {state_lbl}.", "success")
+            return redirect(url_for("main.admin_payments", section="settings"))
+
         conn.close()
         return redirect(url_for("main.admin_payments"))
 
+    section = request.args.get("section", "transactions").strip().lower()
+    if section not in ("transactions", "settings"):
+        section = "transactions"
     tab = request.args.get("tab", "awaiting")
     base_sql = """
         SELECT p.*, p.reference_number, o.order_code, o.recipient_name, o.phone AS customer_phone, o.delivery_address,
@@ -2682,13 +2780,16 @@ def admin_payments():
         """
     ).fetchall()
 
+    payment_settings = get_payment_settings(conn)
     conn.close()
     return render_template(
         "admin/payments.html",
         payments=payments,
         all_orders=all_orders,
         tab=tab,
+        section=section,
         counts=counts,
+        payment_settings=payment_settings,
     )
 
 

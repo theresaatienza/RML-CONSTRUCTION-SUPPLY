@@ -16,6 +16,7 @@ except ImportError:
 
 DB_PATH = Config.DATABASE_PATH
 _PG_POOL = None
+_PG_FALLBACK_SQLITE = False
 
 
 def _get_database_url():
@@ -23,6 +24,8 @@ def _get_database_url():
 
 
 def _is_postgres():
+    if _PG_FALLBACK_SQLITE and not getattr(Config, "IS_PRODUCTION", False):
+        return False
     url = _get_database_url()
     return url.startswith("postgres://") or url.startswith("postgresql://")
 
@@ -325,16 +328,24 @@ def _get_pg_pool():
 
 def get_db():
     """Return a database connection (Supabase PostgreSQL when DATABASE_URL is set, else SQLite3)."""
+    global _PG_FALLBACK_SQLITE
     if _is_postgres():
-        pool_obj = _get_pg_pool()
-        raw_conn = pool_obj.getconn()
-        if getattr(raw_conn, "closed", 0):
-            try:
-                pool_obj.putconn(raw_conn, close=True)
-            except Exception:
-                pass
+        try:
+            pool_obj = _get_pg_pool()
             raw_conn = pool_obj.getconn()
-        return PgConnection(pool_obj, raw_conn)
+            if getattr(raw_conn, "closed", 0):
+                try:
+                    pool_obj.putconn(raw_conn, close=True)
+                except Exception:
+                    pass
+                raw_conn = pool_obj.getconn()
+            return PgConnection(pool_obj, raw_conn)
+        except Exception as exc:
+            if not getattr(Config, "IS_PRODUCTION", False) and HAS_PSYCOPG2 and isinstance(exc, psycopg2.OperationalError):
+                _PG_FALLBACK_SQLITE = True
+                os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+            else:
+                raise
 
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
