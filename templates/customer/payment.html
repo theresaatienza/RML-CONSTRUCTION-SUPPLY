@@ -63,6 +63,7 @@
 {% if step == 1 %}
 <h4 class="fw-bold text-navy mb-3">What is your preferred payment method?</h4>
 <div class="row g-4">
+  {% if payment_settings.cash_enabled %}
   <!-- Option 01: Cash -->
   <div class="col-md-6">
     <div class="customer-portal-card h-100 d-flex flex-column p-4" style="transition: transform 0.2s, box-shadow 0.2s;">
@@ -83,7 +84,9 @@
       </div>
     </div>
   </div>
+  {% endif %}
 
+  {% if payment_settings.qr_enabled %}
   <!-- Option 02: QR -->
   <div class="col-md-6">
     <div class="customer-portal-card h-100 d-flex flex-column p-4" style="transition: transform 0.2s, box-shadow 0.2s;">
@@ -104,6 +107,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </div>
 
 <div class="d-flex justify-content-between mt-4">
@@ -192,15 +196,28 @@
         <p class="text-muted small mb-3">Scan using your GCash, Maya, BDO, BPI, UnionBank, or any InstaPay-enabled mobile app.</p>
 
         <div class="p-4 text-center rounded border mb-3" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
-          <!-- Official GCash InstaPay QR Code -->
-          <div class="d-inline-block p-2 bg-white rounded-3 border shadow-sm mb-3">
-            <img src="{{ url_for('static', filename='images/gcash_qr.jpg') }}"
-                 alt="RML GCash InstaPay QR Code"
-                 class="img-fluid rounded-2"
-                 style="max-height: 360px; width: auto;">
-          </div>
+          <!-- Configured Official GCash / Merchant QR Code -->
+          {% if payment_settings.qr_image_url %}
+            <div class="d-inline-block p-2 bg-white rounded-3 border shadow-sm mb-3">
+              <img src="{{ payment_settings.qr_image_url }}"
+                   alt="RML GCash Official QR Code"
+                   class="img-fluid rounded-2"
+                   style="max-height: 360px; width: auto;">
+            </div>
+          {% else %}
+            <div class="p-4 mb-3 bg-white rounded-3 border text-muted small">
+              <i class="bi bi-qr-code fs-2 d-block mb-1 opacity-50"></i>
+              QR image is not currently uploaded. Please use the GCash account details below.
+            </div>
+          {% endif %}
           <div class="fw-bold fs-5 text-navy">RML Construction Supply</div>
-          <div class="text-muted small">GCash / InstaPay Official QR &middot; Account: RE***A MO***A P.</div>
+          {% if payment_settings.gcash_account_name or payment_settings.gcash_number %}
+            <div class="text-muted small">
+              GCash / InstaPay Official Account
+              {% if payment_settings.gcash_account_name %}&middot; Name: <strong>{{ payment_settings.gcash_account_name }}</strong>{% endif %}
+              {% if payment_settings.gcash_number %}&middot; Number: <strong>{{ payment_settings.gcash_number }}</strong>{% endif %}
+            </div>
+          {% endif %}
           <div class="fw-bold fs-3 text-rml my-1">&#8369;{{ "{:,.2f}".format(order.total_amount) }}</div>
           <div class="text-muted small">Order Reference: <code>{{ order.order_code|order_code }}</code></div>
         </div>

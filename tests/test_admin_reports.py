@@ -32,7 +32,7 @@ class AdminReportsRouteTests(unittest.TestCase):
             "Product Revenue Ranking",
             "Sales by Category",
             "Customer Insights",
-            "Export Reports",
+            "Export Excel",
             "Total Orders",
             "Total Revenue",
             "Average Order Value",
@@ -40,6 +40,9 @@ class AdminReportsRouteTests(unittest.TestCase):
             "Download PDF",
         ):
             self.assertIn(content, html)
+        self.assertNotIn("Export Reports", html)
+        self.assertEqual(html.count("Export Excel"), 1)
+        self.assertEqual(html.count("Download PDF"), 1)
 
     def test_custom_date_filter_and_excel_csv_exports(self):
         filtered = self.client.get(

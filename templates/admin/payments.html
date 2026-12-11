@@ -1,13 +1,182 @@
 {% extends "base.html" %}
-{% block title %}Payments &amp; Verification - RML Construction Supply{% endblock %}
+{% block title %}Payment Management - RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-  <div class="text-muted small">Ops Console &middot; Payments</div>
-  <h2 class="fw-bold mb-1">Payment Verification &amp; Receipts</h2>
-  <p class="text-muted small">Verify customer online payments and cash on delivery arrangements before authorizing fleet dispatches.</p>
+<style>
+  .rml-pay-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .rml-pay-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+  }
+  .rml-pay-icon-badge {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0b1e3d 0%, #1d4ed8 100%);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    box-shadow: 0 6px 16px rgba(29, 78, 216, 0.18);
+    flex-shrink: 0;
+  }
+  .rml-pay-tabs {
+    display: inline-flex;
+    gap: 0.4rem;
+    background: #f1f5f9;
+    padding: 0.32rem;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 1.5rem;
+  }
+  .rml-pay-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.52rem 1.05rem;
+    border-radius: 9px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #475569;
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+  .rml-pay-tab:hover {
+    color: #0b1e3d;
+    background: rgba(255, 255, 255, 0.65);
+  }
+  .rml-pay-tab.active {
+    background: #ffffff;
+    color: #0b1e3d;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+  .rml-settings-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    padding: 1.4rem 1.5rem;
+  }
+  .rml-settings-card-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    margin-bottom: 1.15rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .rml-settings-card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #dbeafe;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+  .rml-policy-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .rml-policy-row:last-of-type {
+    border-bottom: none;
+  }
+  .rml-policy-switch .form-check-input {
+    width: 2.75rem;
+    height: 1.45rem;
+    cursor: pointer;
+  }
+  .rml-policy-switch .form-check-input:checked {
+    background-color: #1d4ed8;
+    border-color: #1d4ed8;
+  }
+  .rml-qr-preview-box {
+    width: 148px;
+    height: 148px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 12px;
+    background: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    padding: 0.5rem;
+  }
+  .rml-qr-preview-box img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+  }
+  .rml-method-badge-enabled {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    font-weight: 600;
+    font-size: 0.75rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+  }
+  .rml-method-badge-disabled {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    font-weight: 600;
+    font-size: 0.75rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+  }
+</style>
+
+<div class="rml-pay-header">
+  <div class="rml-pay-title-wrap">
+    <div class="rml-pay-icon-badge">
+      <i class="bi bi-credit-card-2-front-fill"></i>
+    </div>
+    <div>
+      <div class="text-muted small fw-semibold">Admin Panel &middot; Payment Management</div>
+      <h2 class="fw-bold mb-0" style="color:#0b1e3d;">Payment Management</h2>
+      <p class="text-muted small mb-0">Verify customer payment transactions and configure payment policies, GCash details, QR code, and accepted methods.</p>
+    </div>
+  </div>
 </div>
 
+<!-- Top-Level Payment Management Tabs -->
+<div class="rml-pay-tabs" role="tablist" aria-label="Payment Management Sections">
+  <a href="{{ url_for('main.admin_payments', section='transactions', tab=tab) }}"
+     class="rml-pay-tab {% if section != 'settings' %}active{% endif %}">
+    <i class="bi bi-receipt-cutoff"></i>
+    <span>Payment Transactions</span>
+    {% if counts.awaiting > 0 %}
+      <span class="badge rounded-pill bg-danger">{{ counts.awaiting }}</span>
+    {% endif %}
+  </a>
+  <a href="{{ url_for('main.admin_payments', section='settings') }}"
+     class="rml-pay-tab {% if section == 'settings' %}active{% endif %}">
+    <i class="bi bi-sliders"></i>
+    <span>Payment Settings</span>
+  </a>
+</div>
+
+{% if section != 'settings' %}
 <!-- Workflow Tabs -->
 <ul class="nav nav-pills mb-3 flex-wrap gap-1">
   <li class="nav-item">
@@ -318,6 +487,251 @@
     </form>
   </div>
 </div>
+
+{% else %}
+<!-- PAYMENT SETTINGS SECTION -->
+<div class="row g-4">
+  <!-- Left Column: Payment Policies + GCash Information -->
+  <div class="col-lg-6 d-flex flex-column gap-4">
+    <!-- Card A: Payment Policies -->
+    <div class="rml-settings-card">
+      <div class="rml-settings-card-header">
+        <div class="rml-settings-card-icon"><i class="bi bi-gear-fill"></i></div>
+        <div>
+          <h5 class="fw-bold mb-0" style="color:#0b1e3d;">Payment Policies</h5>
+          <p class="text-muted small mb-0">Manage how payments are accepted and displayed on receipts.</p>
+        </div>
+      </div>
+
+      <form method="POST" action="{{ url_for('main.admin_payments') }}">
+        <input type="hidden" name="action" value="save_payment_policies">
+
+        <div class="rml-policy-row">
+          <div>
+            <label class="fw-semibold d-block mb-1" for="allowPartialToggle" style="color:#0f172a;">Allow Partial Payment</label>
+            <div class="text-muted small">Let customers pay part of the order total and settle the remaining balance later.</div>
+          </div>
+          <div class="form-check form-switch rml-policy-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="allowPartialToggle"
+                   name="allow_partial_payment" value="1" {% if payment_settings.allow_partial_payment %}checked{% endif %}>
+          </div>
+        </div>
+
+        <div class="rml-policy-row">
+          <div>
+            <label class="fw-semibold d-block mb-1" for="showQrReceiptsToggle" style="color:#0f172a;">Show Payment QR on Receipts</label>
+            <div class="text-muted small">Print the payment QR on invoices and receipts that still have an unpaid balance.</div>
+          </div>
+          <div class="form-check form-switch rml-policy-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="showQrReceiptsToggle"
+                   name="show_qr_on_receipts" value="1" {% if payment_settings.show_qr_on_receipts %}checked{% endif %}>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end mt-3 pt-2">
+          <button type="submit" class="btn btn-primary fw-semibold px-3">
+            <i class="bi bi-check2-circle me-1"></i> Save Policies
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Card B: GCash Information -->
+    <div class="rml-settings-card">
+      <div class="rml-settings-card-header">
+        <div class="rml-settings-card-icon"><i class="bi bi-wallet2"></i></div>
+        <div>
+          <h5 class="fw-bold mb-0" style="color:#0b1e3d;">GCash Information</h5>
+          <p class="text-muted small mb-0">Details shown to customers when GCash / Online QR is selected.</p>
+        </div>
+      </div>
+
+      <form method="POST" action="{{ url_for('main.admin_payments') }}">
+        <input type="hidden" name="action" value="save_gcash_info">
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small" for="gcashAccountNameInput">GCash Account Name</label>
+          <input type="text" class="form-control" id="gcashAccountNameInput" name="gcash_account_name"
+                 maxlength="120" value="{{ payment_settings.gcash_account_name }}"
+                 placeholder="e.g. RML Construction Supply">
+          <div class="form-text">Enter the account name customers should verify. Leave blank if not used.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small" for="gcashNumberInput">GCash Number or Public Identifier</label>
+          <input type="text" class="form-control" id="gcashNumberInput" name="gcash_number"
+                 maxlength="60" value="{{ payment_settings.gcash_number }}"
+                 placeholder="e.g. 0917 123 4567">
+          <div class="form-text">Use digits, spaces, +, ( ) or - only. Leave blank if not used.</div>
+        </div>
+
+        <div class="d-flex justify-content-end pt-1">
+          <button type="submit" class="btn btn-primary fw-semibold px-3">
+            <i class="bi bi-save me-1"></i> Save GCash Info
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Right Column: Payment QR Code + Payment Methods -->
+  <div class="col-lg-6 d-flex flex-column gap-4">
+    <!-- Card C: Payment QR Code -->
+    <div class="rml-settings-card">
+      <div class="rml-settings-card-header">
+        <div class="rml-settings-card-icon"><i class="bi bi-qr-code"></i></div>
+        <div>
+          <h5 class="fw-bold mb-0" style="color:#0b1e3d;">Payment QR Code</h5>
+          <p class="text-muted small mb-0">Upload the QR code displayed when customers pay through GCash.</p>
+        </div>
+      </div>
+
+      <div class="d-flex flex-column flex-sm-row gap-3 align-items-start">
+        <div class="rml-qr-preview-box">
+          {% if payment_settings.qr_image_url %}
+            <img id="qrPreviewImg" src="{{ payment_settings.qr_image_url }}" alt="Payment QR Code">
+            <div id="qrPreviewEmpty" class="text-center text-muted small d-none">
+              <div class="fw-semibold">Payment QR</div>
+              <div style="font-size:0.72rem;">No QR uploaded yet</div>
+            </div>
+          {% else %}
+            <img id="qrPreviewImg" src="" alt="Payment QR Code" class="d-none">
+            <div id="qrPreviewEmpty" class="text-center text-muted small">
+              <i class="bi bi-qr-code fs-2 d-block mb-1 text-secondary"></i>
+              <div class="fw-semibold">Payment QR</div>
+              <div style="font-size:0.72rem;">No QR uploaded yet</div>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="flex-grow-1 w-100">
+          <div class="fw-semibold small mb-1" style="color:#0f172a;">
+            {% if payment_settings.has_qr_image %}
+              A payment QR image is uploaded.
+            {% elif payment_settings.qr_image_url %}
+              Using default fallback QR image.
+            {% else %}
+              No payment QR image is uploaded.
+            {% endif %}
+          </div>
+          <p class="text-muted small mb-3" style="font-size:0.78rem;">
+            PNG, JPEG or WebP, up to 2 MB. Each side must be 100 to 2000 pixels. Images are re-encoded by the server.
+          </p>
+
+          <form method="POST" action="{{ url_for('main.admin_payments') }}" enctype="multipart/form-data" class="mb-2">
+            <input type="hidden" name="action" value="upload_qr_image">
+            <label class="form-label small fw-semibold mb-1" for="qrImageFileInput">Choose Image</label>
+            <input type="file" class="form-control form-control-sm mb-2" id="qrImageFileInput" name="qr_image"
+                   accept="image/png,image/jpeg,image/webp" required onchange="previewQrFile(this)">
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">
+              <i class="bi bi-plus-lg me-1"></i> {% if payment_settings.has_qr_image %}Replace QR{% else %}Upload QR{% endif %}
+            </button>
+          </form>
+
+          {% if payment_settings.has_qr_image %}
+          <form method="POST" action="{{ url_for('main.admin_payments') }}"
+                onsubmit="return confirm('Remove the custom payment QR image?');">
+            <input type="hidden" name="action" value="remove_qr_image">
+            <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold">
+              <i class="bi bi-x-lg me-1"></i> Remove QR Image
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card D: Payment Methods -->
+    <div class="rml-settings-card">
+      <div class="rml-settings-card-header">
+        <div class="rml-settings-card-icon"><i class="bi bi-credit-card"></i></div>
+        <div>
+          <h5 class="fw-bold mb-0" style="color:#0b1e3d;">Payment Methods</h5>
+          <p class="text-muted small mb-0">Manage the payment methods available to customers at checkout.</p>
+        </div>
+      </div>
+
+      {% set only_cash = payment_settings.cash_enabled and not payment_settings.qr_enabled %}
+      {% set only_qr = payment_settings.qr_enabled and not payment_settings.cash_enabled %}
+
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light">
+            <tr class="small text-muted">
+              <th>Payment Method</th>
+              <th>Reference Requirement</th>
+              <th>Status</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="fw-semibold" style="color:#0f172a;">Cash</div>
+                <div class="text-muted" style="font-size:0.75rem;">cash &middot; Cash on Delivery</div>
+              </td>
+              <td class="small text-muted">Optional</td>
+              <td>
+                {% if payment_settings.cash_enabled %}
+                  <span class="rml-method-badge-enabled">Enabled</span>
+                {% else %}
+                  <span class="rml-method-badge-disabled">Disabled</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
+                  <input type="hidden" name="action" value="toggle_payment_method">
+                  <input type="hidden" name="method_key" value="cash">
+                  {% if payment_settings.cash_enabled %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold"
+                            {% if only_cash %}disabled title="At least one payment method must remain enabled"{% endif %}>
+                      Disable
+                    </button>
+                  {% else %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">
+                      Enable
+                    </button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <div class="fw-semibold" style="color:#0f172a;">GCash / Online QR</div>
+                <div class="text-muted" style="font-size:0.75rem;">qr &middot; Digital QR Transfer</div>
+              </td>
+              <td class="small text-muted">Required</td>
+              <td>
+                {% if payment_settings.qr_enabled %}
+                  <span class="rml-method-badge-enabled">Enabled</span>
+                {% else %}
+                  <span class="rml-method-badge-disabled">Disabled</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
+                  <input type="hidden" name="action" value="toggle_payment_method">
+                  <input type="hidden" name="method_key" value="qr">
+                  {% if payment_settings.qr_enabled %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold"
+                            {% if only_qr %}disabled title="At least one payment method must remain enabled"{% endif %}>
+                      Disable
+                    </button>
+                  {% else %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">
+                      Enable
+                    </button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -359,6 +773,19 @@
     if (orderId) {
       window.open("/order/" + orderId + "/invoice", "_blank");
     }
+  }
+
+  function previewQrFile(input) {
+    const img = document.getElementById("qrPreviewImg");
+    const empty = document.getElementById("qrPreviewEmpty");
+    if (!input || !input.files || !input.files[0] || !img) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      img.src = e.target.result;
+      img.classList.remove("d-none");
+      if (empty) empty.classList.add("d-none");
+    };
+    reader.readAsDataURL(input.files[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {

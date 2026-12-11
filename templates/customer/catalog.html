@@ -17,19 +17,15 @@
 
 <!-- Search & Fast Filter Toolbar -->
 <div class="customer-portal-card p-3 mb-4" style="background: #F8FAFC;">
-  <form method="GET" action="{{ url_for('main.customer_catalog') }}" class="m-0">
-    <input type="hidden" name="category" value="{{ selected_category or '' }}">
-    <input type="hidden" name="stock" value="{{ stock_filter or '' }}">
-    <input type="hidden" name="sort" value="{{ sort_filter or '' }}">
-    <input type="hidden" name="min_price" value="{{ min_price or '' }}">
-    <input type="hidden" name="max_price" value="{{ max_price or '' }}">
-    <div class="row g-2 align-items-center">
-      <div class="col-lg-7 col-md-6">
+  <form method="GET" action="{{ url_for('main.customer_catalog') }}" class="m-0" id="catalogFilterForm">
+    <div class="row g-2 align-items-end">
+      <div class="col-lg-4 col-md-6">
+        <label for="catalogSearchInput" class="form-label smaller fw-bold text-muted text-uppercase mb-1">Search</label>
         <div class="input-group">
           <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-          <input type="text" name="q" value="{{ search or '' }}" class="form-control border-start-0 ps-0" placeholder="Search cement, deformed steel bars, corrugated roofing, marine plywood...">
+          <input type="text" id="catalogSearchInput" name="q" value="{{ search or '' }}" class="form-control border-start-0 ps-0" placeholder="Search cement, steel bars, roofing...">
           {% if search %}
-            <a href="{{ url_for('main.customer_catalog', category=selected_category, stock=stock_filter, sort=sort_filter) }}" class="btn btn-outline-secondary" title="Clear Search">
+            <a href="{{ url_for('main.customer_catalog', category=selected_category, stock=stock_filter, sort=sort_filter, min_price=min_price, max_price=max_price) }}" class="btn btn-outline-secondary" title="Clear Search">
               <i class="bi bi-x"></i>
             </a>
           {% endif %}
@@ -37,103 +33,74 @@
         </div>
       </div>
       <div class="col-lg-3 col-md-3">
-        <select name="sort" class="form-select" onchange="this.form.submit()">
-          <option value="" {% if not sort_filter %}selected{% endif %}>Sort: Default Order</option>
+        <label for="catalogCategoryFilter" class="form-label smaller fw-bold text-muted text-uppercase mb-1">Category</label>
+        <select name="category" id="catalogCategoryFilter" class="form-select" aria-label="Category" onchange="this.form.submit()">
+          <option value="" {% if not selected_category %}selected{% endif %}>All Products</option>
+          {% for c in categories %}
+            <option value="{{ c.id }}" {% if selected_category|string == c.id|string %}selected{% endif %}>
+              {{ c.name }} ({{ c.product_count }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-3">
+        <label for="catalogStockFilter" class="form-label smaller fw-bold text-muted text-uppercase mb-1">Availability</label>
+        <select name="stock" id="catalogStockFilter" class="form-select" aria-label="Availability" onchange="this.form.submit()">
+          <option value="" {% if not stock_filter %}selected{% endif %}>All Items</option>
+          <option value="instock" {% if stock_filter == 'instock' %}selected{% endif %}>In Stock Only</option>
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-6">
+        <label for="catalogSortFilter" class="form-label smaller fw-bold text-muted text-uppercase mb-1">Sort By</label>
+        <select name="sort" id="catalogSortFilter" class="form-select" aria-label="Sort By" onchange="this.form.submit()">
+          <option value="" {% if not sort_filter %}selected{% endif %}>Default Order</option>
           <option value="price_asc" {% if sort_filter == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
           <option value="price_desc" {% if sort_filter == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
           <option value="name_asc" {% if sort_filter == 'name_asc' %}selected{% endif %}>Name: A to Z</option>
         </select>
       </div>
-      <div class="col-lg-2 col-md-3 text-end">
+      <div class="col-lg-1 col-md-6 d-flex flex-column align-items-lg-end justify-content-end">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#catalogPriceFilterRow" aria-expanded="{{ 'true' if (min_price or max_price) else 'false' }}" title="Price Range Filter">
+            <i class="bi bi-sliders"></i>
+          </button>
+          {% if selected_category or selected_collection or search or stock_filter or sort_filter or min_price or max_price %}
+            <a href="{{ url_for('main.customer_catalog') }}" class="smaller text-rml text-decoration-none fw-semibold">Reset</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="collapse {% if min_price or max_price %}show{% endif %} mt-2 pt-2 border-top" id="catalogPriceFilterRow">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <span class="smaller fw-bold text-muted text-uppercase">Price Range:</span>
+          <input type="number" name="min_price" class="form-control form-control-sm" style="width: 110px;" placeholder="Min &#8369;" value="{{ min_price or '' }}" min="0" step="10">
+          <span class="text-muted smaller">&ndash;</span>
+          <input type="number" name="max_price" class="form-control form-control-sm" style="width: 110px;" placeholder="Max &#8369;" value="{{ max_price or '' }}" min="0" step="10">
+          <button type="submit" class="btn btn-outline-dark btn-sm py-1 fw-semibold">Apply</button>
+        </div>
         <span class="text-muted smaller fw-semibold">{{ products|length }} materials available</span>
       </div>
     </div>
   </form>
 </div>
 
-<!-- Main Store Layout: Left Sidebar Filters + Right Product Grid -->
-<div class="catalog-store-layout">
-  <!-- Left Sidebar Filter -->
-  <aside class="catalog-filter-sidebar">
-    <div class="catalog-filter-title d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-      <span class="fw-bold text-navy"><i class="bi bi-funnel me-1 text-rml"></i> Filter Materials</span>
-      {% if selected_category or selected_collection or search or stock_filter or sort_filter or min_price or max_price %}
-        <a href="{{ url_for('main.customer_catalog') }}" class="smaller text-rml text-decoration-none fw-semibold">Reset</a>
-      {% endif %}
-    </div>
+{% if selected_collection_label %}
+<div class="mb-3 p-2 rounded border d-flex align-items-center justify-content-between" style="background: #F8FAFC;">
+  <span class="smaller fw-semibold text-navy"><i class="bi bi-tag-fill text-rml me-1"></i> {{ selected_collection_label }}</span>
+  <a href="{{ url_for('main.customer_catalog') }}" class="text-muted smaller text-decoration-none" title="Clear collection"><i class="bi bi-x-lg"></i></a>
+</div>
+{% endif %}
 
-    {% if selected_collection_label %}
-    <div class="mb-3 p-2 rounded border d-flex align-items-center justify-content-between" style="background: #F8FAFC;">
-      <span class="smaller fw-semibold text-navy"><i class="bi bi-tag-fill text-rml me-1"></i> {{ selected_collection_label }}</span>
-      <a href="{{ url_for('main.customer_catalog') }}" class="text-muted smaller text-decoration-none" title="Clear collection"><i class="bi bi-x-lg"></i></a>
-    </div>
-    {% endif %}
-
-    <!-- Categories List -->
-    <div class="mb-4">
-      <div class="smaller fw-bold text-muted text-uppercase mb-2">Category</div>
-      <a href="{{ url_for('main.customer_catalog', q=search, stock=stock_filter, sort=sort_filter, min_price=min_price, max_price=max_price) }}"
-         class="filter-category-link {% if not selected_category %}active{% endif %}">
-        <span>All Categories</span>
-        <span class="badge {% if not selected_category %}bg-danger{% else %}bg-light text-dark border{% endif %}">{{ products|length }}</span>
-      </a>
-      {% for c in categories %}
-        <a href="{{ url_for('main.customer_catalog', category=c.id, q=search, stock=stock_filter, sort=sort_filter, min_price=min_price, max_price=max_price) }}"
-           class="filter-category-link {% if selected_category|string == c.id|string %}active{% endif %}">
-          <span class="text-truncate">{{ c.name }}</span>
-          <span class="badge {% if selected_category|string == c.id|string %}bg-danger{% else %}bg-light text-dark border{% endif %}">{{ c.product_count }}</span>
-        </a>
-      {% endfor %}
-    </div>
-
-    <!-- Availability Filter -->
-    <div class="mb-4 pt-3 border-top">
-      <div class="smaller fw-bold text-muted text-uppercase mb-2">Stock Availability</div>
-      <div class="d-flex flex-column gap-1">
-        <a href="{{ url_for('main.customer_catalog', category=selected_category, q=search, sort=sort_filter, min_price=min_price, max_price=max_price) }}"
-           class="filter-category-link {% if not stock_filter %}active{% endif %}">
-          <span>All Items</span>
-        </a>
-        <a href="{{ url_for('main.customer_catalog', category=selected_category, q=search, stock='instock', sort=sort_filter, min_price=min_price, max_price=max_price) }}"
-           class="filter-category-link {% if stock_filter == 'instock' %}active{% endif %}">
-          <span><i class="bi bi-check-circle-fill text-success me-1"></i> In Stock Only</span>
-        </a>
-      </div>
-    </div>
-
-    <!-- Price Range Filter -->
-    <div class="mb-3 pt-3 border-top">
-      <div class="smaller fw-bold text-muted text-uppercase mb-2">Price Range</div>
-      <form method="GET" action="{{ url_for('main.customer_catalog') }}" class="d-flex flex-column gap-2">
-        <input type="hidden" name="category" value="{{ selected_category or '' }}">
-        <input type="hidden" name="q" value="{{ search or '' }}">
-        <input type="hidden" name="stock" value="{{ stock_filter or '' }}">
-        <input type="hidden" name="sort" value="{{ sort_filter or '' }}">
-        <div class="d-flex align-items-center gap-1">
-          <input type="number" name="min_price" class="form-control form-control-sm" placeholder="Min &#8369;" value="{{ min_price or '' }}" min="0" step="10">
-          <span class="text-muted smaller">&ndash;</span>
-          <input type="number" name="max_price" class="form-control form-control-sm" placeholder="Max &#8369;" value="{{ max_price or '' }}" min="0" step="10">
-        </div>
-        <button type="submit" class="btn btn-outline-dark btn-sm py-1 fw-semibold">Apply Filter</button>
-      </form>
-    </div>
-  </aside>
-
-  <!-- Right Main Content: Product Grid -->
-  <main class="catalog-main-content">
+<!-- Main Product Grid (Immediate Visibility, Full Width) -->
+<main class="catalog-main-content">
     {% if products %}
       <div class="product-grid-compact">
         {% for p in products %}
         <div class="b2b-product-card position-relative" id="productCard{{ p.id }}">
           <div class="position-relative overflow-hidden cursor-pointer" data-bs-toggle="modal" data-bs-target="#productModal{{ p.id }}">
-            {% if p.image_url %}
-              <img src="{{ p.image_url }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
-            {% else %}
-              <div id="cardImg{{ p.id }}" class="b2b-product-img d-flex flex-column align-items-center justify-content-center bg-light text-muted">
-                <i class="bi bi-image fs-2 mb-1"></i>
-                <span class="smaller">Image Unavailable</span>
-              </div>
-            {% endif %}
+            <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}" id="cardImg{{ p.id }}" class="b2b-product-img" alt="{{ p.name }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
             <span class="position-absolute top-0 end-0 m-2 badge bg-dark bg-opacity-75 text-white smaller" style="cursor: pointer;">
               <i class="bi bi-arrows-fullscreen me-1"></i> Details
             </span>
@@ -210,8 +177,7 @@
         </a>
       </div>
     {% endif %}
-  </main>
-</div>
+</main>
 
 <!-- =========================================================================
      PRODUCT DETAILS & SPECIFICATIONS MODALS (Figma Frames 172:2980 & 172:4731)
@@ -236,14 +202,7 @@
           <!-- Left: Product Photo & Badges -->
           <div class="col-md-5">
             <div class="position-relative rounded overflow-hidden border mb-3" style="background: #F8FAFC;">
-              {% if p.image_url %}
-                <img src="{{ p.image_url }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
-              {% else %}
-                <div id="modalImg{{ p.id }}" class="w-100 d-flex flex-column align-items-center justify-content-center bg-light text-muted" style="height: 280px;">
-                  <i class="bi bi-image fs-1 mb-2"></i>
-                  <span class="small">Image Unavailable</span>
-                </div>
-              {% endif %}
+              <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}" id="modalImg{{ p.id }}" alt="{{ p.name }}" class="w-100 object-fit-cover" style="height: 280px;" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
               <span class="position-absolute bottom-0 start-0 m-2 badge bg-navy text-white smaller px-2 py-1">
                 {{ p.category_name }}
               </span>

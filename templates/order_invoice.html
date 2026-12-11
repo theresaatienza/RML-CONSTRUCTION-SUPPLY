@@ -129,12 +129,30 @@
           {% endif %}
         </div>
         <div class="col-sm-4 text-sm-end mt-2 mt-sm-0">
-          <span class="badge fs-6 {% if payment and payment.payment_status == 'verified' %}bg-success{% else %}bg-warning text-dark{% endif %}">
-            {{ payment.payment_status|title if payment else 'Pending' }}
+          <span class="badge fs-6 {% if payment and payment.payment_status in ('verified', 'paid') %}bg-success{% else %}bg-warning text-dark{% endif %}">
+            {{ payment.payment_status|replace('_', ' ')|title if payment else 'Pending' }}
           </span>
         </div>
       </div>
     </div>
+
+    {% set is_settled = payment and payment.payment_status in ('verified', 'paid') %}
+    {% if payment_settings and payment_settings.show_qr_on_receipts and payment_settings.qr_image_url and not is_settled %}
+    <!-- Payment QR on Receipt / Unpaid Stub -->
+    <div class="mt-3 p-3 rounded border d-flex align-items-center justify-content-between flex-wrap gap-3" style="background: #F8FAFC;">
+      <div>
+        <div class="small fw-bold text-uppercase text-navy">Pay Online via GCash QR</div>
+        <div class="small text-muted">Scan the QR code to settle the remaining balance of <strong>&#8369;{{ "{:,.2f}".format(order.total_amount) }}</strong>.</div>
+        {% if payment_settings.gcash_account_name or payment_settings.gcash_number %}
+          <div class="small mt-1">
+            {% if payment_settings.gcash_account_name %}Account: <strong>{{ payment_settings.gcash_account_name }}</strong>{% endif %}
+            {% if payment_settings.gcash_number %} &middot; Number: <strong>{{ payment_settings.gcash_number }}</strong>{% endif %}
+          </div>
+        {% endif %}
+      </div>
+      <img src="{{ payment_settings.qr_image_url }}" alt="GCash Payment QR" class="rounded border bg-white p-1" style="width: 96px; height: 96px; object-fit: contain;">
+    </div>
+    {% endif %}
 
     <!-- Footer Note -->
     <div class="mt-5 pt-3 border-top text-center text-muted small">

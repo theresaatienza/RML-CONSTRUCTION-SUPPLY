@@ -20,6 +20,7 @@ from app.services import (
     expire_stale_reservations,
     find_and_reserve_delivery_slot,
     get_customer_cart_details,
+    get_payment_settings,
 )
 from app.services.scheduling_service import acquire_scheduling_lock
 from app.utils import (
@@ -27,6 +28,7 @@ from app.utils import (
     format_notification_time,
     get_notification_date_group,
     login_required,
+    normalize_image_url,
     validate_password_strength,
     validate_ph_phone,
 )
@@ -286,7 +288,6 @@ def customer_catalog():
         """
         SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = 1) AS product_count
         FROM categories c
-        WHERE (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = 1) > 0
         ORDER BY c.name
         """
     ).fetchall()
@@ -302,8 +303,12 @@ def customer_catalog():
         query += " AND (p.name LIKE ? OR p.description LIKE ? OR c.name LIKE ?)"
         params.extend([f"%{search}%", f"%{search}%", f"%{search}%"])
     if category_id:
-        query += " AND p.category_id = ?"
-        params.append(category_id)
+        try:
+            category_id_int = int(category_id)
+            query += " AND p.category_id = ?"
+            params.append(category_id_int)
+        except (ValueError, TypeError):
+            query += " AND 1 = 0"
     if collection == "materials":
         query += " AND p.category_id IN (1, 2, 3, 4)"
     elif collection == "tools":
@@ -355,7 +360,14 @@ def customer_catalog():
     products = []
     for p in products_raw:
         p_dict = dict(p)
-        p_dict["variations"] = vars_by_prod.get(p["id"], [])
+        p_img = normalize_image_url(p_dict.get("image_url"))
+        p_dict["image_url"] = p_img
+        p_vars = []
+        for v in vars_by_prod.get(p["id"], []):
+            v_copy = dict(v)
+            v_copy["image_url"] = normalize_image_url(v_copy.get("image_url")) if v_copy.get("image_url") else p_img
+            p_vars.append(v_copy)
+        p_dict["variations"] = p_vars
         products.append(p_dict)
 
     # Calculate cart total from customer database cart
@@ -1006,14 +1018,25 @@ def customer_payment(order_id):
     ).fetchall()
 
     existing_payment = conn.execute("SELECT * FROM payments WHERE order_id = ?", (order_id,)).fetchone()
+    pay_cfg = get_payment_settings(conn)
 
     # Step navigation: 1 (method select), 2 (details), 3 (confirmation), 4 (approved)
     step = request.args.get("step", type=int) or 1
-    method = request.args.get("method", "") or (existing_payment["method"] if existing_payment else "cash")
+    default_method = existing_payment["method"] if existing_payment else ("cash" if pay_cfg["cash_enabled"] else "qr")
+    method = request.args.get("method", "") or default_method
 
     if request.method == "POST":
         action = request.form.get("action", "")
-        method = request.form.get("method", method or "cash")
+        method = request.form.get("method", method or default_method)
+
+        if method == "cash" and not pay_cfg["cash_enabled"]:
+            conn.close()
+            flash("Cash on Delivery is currently disabled by store administration. Please choose an available payment method.", "warning")
+            return redirect(url_for("main.customer_payment", order_id=order_id, step=1))
+        if method == "qr" and not pay_cfg["qr_enabled"]:
+            conn.close()
+            flash("Online QR payment is currently disabled by store administration. Please choose an available payment method.", "warning")
+            return redirect(url_for("main.customer_payment", order_id=order_id, step=1))
 
         if action == "to_details":
             conn.close()
@@ -1121,6 +1144,7 @@ def customer_payment(order_id):
         draft=draft,
         step=step,
         method=method,
+        payment_settings=pay_cfg,
     )
 
 
@@ -1438,6 +1462,7 @@ def _fetch_invoice_context(order_id):
         """,
         (order_id,),
     ).fetchone()
+    payment_settings = get_payment_settings(conn)
     conn.close()
 
     back_url = (
@@ -1452,6 +1477,7 @@ def _fetch_invoice_context(order_id):
         "payment": payment,
         "delivery": delivery,
         "back_url": back_url,
+        "payment_settings": payment_settings,
     }, None, None
 
 
