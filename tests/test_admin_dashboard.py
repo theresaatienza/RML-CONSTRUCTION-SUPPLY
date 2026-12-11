@@ -72,84 +72,65 @@ class TestAdminDashboardRedesign(unittest.TestCase):
             db.close()
             return oid, pid
 
-    def _extract_kpi_int(self, html, card_title):
-        pattern = rf">{re.escape(card_title)}</span>.*?<div class=\"fs-3 fw-bold[^\"]*\"[^>]*>\s*([0-9,]+)\s*</div>"
-        m = re.search(pattern, html, re.S)
-        self.assertIsNotNone(m, f"Could not find numeric KPI value for '{card_title}'")
-        return int(m.group(1).replace(",", ""))
-
-    def _extract_revenue_float(self, html):
-        pattern = r"Total Revenue.*?&#8369;([0-9,]+\.[0-9]{2})"
-        m = re.search(pattern, html, re.S)
-        self.assertIsNotNone(m, "Could not find Total Revenue amount")
-        return float(m.group(1).replace(",", ""))
+    def _extract_awaiting_payment_count(self, pay_html):
+        m = re.search(r"Awaiting Verification\s*\((\d+)\)", pay_html)
+        self.assertIsNotNone(m, "Could not find Awaiting Verification count on Payments page")
+        return int(m.group(1))
 
     def test_admin_dashboard_structure_and_kpis(self):
-        """Verify the 4 primary KPIs, table, and simplified fleet overview on Admin Dashboard."""
+        """Verify the Admin Dashboard opens directly as the visual Forecast Dashboard."""
         self.set_admin_session()
         resp = self.client.get("/admin/dashboard")
         self.assertEqual(resp.status_code, 200)
         html = resp.data.decode("utf-8")
 
-        # 1. Header
-        self.assertIn("Executive Operations Dashboard", html)
-        self.assertIn("Operations Console", html)
-        self.assertNotIn("Orders Queue (", html)
+        # 1. Header & Top Filter Controls
+        self.assertIn("Admin Dashboard", html)
+        self.assertIn("7 Days", html)
+        self.assertIn("30 Days", html)
+        self.assertIn("90 Days", html)
+        self.assertIn("All Categories", html)
+        self.assertIn('name="start_date"', html)
+        self.assertIn('name="end_date"', html)
 
-        # 2. Four Main KPI Cards and distinct links
-        self.assertIn("Total Orders", html)
-        self.assertIn("Payment Verification", html)
-        self.assertIn("Active Deliveries", html)
-        self.assertIn("Total Revenue", html)
-        self.assertNotIn(">Pending Orders<", html)
-        self.assertIn("/admin/orders?tab=all", html)
-        self.assertIn("/admin/payments?tab=awaiting", html)
-        self.assertIn("/admin/deliveries", html)
-        self.assertIn("/admin/reports", html)
+        # 2. Forecast Summary (3 Simplified KPI Cards)
+        self.assertIn("Products Needing Restock", html)
+        self.assertIn("Out-of-Stock Products", html)
+        self.assertIn("Products with Sufficient Stock", html)
+        self.assertNotIn("Demand Exceeding Stock", html)
+        self.assertNotIn("Total Projected Demand", html)
 
-        # 3. Redundant Recent Customer Orders table must be removed
-        self.assertNotIn("Recent Customer Orders", html)
-        self.assertNotIn("View All Orders", html)
-        self.assertNotIn("Review &rarr;", html)
+        # 3. Visual Charts, Table & Simplified Recommendations/Confidence
+        self.assertIn("Demand Forecast", html)
+        self.assertIn("Past Demand", html)
+        self.assertIn("Expected Demand (30 Days)", html)
+        self.assertIn("Inventory Overview", html)
+        self.assertIn("Active Products", html)
+        self.assertNotIn("ACTIVE SKUS", html)
+        self.assertIn("Inventory Movement", html)
+        self.assertNotIn("Product Stock Needs", html)
+        self.assertIn("Product Stock Details", html)
+        self.assertIn("Available Stock", html)
+        self.assertIn("Expected Need", html)
+        self.assertIn("Stock Difference", html)
+        self.assertIn("Stock Status", html)
+        self.assertIn("All Statuses", html)
+        self.assertIn("Attention Required", html)
+        self.assertIn("Page 1 of", html)
+        self.assertIn("Business Recommendations", html)
+        self.assertIn("Forecast Data Confidence", html)
+        self.assertIn("Limited data", html)
+        self.assertNotIn("<th>Recommended Action</th>", html)
 
-        # 4. Operational insights replacing Recent Orders
-        self.assertIn("Order Status Distribution", html)
-        self.assertIn("Open Orders Management", html)
-        self.assertIn("Low-Stock Inventory Alerts", html)
-        self.assertIn("/admin/inventory", html)
-        self.assertIn("KB Denatured Alcohol", html)
-
-        # 5. Fleet Overview + Delivery Activity Overview & Recent Delivery Activities
-        self.assertIn("Fleet Overview", html)
-        self.assertIn("Scheduled / Ready", html)
-        self.assertIn("En Route", html)
-        self.assertIn("Delivered", html)
-        self.assertIn("Fleet Readiness", html)
-        self.assertIn("Recent Delivery Activities", html)
-        self.assertIn("Live Map", html)
-        self.assertIn("Open Fleet &amp; GPS Tracking", html)
-
-        # 6. Secondary Operational Snapshot
-        self.assertIn("Operational Snapshot:", html)
-        self.assertIn("Verified Customers", html)
-        self.assertIn("Low-Stock Items", html)
-        self.assertIn("Units Restocked", html)
-        self.assertIn("Orders Awaiting Scheduling", html)
-        self.assertNotIn("Pending QR Verifications", html)
-
-        # 7. Verify redundant clutter from previous design is removed
-        self.assertNotIn("Manage Delivery Availability Rules", html)
-        self.assertNotIn("Payment Verification Queue (", html)
-        self.assertNotIn("View Reports &amp; Analytics", html)
+        # 4. No separate /admin/forecast sidebar item or route
+        self.assertNotIn("/admin/forecast", html)
 
     def test_payment_verification_kpi_accuracy_and_transitions(self):
-        """Verify Payment Verification counts only submitted unverified payments and updates on approve/reject."""
+        """Verify Payments Awaiting Verification counts only submitted unverified payments and updates on approve/reject."""
         self.set_admin_session()
 
-        before_html = self.client.get("/admin/dashboard").data.decode("utf-8")
-        base_total_orders = self._extract_kpi_int(before_html, "Total Orders")
-        base_pv = self._extract_kpi_int(before_html, "Payment Verification")
-        base_rev = self._extract_revenue_float(before_html)
+        before_pay_html = self.client.get("/admin/payments?tab=awaiting").data.decode("utf-8")
+        base_pv = self._extract_awaiting_payment_count(before_pay_html)
 
         # Insert 6 edge cases:
         # 1. Submitted QR awaiting verification -> SHOULD count (+1)
@@ -164,34 +145,25 @@ class TestAdminDashboardRedesign(unittest.TestCase):
         self._insert_order_with_optional_payment("E", "payment_rejected", 2100.0, "qr", "rejected", verified_by=1)
         # 6. Cancelled order even with pending payment row -> must NOT count
         self._insert_order_with_optional_payment("F", "cancelled", 2500.0, "qr", "pending_verification")
-        # 7. Already approved COD (payment_due) -> must NOT count in Payment Verification
+        # 7. Already approved COD (payment_due) -> must NOT count in Awaiting Verification
         self._insert_order_with_optional_payment("G", "payment_verified", 2700.0, "cash", "payment_due", verified_by=1)
 
-        mid_html = self.client.get("/admin/dashboard").data.decode("utf-8")
-        self.assertEqual(self._extract_kpi_int(mid_html, "Total Orders"), base_total_orders + 7)
-        self.assertEqual(self._extract_kpi_int(mid_html, "Payment Verification"), base_pv + 2)
-        self.assertAlmostEqual(self._extract_revenue_float(mid_html), base_rev, places=2)
+        mid_pay_html = self.client.get("/admin/payments?tab=awaiting").data.decode("utf-8")
+        self.assertEqual(self._extract_awaiting_payment_count(mid_pay_html), base_pv + 2)
 
-        # Payments workspace awaiting tab must show exact same count as dashboard KPI
-        pay_html = self.client.get("/admin/payments?tab=awaiting").data.decode("utf-8")
-        self.assertIn(f"Awaiting Verification ({base_pv + 2})", pay_html)
-
-        # Approve QR submission -> KPI drops by 1, Total Revenue increases by 2600.00, order enters payment_verified
+        # Approve QR submission -> count drops by 1
         self.client.post("/admin/payments", data={"action": "confirm_payment", "payment_id": pid_qr}, follow_redirects=True)
-        after_qr_html = self.client.get("/admin/dashboard").data.decode("utf-8")
-        self.assertEqual(self._extract_kpi_int(after_qr_html, "Payment Verification"), base_pv + 1)
-        self.assertEqual(self._extract_kpi_int(after_qr_html, "Total Orders"), base_total_orders + 7)
-        self.assertAlmostEqual(self._extract_revenue_float(after_qr_html), base_rev + 2600.0, places=2)
+        after_qr_html = self.client.get("/admin/payments?tab=awaiting").data.decode("utf-8")
+        self.assertEqual(self._extract_awaiting_payment_count(after_qr_html), base_pv + 1)
 
-        # Reject COD submission -> KPI drops back to baseline, Total Revenue unchanged, order becomes payment_rejected
+        # Reject COD submission -> count returns to baseline
         self.client.post(
             "/admin/payments",
             data={"action": "reject_payment", "payment_id": pid_cod, "rejection_reason": "Unreachable number"},
             follow_redirects=True,
         )
-        after_rej_html = self.client.get("/admin/dashboard").data.decode("utf-8")
-        self.assertEqual(self._extract_kpi_int(after_rej_html, "Payment Verification"), base_pv)
-        self.assertAlmostEqual(self._extract_revenue_float(after_rej_html), base_rev + 2600.0, places=2)
+        after_rej_html = self.client.get("/admin/payments?tab=awaiting").data.decode("utf-8")
+        self.assertEqual(self._extract_awaiting_payment_count(after_rej_html), base_pv)
 
         # Unscheduled order with manually verified payment must NOT skip delivery scheduling
         oid_unsched, _ = self._insert_order_with_optional_payment("H", "pending_scheduling", 3000.0)
@@ -214,9 +186,6 @@ class TestAdminDashboardRedesign(unittest.TestCase):
             db.close()
             self.assertEqual(unsched_ord["order_status"], "pending_scheduling")
             self.assertEqual(unsched_pay["payment_status"], "verified")
-
-        # Cleanup verifies baseline Total Orders restored automatically by tearDown
-        self.assertEqual(self._extract_kpi_int(self.client.get("/admin/dashboard").data.decode("utf-8"), "Total Orders"), base_total_orders + 8)
 
     def test_customer_cannot_access_admin_dashboard(self):
         """Security: Customers must be blocked from accessing admin dashboard."""

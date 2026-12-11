@@ -131,165 +131,26 @@ def admin_delivery_live_tracking(delivery_id):
 @main_bp.route("/admin/dashboard")
 @login_required("admin")
 def admin_dashboard():
+    from app.services.forecast_service import build_forecast_report
+
     conn = get_db()
-    expire_stale_reservations(conn)
-    total_orders = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
-    total_products = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
-    total_customers = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'customer' AND is_active = 1").fetchone()[0]
-    total_revenue = conn.execute(
-        """
-        SELECT COALESCE(SUM(o.total_amount), 0)
-        FROM orders o
-        JOIN payments p ON p.order_id = o.id
-        WHERE o.order_status NOT IN ('cancelled', 'rejected')
-          AND p.payment_status IN ('verified', 'paid')
-        """
-    ).fetchone()[0]
-    pending_orders = conn.execute(
-        f"""
-        SELECT COUNT(*)
-        FROM orders o
-        LEFT JOIN payments p ON o.id = p.order_id
-        LEFT JOIN deliveries d ON o.id = d.order_id
-        WHERE ({_STAGE_CASE_SQL}) = 'for_scheduling'
-        """
-    ).fetchone()[0]
-    low_stock = conn.execute(
-        "SELECT COUNT(*) FROM products WHERE is_active = 1 AND stock_quantity <= low_stock_threshold"
-    ).fetchone()[0]
-    in_progress_deliveries = conn.execute(
-        """
-        SELECT COUNT(*)
-        FROM deliveries d
-        JOIN orders o ON d.order_id = o.id
-        WHERE o.order_status NOT IN ('cancelled', 'rejected', 'delivered')
-          AND d.delivery_status IN ('assigned', 'confirmed', 'authorized', 'loading', 'en_route')
-        """
-    ).fetchone()[0]
-    stock_in = conn.execute("SELECT COALESCE(SUM(quantity), 0) FROM inventory_logs WHERE movement_type = 'stock_in'").fetchone()[0]
-    stock_out = conn.execute("SELECT COALESCE(SUM(quantity), 0) FROM inventory_logs WHERE movement_type = 'stock_out'").fetchone()[0]
-    payments_count = conn.execute("SELECT COUNT(*) FROM payments").fetchone()[0]
-    ready_dispatch = conn.execute(
-        "SELECT COUNT(*) FROM orders WHERE order_status IN ('for_scheduling', 'approved', 'awaiting_confirmation', 'schedule_confirmed', 'scheduled')"
-    ).fetchone()[0]
-    pending_payment_verifications = conn.execute(
-        """
-        SELECT COUNT(*)
-        FROM payments p
-        JOIN orders o ON p.order_id = o.id
-        WHERE o.order_status NOT IN ('cancelled', 'rejected')
-          AND p.payment_status IN ('pending', 'pending_verification')
-        """
-    ).fetchone()[0]
-
-    # Order Status Distribution matching Admin Orders 7 workflow stages
-    stage_dist_rows = conn.execute(
-        f"""
-        SELECT ({_STAGE_CASE_SQL}) AS stage, COUNT(*) AS cnt
-        FROM orders o
-        LEFT JOIN payments p ON o.id = p.order_id
-        LEFT JOIN deliveries d ON o.id = d.order_id
-        GROUP BY stage
-        """
-    ).fetchall()
-    stage_dist_map = {r["stage"]: int(r["cnt"] or 0) for r in stage_dist_rows}
-    stage_specs = [
-        ("payment_verification", "Payment Verification", "#D97706", url_for("main.admin_orders", tab="payment_verification")),
-        ("confirmed", "Confirmed Orders", "#475569", url_for("main.admin_orders", tab="confirmed")),
-        ("for_scheduling", "For Scheduling", "#0284C7", url_for("main.admin_orders", tab="for_scheduling")),
-        ("ready_for_dispatch", "Ready for Dispatch", "#16A34A", url_for("main.admin_orders", tab="ready_for_dispatch")),
-        ("in_transit", "In Transit", "#2563EB", url_for("main.admin_orders", tab="in_transit")),
-        ("completed", "Completed", "#059669", url_for("main.admin_orders", tab="completed")),
-        ("cancelled", "Cancelled", "#DC2626", url_for("main.admin_orders", tab="cancelled")),
-    ]
-    order_distribution = []
-    for key, label, color, link in stage_specs:
-        cnt = stage_dist_map.get(key, 0)
-        pct = round((cnt / total_orders) * 100, 1) if total_orders > 0 else 0.0
-        order_distribution.append(
-            {
-                "key": key,
-                "label": label,
-                "count": cnt,
-                "pct": pct,
-                "color": color,
-                "url": link,
-            }
-        )
-
-    # Low-stock inventory alerts (active products at or below threshold)
-    low_stock_items = conn.execute(
-        """
-        SELECT p.id, p.name, p.unit, p.stock_quantity, p.low_stock_threshold, c.name AS category_name
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        WHERE p.is_active = 1 AND p.stock_quantity <= p.low_stock_threshold
-        ORDER BY CASE WHEN p.stock_quantity <= 0 THEN 0 ELSE 1 END ASC, p.stock_quantity ASC, p.name ASC
-        LIMIT 6
-        """
-    ).fetchall()
-
-    # Delivery & Fleet activity overview
-    deliv_status_rows = conn.execute(
-        """
-        SELECT d.delivery_status, COUNT(*) AS cnt
-        FROM deliveries d
-        JOIN orders o ON d.order_id = o.id
-        WHERE o.order_status NOT IN ('cancelled', 'rejected')
-        GROUP BY d.delivery_status
-        """
-    ).fetchall()
-    deliv_counts = {r["delivery_status"]: int(r["cnt"] or 0) for r in deliv_status_rows}
-    delivery_summary = {
-        "queued_or_ready": deliv_counts.get("authorized", 0) + deliv_counts.get("loading", 0) + deliv_counts.get("assigned", 0) + deliv_counts.get("confirmed", 0) + deliv_counts.get("proposed", 0),
-        "en_route": deliv_counts.get("en_route", 0),
-        "delivered": deliv_counts.get("delivered", 0),
-    }
-
-    fleet_rows = conn.execute("SELECT status, COUNT(*) AS cnt FROM trucks GROUP BY status").fetchall()
-    fleet_map = {r["status"]: int(r["cnt"] or 0) for r in fleet_rows}
-    fleet_summary = {
-        "available": fleet_map.get("available", 0),
-        "in_transit": fleet_map.get("in_transit", 0),
-        "maintenance": fleet_map.get("maintenance", 0),
-        "total": sum(fleet_map.values()),
-    }
-
-    recent_deliveries = conn.execute(
-        """
-        SELECT d.*, o.order_code, o.delivery_address, o.assigned_date,
-               t.truck_code, t.vehicle_category, u.name AS driver_name
-        FROM deliveries d
-        JOIN orders o ON d.order_id = o.id
-        LEFT JOIN trucks t ON d.truck_id = t.id
-        LEFT JOIN users u ON d.driver_id = u.id
-        ORDER BY d.id DESC LIMIT 5
-        """
-    ).fetchall()
-
-    conn.close()
+    try:
+        expire_stale_reservations(conn)
+        forecast = build_forecast_report(conn, request.args)
+    finally:
+        conn.close()
 
     return render_template(
         "admin/dashboard.html",
-        total_orders=total_orders,
-        total_products=total_products,
-        total_customers=total_customers,
-        total_revenue=total_revenue,
-        pending_orders=pending_orders,
-        low_stock=low_stock,
-        in_progress_deliveries=in_progress_deliveries,
-        stock_in=stock_in,
-        stock_out=stock_out,
-        payments_count=payments_count,
-        ready_dispatch=ready_dispatch,
-        pending_receipts=pending_payment_verifications,
-        pending_payment_verifications=pending_payment_verifications,
-        order_distribution=order_distribution,
-        low_stock_items=low_stock_items,
-        delivery_summary=delivery_summary,
-        fleet_summary=fleet_summary,
-        recent_deliveries=recent_deliveries,
-        vehicle_labels=VEHICLE_CATEGORY_LABELS,
+        forecast=forecast,
+        filters=forecast["filters"],
+        data_quality=forecast["data_quality"],
+        kpis=forecast["kpis"],
+        chart=forecast["chart"],
+        inventory_overview=forecast["inventory_overview"],
+        movement_summary=forecast["movement_summary"],
+        table_pagination=forecast["table_pagination"],
+        action_recommendations=forecast["action_recommendations"],
     )
 
 

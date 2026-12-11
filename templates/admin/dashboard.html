@@ -1,369 +1,899 @@
 {% extends "base.html" %}
-{% block title %}Operations Dashboard · RML Construction Supply Admin{% endblock %}
+{% block title %}Admin Dashboard &middot; RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="admin-dashboard-container" style="padding-bottom: 24px;">
+<style>
+  .rml-pbi-wrap {
+    color: #142235;
+    padding-bottom: 24px;
+  }
+  .rml-pbi-topbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    justify-content: space-between;
+    margin-bottom: 0.9rem;
+  }
+  .rml-pbi-title {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.38rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .rml-pbi-filters {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .rml-pbi-select,
+  .rml-pbi-date,
+  .rml-pbi-input {
+    background-color: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 5px;
+    box-shadow: none;
+    color: #142235;
+    display: inline-block;
+    flex: 0 0 auto;
+    font-size: 0.8rem;
+    font-weight: 500;
+    height: 32px;
+    line-height: 1.25;
+    padding: 4px 10px;
+  }
+  .rml-pbi-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%2326364A' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 9px center;
+    background-repeat: no-repeat;
+    background-size: 12px 12px;
+    cursor: pointer;
+    max-width: 215px;
+    min-width: 150px;
+    padding-right: 28px;
+    width: auto;
+  }
+  .rml-pbi-input {
+    width: 195px;
+  }
+  .rml-pbi-date {
+    width: 130px;
+  }
+  .rml-pbi-select:focus,
+  .rml-pbi-date:focus,
+  .rml-pbi-input:focus {
+    border-color: #142235;
+    outline: none;
+  }
+  .rml-pbi-pills {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 5px;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+  }
+  .rml-pbi-pill {
+    border-radius: 4px;
+    color: #26364A;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .rml-pbi-pill:hover {
+    background: #F1F3F6;
+    color: #142235;
+  }
+  .rml-pbi-pill.active {
+    background: #142235;
+    color: #FFFFFF;
+  }
+  .rml-pbi-btn-apply {
+    background: #142235;
+    border: 1px solid #142235;
+    border-radius: 5px;
+    color: #FFFFFF;
+    font-size: 0.78rem;
+    font-weight: 600;
+    height: 32px;
+    padding: 0 11px;
+  }
+  .rml-pbi-btn-reset {
+    color: #26364A;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0 4px;
+    text-decoration: none;
+  }
 
-  <!-- 1. Compact Welcome Header -->
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 pb-1">
+  /* A. Forecast Summary (3 KPI Cards) */
+  .rml-pbi-kpi-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 0.9rem;
+  }
+  .rml-pbi-kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 6px;
+    padding: 0.9rem 1.15rem;
+  }
+  .rml-pbi-kpi-val {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+  .rml-pbi-kpi-val--red {
+    color: #C83227;
+  }
+  .rml-pbi-kpi-lbl {
+    color: #26364A;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  /* Analytics White Panels */
+  .rml-pbi-panel {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 6px;
+    padding: 0.95rem 1.05rem;
+  }
+  .rml-pbi-panel-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.9rem;
+    justify-content: space-between;
+    margin-bottom: 0.7rem;
+  }
+  .rml-pbi-panel-title {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 0.96rem;
+    font-weight: 700;
+    margin: 0;
+  }
+  .rml-pbi-panel-meta {
+    color: #64748B;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .rml-pbi-legend {
+    align-items: center;
+    color: #26364A;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    gap: 0.85rem;
+  }
+  .rml-pbi-legend-item {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+  }
+  .rml-pbi-line-hist {
+    background: #142235;
+    display: inline-block;
+    height: 2.5px;
+    width: 16px;
+  }
+  .rml-pbi-line-proj {
+    border-top: 2.5px dashed #C83227;
+    display: inline-block;
+    height: 0;
+    width: 16px;
+  }
+  .rml-pbi-dot {
+    border-radius: 2px;
+    display: inline-block;
+    height: 9px;
+    width: 11px;
+  }
+  .rml-pbi-chart-stage {
+    overflow-x: auto;
+    position: relative;
+    width: 100%;
+  }
+  .rml-pbi-svg {
+    display: block;
+    height: auto;
+    min-width: 500px;
+    width: 100%;
+  }
+  .rml-pbi-tooltip {
+    background: #142235;
+    border-radius: 4px;
+    color: #FFFFFF;
+    display: none;
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 5px 9px;
+    pointer-events: none;
+    position: absolute;
+    white-space: nowrap;
+    z-index: 25;
+  }
+
+  /* Inventory Overview Doughnut */
+  .rml-pbi-donut-wrap {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    justify-content: center;
+    padding-top: 0.2rem;
+  }
+  .rml-pbi-donut-svg {
+    display: block;
+    height: 166px;
+    width: 166px;
+  }
+  .rml-pbi-donut-list {
+    border-top: 1px solid #DCE2E9;
+    width: 100%;
+  }
+  .rml-pbi-donut-row {
+    align-items: center;
+    border-bottom: 1px solid #DCE2E9;
+    display: flex;
+    font-size: 0.8rem;
+    justify-content: space-between;
+    padding: 7px 2px;
+  }
+  .rml-pbi-donut-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .rml-pbi-swatch {
+    border-radius: 2px;
+    display: inline-block;
+    height: 10px;
+    margin-right: 7px;
+    width: 10px;
+  }
+
+  /* Inventory Movement (Compact Horizontal Row) */
+  .rml-pbi-move-layout {
+    align-items: center;
+    display: grid;
+    gap: 1rem 1.25rem;
+    grid-template-columns: minmax(240px, 310px) minmax(0, 1fr);
+  }
+  .rml-pbi-move-totals {
+    display: grid;
+    gap: 0.6rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rml-pbi-move-box {
+    background: #F8FAFC;
+    border: 1px solid #DCE2E9;
+    border-radius: 5px;
+    padding: 0.55rem 0.65rem;
+  }
+  .rml-pbi-move-num {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.08rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .rml-pbi-move-num--red {
+    color: #C83227;
+  }
+  .rml-pbi-move-lbl {
+    color: #64748B;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .rml-pbi-colbars {
+    align-items: flex-end;
+    border-bottom: 1px solid #DCE2E9;
+    display: flex;
+    gap: 0.75rem;
+    height: 100px;
+    justify-content: space-around;
+    padding: 6px 8px 0;
+  }
+  .rml-pbi-colgrp {
+    align-items: flex-end;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    height: 100%;
+    justify-content: flex-end;
+    max-width: 84px;
+  }
+  .rml-pbi-colpair {
+    align-items: flex-end;
+    display: flex;
+    gap: 5px;
+    height: 100%;
+    justify-content: center;
+    width: 100%;
+  }
+  .rml-pbi-vbar {
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    width: 14px;
+  }
+  .rml-pbi-vbar--in {
+    background: #142235;
+  }
+  .rml-pbi-vbar--out {
+    background: #C83227;
+  }
+  .rml-pbi-col-labels {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: space-around;
+    padding: 5px 8px 0;
+  }
+  .rml-pbi-col-lbl {
+    color: #64748B;
+    flex: 1;
+    font-size: 0.72rem;
+    font-weight: 600;
+    max-width: 84px;
+    text-align: center;
+  }
+
+  /* Product Stock Details Table */
+  .rml-pbi-table-tools {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .rml-pbi-table {
+    font-size: 0.82rem;
+    margin-bottom: 0;
+  }
+  .rml-pbi-table thead th {
+    background: #F8FAFC;
+    border-bottom: 1px solid #DCE2E9;
+    color: #26364A;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0.56rem 0.65rem;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rml-pbi-table tbody td {
+    border-bottom: 1px solid #DCE2E9;
+    font-variant-numeric: tabular-nums;
+    padding: 0.58rem 0.65rem;
+    vertical-align: middle;
+  }
+  .rml-pbi-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+  .rml-pbi-status {
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .rml-pbi-status--out_of_stock,
+  .rml-pbi-status--restock {
+    color: #C83227;
+  }
+  .rml-pbi-status--overstock {
+    color: #64748B;
+  }
+  .rml-pbi-status--sufficient {
+    color: #142235;
+  }
+  .rml-pbi-pager {
+    align-items: center;
+    border-top: 1px solid #DCE2E9;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+  }
+  .rml-pbi-page-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .rml-pbi-page-btn {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 4px;
+    color: #26364A;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    text-decoration: none;
+  }
+  .rml-pbi-page-btn:hover {
+    background: #F1F3F6;
+    color: #142235;
+  }
+  .rml-pbi-page-btn.active {
+    background: #142235;
+    border-color: #142235;
+    color: #FFFFFF;
+  }
+  .rml-pbi-page-btn.disabled {
+    color: #94A3B8;
+    pointer-events: none;
+  }
+  .rml-pbi-empty {
+    color: #64748B;
+    font-size: 0.82rem;
+    padding: 1.25rem 0.75rem;
+    text-align: center;
+  }
+
+  /* Recommendations & Confidence Footer */
+  .rml-pbi-rec-list {
+    color: #26364A;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    margin: 0;
+    padding-left: 1.15rem;
+  }
+  .rml-pbi-rec-list li + li {
+    margin-top: 0.35rem;
+  }
+  .rml-pbi-conf-note {
+    color: #26364A;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .rml-pbi-conf-badge {
+    background: #F1F3F6;
+    border: 1px solid #DCE2E9;
+    border-radius: 4px;
+    color: #142235;
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 600;
+    margin-bottom: 0.45rem;
+    padding: 2px 8px;
+  }
+
+  @media (max-width: 991.98px) {
+    .rml-pbi-move-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 767.98px) {
+    .rml-pbi-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+    .rml-pbi-select,
+    .rml-pbi-date,
+    .rml-pbi-input {
+      height: 36px;
+      max-width: none;
+      width: 100%;
+    }
+  }
+</style>
+
+<div class="rml-pbi-wrap">
+
+  <!-- 1. Forecast Page Title and Period/Category Filters -->
+  <header class="rml-pbi-topbar">
     <div>
-      <div class="d-flex align-items-center gap-2 mb-1">
-        <span class="badge rounded-pill" style="background: #EFF6FF; color: #2563EB; font-weight: 600; font-size: 0.75rem; border: 1px solid #DBEAFE;">
-          Operations Console
-        </span>
-        <span class="text-muted smaller">&middot; Lipa City Central Depot</span>
-      </div>
-      <h1 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.75rem; letter-spacing: -0.5px;">Executive Operations Dashboard</h1>
-      <p class="text-secondary small mb-0" style="color: #64748B !important; font-size: 0.88rem;">
-        Real-time operational overview of customer orders, active fleet dispatches, and procurement revenue.
-      </p>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-      <span class="badge bg-white text-secondary border px-3 py-1.5 fw-normal smaller" style="font-size: 0.8rem; border-color: #E2E8F0 !important;">
-        <i class="bi bi-clock me-1 text-primary"></i> Live Operations
-      </span>
-    </div>
-  </div>
-
-  <!-- 2. Four Primary KPI Cards (Top Priority Only) -->
-  <div class="row g-3 mb-4">
-    <!-- KPI 1: Total Orders -->
-    <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_orders', tab='all') }}" class="text-decoration-none">
-        <div class="admin-kpi-card p-3 h-100">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Total Orders</span>
-            <div class="admin-icon-box" style="background: #EFF6FF; color: #2563EB;">
-              <i class="bi bi-receipt"></i>
-            </div>
-          </div>
-          <div class="fs-3 fw-bold mb-1" style="color: #0F172A;">{{ total_orders }}</div>
-          <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-            <span>All-time submitted orders</span>
-            <span class="text-primary fw-medium">View &rarr;</span>
-          </div>
-        </div>
-      </a>
+      <h1 class="rml-pbi-title">Admin Dashboard</h1>
     </div>
 
-    <!-- KPI 2: Payment Verification -->
-    <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_payments', tab='awaiting') }}" class="text-decoration-none">
-        <div class="admin-kpi-card p-3 h-100 {% if pending_payment_verifications > 0 %}border-warning-subtle{% endif %}">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Payment Verification</span>
-            <div class="admin-icon-box" style="background: #FFFBEB; color: #D97706;">
-              <i class="bi bi-shield-check"></i>
-            </div>
-          </div>
-          <div class="fs-3 fw-bold mb-1 {% if pending_payment_verifications > 0 %}text-danger{% else %}text-navy{% endif %}">
-            {{ pending_payment_verifications }}
-          </div>
-          <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-            <span>Submitted payments awaiting review</span>
-            <span class="text-danger fw-medium">Verify &rarr;</span>
-          </div>
-        </div>
-      </a>
-    </div>
+    <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-filters m-0" id="dashboardFilterForm">
+      <input type="hidden" name="horizon" value="{{ filters.horizon }}">
+      {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+      {% if filters.status and filters.status != 'all' %}<input type="hidden" name="status" value="{{ filters.status }}">{% endif %}
 
-    <!-- KPI 3: Active Deliveries -->
-    <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_deliveries') }}" class="text-decoration-none">
-        <div class="admin-kpi-card p-3 h-100">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Active Deliveries</span>
-            <div class="admin-icon-box" style="background: #F0F9FF; color: #0284C7;">
-              <i class="bi bi-truck"></i>
-            </div>
-          </div>
-          <div class="fs-3 fw-bold mb-1" style="color: #0F172A;">{{ in_progress_deliveries }}</div>
-          <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-            <span>En route &amp; assigned trucks</span>
-            <span class="text-primary fw-medium">Track &rarr;</span>
-          </div>
-        </div>
-      </a>
-    </div>
+      <select name="category_id" class="rml-pbi-select" aria-label="Product Category" onchange="this.form.submit()">
+        <option value="">All Categories</option>
+        {% for cat in filters.categories_dropdown %}
+          <option value="{{ cat.id }}" {% if filters.category_id == (cat.id|string) %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
 
-    <!-- KPI 4: Total Revenue -->
-    <div class="col-sm-6 col-xl-3">
-      <a href="{{ url_for('main.admin_reports') }}" class="text-decoration-none">
-        <div class="admin-kpi-card p-3 h-100">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <span class="text-uppercase fw-semibold smaller text-muted" style="letter-spacing: 0.5px; font-size: 0.74rem;">Total Revenue</span>
-            <div class="admin-icon-box" style="background: #ECFDF5; color: #059669;">
-              <i class="bi bi-cash-stack"></i>
-            </div>
-          </div>
-          <div class="fs-3 fw-bold mb-1 text-rml">&#8369;{{ "{:,.2f}".format(total_revenue) }}</div>
-          <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.78rem;">
-            <span>Confirmed transactions</span>
-            <span class="text-success fw-medium">Reports &rarr;</span>
-          </div>
-        </div>
-      </a>
-    </div>
-  </div>
-
-  <!-- 3. Operational Insights Grid: Order Status Distribution + Low-Stock Alerts (7 cols) & Delivery/Fleet Overview (5 cols) -->
-  <div class="row g-4 mb-4">
-    <!-- Left Column: Order Status Distribution & Low-Stock Inventory Alerts -->
-    <div class="col-lg-7 d-flex flex-column gap-4">
-      <!-- Order Status Distribution -->
-      <div class="admin-card p-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom" style="border-color: #F1F5F9 !important;">
-          <div class="d-flex align-items-center gap-2">
-            <div class="admin-icon-badge" style="background: #EFF6FF; color: #2563EB;">
-              <i class="bi bi-pie-chart"></i>
-            </div>
-            <div>
-              <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Order Status Distribution</h5>
-              <div class="text-muted smaller" style="font-size: 0.78rem;">Pipeline breakdown across active and completed stages</div>
-            </div>
-          </div>
-          <a href="{{ url_for('main.admin_orders', tab='all') }}" class="btn btn-sm btn-outline-dark fw-semibold px-3 py-1 rounded-pill" style="font-size: 0.78rem; border-color: #E2E8F0; color: #475569;">
-            Open Orders Management &rarr;
+      <div class="rml-pbi-pills" role="group" aria-label="Forecast Period">
+        {% for h in [7, 30, 90] %}
+          <a href="{{ url_for('main.admin_dashboard', horizon=h, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status) }}"
+             class="rml-pbi-pill {% if filters.horizon == h %}active{% endif %}">
+            {{ h }} Days
           </a>
-        </div>
-
-        <div class="d-flex flex-column gap-2.5">
-          {% for s in order_distribution %}
-            <a href="{{ s.url }}" class="text-decoration-none d-block p-2 rounded-3 admin-dist-row">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="small fw-semibold text-dark">{{ s.label }}</span>
-                <span class="small fw-bold text-navy">
-                  {{ s.count }}
-                  <span class="text-muted fw-normal smaller ms-1">({{ "{:.0f}".format(s.pct) }}%)</span>
-                </span>
-              </div>
-              <div class="progress" style="height: 7px; background: #F1F5F9; border-radius: 999px;">
-                <div class="progress-bar" role="progressbar"
-                     style="width: {{ s.pct }}%; background-color: {{ s.color }}; border-radius: 999px;"
-                     aria-valuenow="{{ s.pct }}" aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-            </a>
-          {% endfor %}
-        </div>
+        {% endfor %}
       </div>
 
-      <!-- Low-Stock Inventory Alerts -->
-      <div class="admin-card overflow-hidden">
-        <div class="p-3.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom" style="border-color: #F1F5F9 !important;">
-          <div class="d-flex align-items-center gap-2">
-            <div class="admin-icon-badge" style="background: #FEF2F2; color: #DC2626;">
-              <i class="bi bi-exclamation-triangle"></i>
-            </div>
-            <div>
-              <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Low-Stock Inventory Alerts</h5>
-              <div class="text-muted smaller" style="font-size: 0.78rem;">Active materials at or below minimum reorder threshold</div>
+      <input type="date" name="start_date" value="{{ filters.start_date }}" class="rml-pbi-date" aria-label="Start Date" title="History Start Date">
+      <input type="date" name="end_date" value="{{ filters.end_date }}" class="rml-pbi-date" aria-label="End Date" title="History End Date">
+      <button type="submit" class="rml-pbi-btn-apply">Apply</button>
+
+      {% if filters.category_id or filters.start_date or filters.end_date or filters.q or (filters.status and filters.status != 'all') or filters.horizon != 30 %}
+        <a href="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-btn-reset">Reset</a>
+      {% endif %}
+    </form>
+  </header>
+
+  <!-- 2. Compact Forecast Summary Cards -->
+  <section class="rml-pbi-kpi-grid" aria-label="Forecast Summary">
+    <div class="rml-pbi-kpi-card">
+      <div class="rml-pbi-kpi-val {% if kpis.restock_needed_count > 0 %}rml-pbi-kpi-val--red{% endif %}">{{ "{:,}".format(kpis.restock_needed_count) }}</div>
+      <div class="rml-pbi-kpi-lbl">Products Needing Restock</div>
+    </div>
+    <div class="rml-pbi-kpi-card">
+      <div class="rml-pbi-kpi-val {% if kpis.out_of_stock_count > 0 %}rml-pbi-kpi-val--red{% endif %}">{{ "{:,}".format(kpis.out_of_stock_count) }}</div>
+      <div class="rml-pbi-kpi-lbl">Out-of-Stock Products</div>
+    </div>
+    <div class="rml-pbi-kpi-card">
+      <div class="rml-pbi-kpi-val">{{ "{:,}".format(kpis.sufficient_stock_count) }}</div>
+      <div class="rml-pbi-kpi-lbl">Products with Sufficient Stock</div>
+    </div>
+  </section>
+
+  <!-- 3. Main Demand Forecast Chart and Inventory Overview -->
+  <section class="row g-3 mb-3" aria-label="Demand Forecast and Inventory Overview">
+    <!-- Demand Forecast Chart -->
+    <div class="col-lg-8">
+      <div class="rml-pbi-panel h-100">
+        <div class="rml-pbi-panel-head">
+          <div>
+            <h2 class="rml-pbi-panel-title">Demand Forecast</h2>
+            <div class="rml-pbi-panel-meta">
+              {% if chart.has_data %}
+                Past sales: {{ "{:,}".format(chart.historical_total) }} units ({{ chart.avg_daily_demand }}/day) &middot; Expected ({{ filters.horizon }} days): {{ "{:,}".format(chart.projected_total) }} units
+              {% else %}
+                No past order data for selected filters
+              {% endif %}
             </div>
           </div>
-          <a href="{{ url_for('main.admin_inventory') }}" class="text-primary fw-semibold smaller text-decoration-none" style="font-size: 0.8rem;">
-            Manage Inventory &rarr;
-          </a>
+          <div class="rml-pbi-legend">
+            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-hist"></span>Past Demand</span>
+            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-proj"></span>Expected Demand ({{ filters.horizon }} Days)</span>
+          </div>
         </div>
 
-        {% if low_stock_items %}
-          <div class="divide-y">
-            {% for item in low_stock_items %}
-              <div class="px-4 py-2.5 d-flex justify-content-between align-items-center gap-3 border-bottom" style="border-color: #F8FAFC !important;">
-                <div class="min-w-0">
-                  <div class="fw-semibold text-dark small text-truncate">{{ item.name }}</div>
-                  <div class="text-muted smaller" style="font-size: 0.74rem;">
-                    {{ item.category_name or 'Construction Supply' }} &middot; Threshold: {{ item.low_stock_threshold }} {{ item.unit }}
-                  </div>
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                  <span class="fw-bold small {% if item.stock_quantity <= 0 %}text-danger{% else %}text-warning-emphasis{% endif %}">
-                    {{ item.stock_quantity }} {{ item.unit }}
-                  </span>
-                  {% if item.stock_quantity <= 0 %}
-                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.7rem;">Out of Stock</span>
-                  {% else %}
-                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.7rem;">Low Stock</span>
-                  {% endif %}
-                </div>
-              </div>
-            {% endfor %}
+        {% if chart.has_data %}
+          <div class="rml-pbi-chart-stage" id="forecastChartStage">
+            <div id="forecastChartTooltip" class="rml-pbi-tooltip" role="status"></div>
+            <svg viewBox="0 0 760 246" class="rml-pbi-svg" role="img" aria-label="Demand Forecast Line Chart">
+              {% for tick in chart.y_ticks %}
+                <line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="{{ chart.plot_right }}" y2="{{ tick.y }}" stroke="#DCE2E9" stroke-width="1"/>
+                <text x="{{ chart.plot_left - 8 }}" y="{{ tick.y + 3 }}" text-anchor="end" font-size="10" fill="#64748B">{{ tick.label }}</text>
+              {% endfor %}
+
+              <!-- Forecast Start Divider -->
+              <line x1="{{ chart.boundary_x }}" y1="{{ chart.plot_top }}" x2="{{ chart.boundary_x }}" y2="{{ chart.plot_bottom }}" stroke="#26364A" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+              <text x="{{ chart.boundary_x }}" y="14" text-anchor="middle" font-size="10" font-weight="600" fill="#26364A">Forecast Start</text>
+
+              <!-- Historical Demand Line (#142235 Deep Navy) -->
+              <polyline points="{{ chart.hist_polyline }}" fill="none" stroke="#142235" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+              {% for pt in chart.hist_points %}
+                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" fill="#142235"
+                        tabindex="0"
+                        class="rml-fc-point"
+                        data-tip="{{ pt.label }}: {{ pt.units }} units sold"></circle>
+                {% if pt.show_label %}
+                  <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#26364A">{{ pt.label }}</text>
+                {% endif %}
+              {% endfor %}
+
+              <!-- Expected Future Demand Line (#C83227 RML Red) -->
+              <polyline points="{{ chart.proj_polyline }}" fill="none" stroke="#C83227" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
+              {% for pt in chart.proj_points %}
+                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.2" fill="#FFFFFF" stroke="#C83227" stroke-width="2.2"
+                        tabindex="0"
+                        class="rml-fc-point"
+                        data-tip="{{ pt.date_label }} ({{ pt.label }}): {{ pt.units }} units/day expected"></circle>
+                <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#C83227">{{ pt.label }}</text>
+              {% endfor %}
+
+              <text x="{{ chart.plot_left }}" y="238" font-size="10" fill="#64748B">Units per Day</text>
+            </svg>
           </div>
         {% else %}
-          <div class="p-4 text-center text-muted small">
-            <i class="bi bi-check-circle-fill text-success fs-4 d-block mb-1"></i>
-            All active inventory items are above their low-stock thresholds.
-          </div>
+          <div class="rml-pbi-empty">No historical demand found for the selected filters.</div>
         {% endif %}
       </div>
     </div>
 
-    <!-- Right Column: Delivery Activity Overview & Recent Delivery Activities -->
-    <div class="col-lg-5">
-      <div class="admin-card p-4 h-100 d-flex flex-column justify-content-between">
-        <div>
-          <!-- Header -->
-          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom" style="border-color: #F1F5F9 !important;">
-            <div class="d-flex align-items-center gap-2">
-              <div class="admin-icon-badge" style="background: #F0F9FF; color: #0284C7;">
-                <i class="bi bi-truck"></i>
-              </div>
-              <div>
-                <h5 class="fw-bold mb-0" style="color: #0F172A; font-size: 1.05rem;">Fleet Overview</h5>
-                <div class="text-muted smaller" style="font-size: 0.78rem;">Delivery activity &amp; vehicle readiness</div>
-              </div>
-            </div>
-            <a href="{{ url_for('main.admin_deliveries') }}" class="text-primary fw-semibold smaller text-decoration-none" style="font-size: 0.8rem;">
-              Live Map &rarr;
-            </a>
-          </div>
+    <!-- Inventory Overview Doughnut -->
+    <div class="col-lg-4">
+      <div class="rml-pbi-panel h-100">
+        <div class="rml-pbi-panel-head mb-2">
+          <h2 class="rml-pbi-panel-title">Inventory Overview</h2>
+        </div>
 
-          <!-- Delivery Activity Overview Counters -->
-          <div class="row g-2 mb-3">
-            <div class="col-4">
-              <div class="p-2.5 rounded-3 border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
-                <div class="fw-bold fs-5 text-navy">{{ delivery_summary.queued_or_ready }}</div>
-                <div class="text-muted smaller" style="font-size: 0.72rem;">Scheduled / Ready</div>
-              </div>
-            </div>
-            <div class="col-4">
-              <div class="p-2.5 rounded-3 border text-center" style="background: #EFF6FF; border-color: #DBEAFE !important;">
-                <div class="fw-bold fs-5 text-primary">{{ delivery_summary.en_route }}</div>
-                <div class="text-muted smaller" style="font-size: 0.72rem;">En Route</div>
-              </div>
-            </div>
-            <div class="col-4">
-              <div class="p-2.5 rounded-3 border text-center" style="background: #ECFDF5; border-color: #D1FAE5 !important;">
-                <div class="fw-bold fs-5 text-success">{{ delivery_summary.delivered }}</div>
-                <div class="text-muted smaller" style="font-size: 0.72rem;">Delivered</div>
-              </div>
-            </div>
-          </div>
+        {% if inventory_overview.total > 0 %}
+          <div class="rml-pbi-donut-wrap">
+            <svg viewBox="0 0 210 210" class="rml-pbi-donut-svg" role="img" aria-label="Inventory Overview Doughnut Chart">
+              <circle cx="105" cy="105" r="58" fill="none" stroke="#F1F3F6" stroke-width="26"/>
+              {% for sl in inventory_overview.slices %}
+                {% if sl.count > 0 %}
+                  <circle cx="105" cy="105" r="58"
+                          fill="none"
+                          stroke="{{ sl.color }}"
+                          stroke-width="26"
+                          stroke-dasharray="{{ sl.dash_length }} {{ inventory_overview.circumference - sl.dash_length }}"
+                          stroke-dashoffset="{{ 0 - sl.dash_offset }}"
+                          transform="rotate(-90 105 105)">
+                    <title>{{ sl.label }}: {{ sl.count }} ({{ sl.percentage }}%)</title>
+                  </circle>
+                {% endif %}
+              {% endfor %}
+              <text x="105" y="99" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">Active Products</text>
+              <text x="105" y="123" text-anchor="middle" font-size="24" font-weight="700" fill="#142235">{{ inventory_overview.total }}</text>
+            </svg>
 
-          <div class="d-flex justify-content-between align-items-center px-2.5 py-2 mb-3 rounded-3 border small" style="background: #FFFFFF; border-color: #E2E8F0 !important;">
-            <span class="text-muted"><i class="bi bi-speedometer2 me-1 text-navy"></i> Fleet Readiness</span>
-            <span class="fw-semibold text-dark">
-              <span class="text-success">{{ fleet_summary.available }} Available</span> &middot;
-              <span class="text-primary">{{ fleet_summary.in_transit }} Active</span>
-              {% if fleet_summary.maintenance > 0 %}
-                &middot; <span class="text-danger">{{ fleet_summary.maintenance }} Maint.</span>
-              {% endif %}
-            </span>
-          </div>
-
-          <!-- Recent Delivery Activities -->
-          <div class="text-uppercase fw-bold text-muted smaller mb-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
-            Recent Delivery Activities
-          </div>
-          <div class="d-flex flex-column gap-2">
-            {% for d in recent_deliveries %}
-            <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="text-decoration-none p-2.5 rounded-3 border d-block admin-dist-row" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="fw-bold small text-navy">{{ d.delivery_code }} &middot; {{ d.order_code|order_code }}</span>
-                <span class="badge rounded-pill {% if d.delivery_status == 'delivered' %}bg-success-subtle text-success border border-success-subtle{% elif d.delivery_status in ('en_route', 'out_for_delivery') %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %}" style="font-size: 0.7rem; padding: 2px 7px;">
-                  {{ d.delivery_status|replace('_', ' ')|title }}
-                </span>
-              </div>
-              <div class="d-flex justify-content-between align-items-center smaller text-muted" style="font-size: 0.76rem;">
-                <span><i class="bi bi-truck me-1 text-secondary"></i>{{ d.truck_code or 'Unassigned' }}</span>
-                <span><i class="bi bi-person me-1 text-secondary"></i>{{ d.driver_name or 'Driver Pending' }}</span>
-              </div>
-            </a>
-            {% else %}
-            <div class="text-center py-4 text-muted small">
-              <i class="bi bi-truck text-muted fs-3 d-block mb-1"></i>
-              No recent delivery activity recorded.
+            <div class="rml-pbi-donut-list">
+              {% for sl in inventory_overview.slices %}
+                <div class="rml-pbi-donut-row">
+                  <span style="color: #26364A;"><i class="rml-pbi-swatch" style="background: {{ sl.color }};"></i>{{ sl.label }}</span>
+                  <span class="fw-bold text-nowrap" style="color: #142235; font-variant-numeric: tabular-nums;">{{ sl.count }} <span class="fw-normal text-muted">({{ sl.percentage }}%)</span></span>
+                </div>
+              {% endfor %}
             </div>
+          </div>
+        {% else %}
+          <div class="rml-pbi-empty">No active products in selected category.</div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Inventory Movement Chart -->
+  <section class="rml-pbi-panel mb-3" aria-label="Inventory Movement">
+    <div class="rml-pbi-panel-head">
+      <h2 class="rml-pbi-panel-title">Inventory Movement</h2>
+      <div class="rml-pbi-legend">
+        <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #142235;"></span>Stock In</span>
+        <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #C83227;"></span>Stock Out</span>
+      </div>
+    </div>
+
+    {% if movement_summary.has_data %}
+      <div class="rml-pbi-move-layout">
+        <div class="rml-pbi-move-totals">
+          <div class="rml-pbi-move-box">
+            <div class="rml-pbi-move-num">{{ "{:,}".format(movement_summary.total_stock_in) }}</div>
+            <div class="rml-pbi-move-lbl">Stock In</div>
+          </div>
+          <div class="rml-pbi-move-box">
+            <div class="rml-pbi-move-num rml-pbi-move-num--red">{{ "{:,}".format(movement_summary.total_stock_out) }}</div>
+            <div class="rml-pbi-move-lbl">Stock Out</div>
+          </div>
+          <div class="rml-pbi-move-box">
+            <div class="rml-pbi-move-num {% if movement_summary.net_change < 0 %}rml-pbi-move-num--red{% endif %}">
+              {{ "{:+,}".format(movement_summary.net_change) }}
+            </div>
+            <div class="rml-pbi-move-lbl">Net Change</div>
+          </div>
+        </div>
+
+        <div class="rml-pbi-chart-stage" id="movementChartStage" style="overflow: visible;">
+          <div id="movementChartTooltip" class="rml-pbi-tooltip" role="status"></div>
+          <div class="rml-pbi-colbars">
+            {% for day in movement_summary.daily_bars %}
+              <div class="rml-pbi-colgrp rml-move-day"
+                   tabindex="0"
+                   data-tip="{{ day.label }}: Stock In {{ day.stock_in }} units · Stock Out {{ day.stock_out }} units">
+                <div class="rml-pbi-colpair">
+                  <div class="rml-pbi-vbar rml-pbi-vbar--in" style="height: {{ day.in_pct }}%;"></div>
+                  <div class="rml-pbi-vbar rml-pbi-vbar--out" style="height: {{ day.out_pct }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="rml-pbi-col-labels">
+            {% for day in movement_summary.daily_bars %}
+              <span class="rml-pbi-col-lbl">{{ day.label }}</span>
             {% endfor %}
           </div>
         </div>
+      </div>
+    {% else %}
+      <div class="rml-pbi-empty">No stock movement logs in selected scope.</div>
+    {% endif %}
+  </section>
 
-        <!-- Clean link to Fleet Management -->
-        <div class="pt-3 border-top mt-3" style="border-color: #F1F5F9 !important;">
-          <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-sm btn-outline-dark w-100 fw-semibold py-2 d-flex justify-content-between align-items-center" style="font-size: 0.82rem; border-radius: 8px;">
-            <span><i class="bi bi-geo-alt me-1.5 text-rml"></i> Open Fleet &amp; GPS Tracking</span>
-            <i class="bi bi-chevron-right smaller text-muted"></i>
-          </a>
+  <!-- 5. Product Stock Details Table (Single Product Inventory Table) -->
+  <section class="rml-pbi-panel mb-3" aria-label="Product Stock Details">
+    <div class="rml-pbi-panel-head">
+      <div>
+        <h2 class="rml-pbi-panel-title">Product Stock Details</h2>
+        <div class="rml-pbi-panel-meta">
+          {% if table_pagination.total_rows > 0 %}
+            Showing {{ table_pagination.start_num }}&ndash;{{ table_pagination.end_num }} of {{ table_pagination.total_rows }} products
+          {% else %}
+            0 matching products
+          {% endif %}
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- 4. Secondary Operational Information (Compact Status Bar) -->
-  <div class="admin-card p-3" style="background: #FFFFFF;">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-uppercase fw-bold text-muted smaller" style="letter-spacing: 0.5px; font-size: 0.72rem;">Operational Snapshot:</span>
+      <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-table-tools m-0">
+        <input type="hidden" name="horizon" value="{{ filters.horizon }}">
+        <input type="hidden" name="category_id" value="{{ filters.category_id }}">
+        <input type="hidden" name="start_date" value="{{ filters.start_date }}">
+        <input type="hidden" name="end_date" value="{{ filters.end_date }}">
+        <input type="search" name="q" value="{{ filters.q }}" class="rml-pbi-input" placeholder="Search product..." aria-label="Search product">
+        <select name="status" class="rml-pbi-select" style="min-width: 150px;" aria-label="Filter by stock status" onchange="this.form.submit()">
+          <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Statuses</option>
+          <option value="attention" {% if filters.status == 'attention' %}selected{% endif %}>Attention Required</option>
+          <option value="out_of_stock" {% if filters.status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
+          <option value="restock" {% if filters.status == 'restock' %}selected{% endif %}>Restock Soon</option>
+          <option value="overstock" {% if filters.status == 'overstock' %}selected{% endif %}>Overstock Risk</option>
+          <option value="sufficient" {% if filters.status == 'sufficient' %}selected{% endif %}>Sufficient Stock</option>
+        </select>
+        <button type="submit" class="rml-pbi-btn-apply">Search</button>
+      </form>
+    </div>
+
+    {% if table_pagination.rows %}
+      <div class="table-responsive">
+        <table class="table rml-pbi-table align-middle">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Category</th>
+              <th class="text-end">Available Stock</th>
+              <th class="text-end">Expected Need</th>
+              <th class="text-end">Stock Difference</th>
+              <th>Stock Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in table_pagination.rows %}
+              <tr>
+                <td class="fw-semibold" style="color: #142235;">{{ row.name }}</td>
+                <td class="text-muted">{{ row.category_name }}</td>
+                <td class="text-end text-nowrap">{{ "{:,}".format(row.stock_quantity) }} {{ row.available_unit }}</td>
+                <td class="text-end text-nowrap fw-semibold">{{ "{:,}".format(row.projected_demand) }} {{ row.expected_unit }}</td>
+                <td class="text-end text-nowrap fw-semibold {% if row.stock_difference < 0 %}text-rml{% elif row.stock_difference == 0 %}text-muted{% endif %}">
+                  {% if row.stock_difference == 0 %}
+                    0 {{ row.diff_unit }}
+                  {% else %}
+                    {{ "{:+,}".format(row.stock_difference) }} {{ row.diff_unit }}
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="rml-pbi-status rml-pbi-status--{{ row.display_tone }}">{{ row.display_status }}</span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-      <div class="d-flex align-items-center gap-3 flex-wrap">
-        <a href="{{ url_for('main.admin_customers') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
-          <i class="bi bi-people text-primary"></i>
-          <span><strong>{{ total_customers }}</strong> Verified Customers</span>
-        </a>
-        <span class="text-muted opacity-50">&middot;</span>
-        <a href="{{ url_for('main.admin_inventory') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
-          <i class="bi bi-exclamation-triangle {% if low_stock > 0 %}text-warning{% else %}text-muted{% endif %}"></i>
-          <span><strong class="{% if low_stock > 0 %}text-danger{% endif %}">{{ low_stock }}</strong> Low-Stock Items</span>
-        </a>
-        <span class="text-muted opacity-50">&middot;</span>
-        <a href="{{ url_for('main.admin_inventory') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
-          <i class="bi bi-box-arrow-in-down text-success"></i>
-          <span><strong>{{ "{:,}".format(stock_in) }}</strong> Units Restocked</span>
-        </a>
-        <span class="text-muted opacity-50">&middot;</span>
-        <a href="{{ url_for('main.admin_orders', tab='for_scheduling') }}" class="text-decoration-none d-flex align-items-center gap-1.5 text-secondary smaller" style="font-size: 0.82rem;">
-          <i class="bi bi-calendar2-week {% if pending_orders > 0 %}text-warning{% else %}text-muted{% endif %}"></i>
-          <span><strong class="{% if pending_orders > 0 %}text-navy{% endif %}">{{ pending_orders }}</strong> Orders Awaiting Scheduling</span>
-        </a>
+
+      {% if table_pagination.total_pages > 1 %}
+        <nav class="rml-pbi-pager" aria-label="Product Stock Details Pagination">
+          <span class="rml-pbi-panel-meta">Page {{ table_pagination.page }} of {{ table_pagination.total_pages }}</span>
+          <div class="rml-pbi-page-links">
+            <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page - 1) }}"
+               class="rml-pbi-page-btn {% if not table_pagination.has_prev %}disabled{% endif %}">
+              Prev
+            </a>
+            {% for p_num in table_pagination.pages %}
+              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=p_num) }}"
+                 class="rml-pbi-page-btn {% if p_num == table_pagination.page %}active{% endif %}">
+                {{ p_num }}
+              </a>
+            {% endfor %}
+            <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page + 1) }}"
+               class="rml-pbi-page-btn {% if not table_pagination.has_next %}disabled{% endif %}">
+              Next
+            </a>
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="rml-pbi-empty">No products match the selected filters.</div>
+    {% endif %}
+  </section>
+
+  <!-- 6. Business Recommendations and Forecast Data Confidence -->
+  <section class="row g-3" aria-label="Business Recommendations and Forecast Data Confidence">
+    <div class="col-lg-7">
+      <div class="rml-pbi-panel h-100">
+        <div class="rml-pbi-panel-head mb-2">
+          <h2 class="rml-pbi-panel-title">Business Recommendations</h2>
+        </div>
+        {% if action_recommendations %}
+          <ul class="rml-pbi-rec-list">
+            {% for rec in action_recommendations %}
+              <li>{{ rec }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="rml-pbi-conf-note text-muted">No urgent inventory actions needed for the selected scope.</p>
+        {% endif %}
       </div>
     </div>
-  </div>
+
+    <div class="col-lg-5">
+      <div class="rml-pbi-panel h-100">
+        <div class="rml-pbi-panel-head mb-2">
+          <h2 class="rml-pbi-panel-title">Forecast Data Confidence</h2>
+        </div>
+        <span class="rml-pbi-conf-badge">{{ data_quality.confidence_badge }}</span>
+        <p class="rml-pbi-conf-note">{{ data_quality.confidence_short }}</p>
+      </div>
+    </div>
+  </section>
 
 </div>
 
-<!-- Scoped SaaS Admin Dashboard Styling -->
-<style>
-  .admin-kpi-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    transition: all 0.16s ease;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+<script>
+(function () {
+  function bindStageTooltips(stageId, tipId, selector) {
+    var stage = document.getElementById(stageId);
+    var tip = document.getElementById(tipId);
+    if (!stage || !tip) return;
+    var activeEl = null;
+
+    function showTip(el) {
+      var text = el.getAttribute('data-tip');
+      if (!text) return;
+      activeEl = el;
+      tip.textContent = text;
+      tip.style.display = 'block';
+
+      var stageRect = stage.getBoundingClientRect();
+      var elRect = el.getBoundingClientRect();
+      var left = elRect.left - stageRect.left + stage.scrollLeft + (elRect.width / 2) - (tip.offsetWidth / 2);
+      var top = elRect.top - stageRect.top - tip.offsetHeight - 8;
+      if (left < 4) left = 4;
+      if (left + tip.offsetWidth > stage.clientWidth - 4) {
+        left = Math.max(4, stage.clientWidth - tip.offsetWidth - 4);
+      }
+      if (top < 2) top = elRect.bottom - stageRect.top + 8;
+      tip.style.left = left + 'px';
+      tip.style.top = top + 'px';
+    }
+
+    function hideTip() {
+      activeEl = null;
+      tip.style.display = 'none';
+    }
+
+    stage.querySelectorAll(selector).forEach(function (el) {
+      el.style.cursor = 'pointer';
+      el.addEventListener('mouseenter', function () { showTip(el); });
+      el.addEventListener('focus', function () { showTip(el); });
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (activeEl === el && tip.style.display === 'block') {
+          hideTip();
+        } else {
+          showTip(el);
+        }
+      });
+      el.addEventListener('mouseleave', hideTip);
+      el.addEventListener('blur', hideTip);
+    });
+
+    document.addEventListener('click', function (e) {
+      if (!stage.contains(e.target)) hideTip();
+    });
   }
-  .admin-kpi-card:hover {
-    border-color: #CBD5E1;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-    transform: translateY(-1px);
-  }
-  .admin-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  }
-  .admin-icon-box {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.1rem;
-    flex-shrink: 0;
-  }
-  .admin-icon-badge {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1rem;
-    flex-shrink: 0;
-  }
-  .admin-dist-row {
-    transition: background-color 0.14s ease, border-color 0.14s ease;
-  }
-  .admin-dist-row:hover {
-    background-color: #F8FAFC !important;
-  }
-</style>
+
+  bindStageTooltips('forecastChartStage', 'forecastChartTooltip', '.rml-fc-point');
+  bindStageTooltips('movementChartStage', 'movementChartTooltip', '.rml-move-day');
+})();
+</script>
 {% endblock %}
