@@ -2,286 +2,300 @@
 {% block title %}Delivery Tracking &amp; Fleet Management · RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-  <div>
-    <div class="text-muted small">Ops Console &middot; Deliveries &amp; Fleet</div>
-    <h2 class="fw-bold mb-1">Delivery Tracking &amp; Fleet Dispatch</h2>
-    <p class="text-muted small mb-0">Manage owned motorcycles and trucks, configure cargo capacities and distance-based shipping rates, and assign drivers to orders.</p>
-  </div>
-  <div class="d-flex flex-wrap gap-2">
-    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#ratesModal">
-      <i class="bi bi-sliders me-1"></i> Shipping Rates &amp; Rules
-    </button>
-    <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#addVehicleModal">
-      <i class="bi bi-plus-circle me-1"></i> Add Fleet Vehicle
-    </button>
-    <a href="{{ url_for('main.admin_delivery_availability') }}" class="btn btn-outline-dark btn-sm">
-      <i class="bi bi-calendar2-range me-1"></i> Availability &amp; Schedules
-    </a>
-  </div>
-</div>
-
-<!-- Status Counters -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3">
-      <div class="text-muted small">For Scheduling</div>
-      <div class="fs-2 fw-bold text-dark">{{ counts.for_scheduling }}</div>
-      <div class="small text-muted">Awaiting slot &amp; vehicle assignment</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3">
-      <div class="text-muted small">Awaiting Confirm</div>
-      <div class="fs-2 fw-bold text-warning-emphasis">{{ counts.awaiting_confirmation }}</div>
-      <div class="small text-muted">Proposed schedule to customer</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3">
-      <div class="text-muted small">Scheduled &amp; Active</div>
-      <div class="fs-2 fw-bold text-success">{{ counts.scheduled }}</div>
-      <div class="small text-muted">Customer accepted &amp; ready</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3">
-      <div class="text-muted small">En Route (GPS)</div>
-      <div class="fs-2 fw-bold text-rml">{{ counts.en_route }}</div>
-      <div class="small text-muted">Active vehicles on route</div>
-    </div>
-  </div>
-</div>
-
-<!-- Live Fleet GPS Map -->
-<div class="card border-0 shadow-sm p-4 mb-4">
-      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-        <h5 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-rml me-2"></i>Live Fleet GPS</h5>
-        <div class="d-flex align-items-center gap-2">
-          <span id="gps-last-update" class="badge bg-light text-dark border">Auto-refresh 5s</span>
-          <a id="btnDedicatedTrack" href="#" class="btn btn-sm btn-outline-danger d-none" title="Open full console">
-            <i class="bi bi-box-arrow-up-right me-1"></i> Full Console
-          </a>
-        </div>
-      </div>
-      <p class="small text-muted mb-2">Live fleet positions on roads across Lipa City and Batangas.</p>
-
-      <!-- View Selector -->
-      <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
-        <label class="small text-muted fw-semibold">Map View:</label>
-        <select id="fleetMapSelector" class="form-select form-select-sm" style="max-width: 280px;">
-          <option value="all">Overview: All Active Vehicles</option>
-          {% for d in all_deliveries %}
-            <option value="{{ d.id }}"
-                    data-destlat="{{ d.dest_lat or 13.9535 }}"
-                    data-destlng="{{ d.dest_lng or 121.1550 }}"
-                    data-code="{{ d.delivery_code }}"
-                    data-truck="{{ d.truck_code }}"
-                    data-driver="{{ d.driver_name }}"
-                    data-dest="{{ d.delivery_address }}">
-              {{ d.delivery_code }} &middot; {{ d.truck_code }} ({{ d.recipient_name }})
-            </option>
-          {% endfor %}
-        </select>
-        <span id="fleetRouteMetrics" class="badge bg-primary-subtle text-primary border border-primary-subtle d-none">
-          <i class="bi bi-signpost-split me-1"></i> <span id="fleetMetricText">Loading...</span>
-        </span>
-      </div>
-
-      <div id="admin-gps-map" class="rml-map" style="height: 360px; border-radius: 8px;"></div>
-</div>
-
-<!-- RML Fleet Vehicles & Capacity Configuration Table -->
-<div class="card border-0 shadow-sm overflow-hidden mb-4">
-  <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+<div class="rml-adm-page">
+  <div class="rml-adm-header">
     <div>
-      <h5 class="fw-bold mb-0"><i class="bi bi-truck-flatbed text-rml me-2"></i>Owned Fleet Vehicles &amp; Cargo Capacities</h5>
-      <span class="small text-muted">Configure exact weight limits and cargo dimensions per motorcycle and delivery truck. Minimum online order for all vehicles: <strong>&#8369;{{ "{:,.2f}".format(min_order_amount) }}</strong>.</span>
+      <div class="rml-adm-kicker">Ops Console &middot; Deliveries &amp; Fleet</div>
+      <h1 class="rml-adm-title">Delivery Tracking &amp; Fleet Dispatch</h1>
+      <p class="rml-adm-subtitle">Manage owned motorcycles and trucks, configure cargo capacities and distance-based shipping rates, and assign drivers to orders.</p>
     </div>
-    <button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#addVehicleModal">
-      <i class="bi bi-plus-lg me-1"></i> Add Vehicle
-    </button>
+    <div class="rml-adm-header-actions">
+      <button type="button" class="rml-adm-btn rml-adm-btn-outline-blue" data-bs-toggle="modal" data-bs-target="#ratesModal">
+        <i class="bi bi-sliders"></i> Shipping Rates &amp; Rules
+      </button>
+      <button type="button" class="rml-adm-btn rml-adm-btn-primary" data-bs-toggle="modal" data-bs-target="#addVehicleModal">
+        <i class="bi bi-plus-circle"></i> Add Fleet Vehicle
+      </button>
+      <a href="{{ url_for('main.admin_delivery_availability') }}" class="rml-adm-btn rml-adm-btn-outline">
+        <i class="bi bi-calendar2-range"></i> Availability &amp; Schedules
+      </a>
+    </div>
   </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Vehicle Code &amp; Model</th>
-          <th>Category</th>
-          <th>Plate #</th>
-          <th>Max Weight</th>
-          <th>Cargo Dimensions (L&times;W&times;H)</th>
-          <th>Status</th>
-          <th class="text-end">Configure</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for t in trucks %}
-          <tr>
-            <td>
-              <div class="fw-bold text-dark">{{ t.truck_code }}</div>
-              <div class="smaller text-muted">{{ t.vehicle_name or t.capacity }}</div>
-            </td>
-            <td>
-              {% if t.vehicle_category == 'motorcycle' %}
-                <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-bicycle me-1"></i>Motorcycle</span>
-              {% elif t.vehicle_category == 'pickup' %}
-                <span class="badge bg-info-subtle text-dark border border-info-subtle">Pickup Truck</span>
-              {% elif t.vehicle_category == 'l300' %}
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">L300 / Van</span>
-              {% else %}
-                <span class="badge bg-dark text-white">Heavy Truck</span>
-              {% endif %}
-            </td>
-            <td class="small font-monospace">{{ t.plate_number }}</td>
-            <td class="fw-bold">{{ "{:,.1f}".format(t.max_weight_kg or 0) }} kg</td>
-            <td class="small text-muted">{{ "{:.0f}".format(t.max_length_cm or 0) }} &times; {{ "{:.0f}".format(t.max_width_cm or 0) }} &times; {{ "{:.0f}".format(t.max_height_cm or 0) }} cm</td>
-            <td>
-              {% if t.status == 'maintenance' %}
-                <span class="badge bg-danger">Maintenance</span>
-              {% elif t.status == 'in_transit' %}
-                <span class="badge bg-primary">In Transit</span>
-              {% else %}
-                <span class="badge bg-success">Available</span>
-              {% endif %}
-            </td>
-            <td class="text-end">
-              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editVehicleModal{{ t.id }}">
-                <i class="bi bi-pencil me-1"></i> Edit Capacity
-              </button>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
 
-<!-- Active Deliveries Table -->
-<div class="card border-0 shadow-sm overflow-hidden mb-4">
-  <div class="card-header bg-white border-0 py-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-      <h5 class="fw-bold mb-0">Fleet Deliveries &amp; Monitoring</h5>
-      <span class="badge bg-light text-dark border">{{ deliveries|length }} shown</span>
+  <!-- Status Counters -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="rml-adm-kpi-card rml-adm-kpi-card--navy">
+        <div class="rml-adm-kpi-top">
+          <div>
+            <div class="rml-adm-kpi-label">For Scheduling</div>
+            <div class="rml-adm-kpi-value">{{ counts.for_scheduling }}</div>
+          </div>
+          <span class="rml-adm-kpi-icon rml-adm-kpi-icon--navy"><i class="bi bi-calendar2-week"></i></span>
+        </div>
+        <div class="rml-adm-kpi-meta">Awaiting slot &amp; vehicle assignment</div>
+      </div>
     </div>
-    <ul class="nav nav-pills nav-fill gap-1 small">
-      <li class="nav-item">
-        <a class="nav-link py-1 {% if view_filter == 'confirmed' %}active bg-dark{% else %}text-dark border{% endif %}"
+    <div class="col-6 col-md-3">
+      <div class="rml-adm-kpi-card rml-adm-kpi-card--amber">
+        <div class="rml-adm-kpi-top">
+          <div>
+            <div class="rml-adm-kpi-label">Awaiting Confirm</div>
+            <div class="rml-adm-kpi-value" style="color: var(--adm-amber);">{{ counts.awaiting_confirmation }}</div>
+          </div>
+          <span class="rml-adm-kpi-icon rml-adm-kpi-icon--amber"><i class="bi bi-clock-history"></i></span>
+        </div>
+        <div class="rml-adm-kpi-meta">Proposed schedule to customer</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="rml-adm-kpi-card rml-adm-kpi-card--green">
+        <div class="rml-adm-kpi-top">
+          <div>
+            <div class="rml-adm-kpi-label">Scheduled &amp; Active</div>
+            <div class="rml-adm-kpi-value" style="color: var(--adm-green);">{{ counts.scheduled }}</div>
+          </div>
+          <span class="rml-adm-kpi-icon rml-adm-kpi-icon--green"><i class="bi bi-check2-circle"></i></span>
+        </div>
+        <div class="rml-adm-kpi-meta">Customer accepted &amp; ready</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="rml-adm-kpi-card rml-adm-kpi-card--blue">
+        <div class="rml-adm-kpi-top">
+          <div>
+            <div class="rml-adm-kpi-label">En Route (GPS)</div>
+            <div class="rml-adm-kpi-value" style="color: var(--adm-blue-hover);">{{ counts.en_route }}</div>
+          </div>
+          <span class="rml-adm-kpi-icon rml-adm-kpi-icon--blue"><i class="bi bi-truck"></i></span>
+        </div>
+        <div class="rml-adm-kpi-meta">Active vehicles on route</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Fleet GPS Map -->
+  <div class="rml-adm-card mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+          <h2 class="rml-adm-section-title"><i class="bi bi-geo-alt-fill text-rml me-2"></i>Live Fleet GPS</h2>
+          <div class="d-flex align-items-center gap-2">
+            <span id="gps-last-update" class="rml-adm-badge rml-adm-badge-neutral">Auto-refresh 5s</span>
+            <a id="btnDedicatedTrack" href="#" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger d-none" title="Open full console">
+              <i class="bi bi-box-arrow-up-right"></i> Full Console
+            </a>
+          </div>
+        </div>
+        <p class="small text-muted mb-3">Live fleet positions on roads across Lipa City and Batangas.</p>
+
+        <!-- View Selector -->
+        <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+          <label class="rml-adm-label mb-0" for="fleetMapSelector">Map View:</label>
+          <select id="fleetMapSelector" class="form-select form-select-sm" style="max-width: 280px;">
+            <option value="all">Overview: All Active Vehicles</option>
+            {% for d in all_deliveries %}
+              <option value="{{ d.id }}"
+                      data-destlat="{{ d.dest_lat or 13.9535 }}"
+                      data-destlng="{{ d.dest_lng or 121.1550 }}"
+                      data-code="{{ d.delivery_code }}"
+                      data-truck="{{ d.truck_code }}"
+                      data-driver="{{ d.driver_name }}"
+                      data-dest="{{ d.delivery_address }}">
+                {{ d.delivery_code }} &middot; {{ d.truck_code }} ({{ d.recipient_name }})
+              </option>
+            {% endfor %}
+          </select>
+          <span id="fleetRouteMetrics" class="rml-adm-badge rml-adm-badge-blue d-none">
+            <i class="bi bi-signpost-split"></i> <span id="fleetMetricText">Loading...</span>
+          </span>
+        </div>
+
+        <div id="admin-gps-map" class="rml-map" style="height: 360px; border-radius: 8px;"></div>
+  </div>
+
+  <!-- RML Fleet Vehicles & Capacity Configuration Table -->
+  <div class="rml-adm-table-card mb-4">
+    <div class="rml-adm-table-head">
+      <div>
+        <h2 class="rml-adm-section-title"><i class="bi bi-truck-flatbed text-rml me-2"></i>Owned Fleet Vehicles &amp; Cargo Capacities</h2>
+        <span class="rml-adm-table-meta">Configure exact weight limits and cargo dimensions per motorcycle and delivery truck. Minimum online order for all vehicles: <strong>&#8369;{{ "{:,.2f}".format(min_order_amount) }}</strong>.</span>
+      </div>
+      <button type="button" class="rml-adm-btn rml-adm-btn-outline" data-bs-toggle="modal" data-bs-target="#addVehicleModal">
+        <i class="bi bi-plus-lg"></i> Add Vehicle
+      </button>
+    </div>
+    <div class="table-responsive">
+      <table class="table rml-adm-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Vehicle Code &amp; Model</th>
+            <th>Category</th>
+            <th>Plate #</th>
+            <th class="text-end">Max Weight</th>
+            <th>Cargo Dimensions (L&times;W&times;H)</th>
+            <th>Status</th>
+            <th class="text-end">Configure</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in trucks %}
+            <tr>
+              <td>
+                <div class="fw-bold text-dark">{{ t.truck_code }}</div>
+                <div class="smaller text-muted">{{ t.vehicle_name or t.capacity }}</div>
+              </td>
+              <td>
+                {% if t.vehicle_category == 'motorcycle' %}
+                  <span class="rml-adm-badge rml-adm-badge-green"><i class="bi bi-bicycle"></i> Motorcycle</span>
+                {% elif t.vehicle_category == 'pickup' %}
+                  <span class="rml-adm-badge rml-adm-badge-blue">Pickup Truck</span>
+                {% elif t.vehicle_category == 'l300' %}
+                  <span class="rml-adm-badge rml-adm-badge-blue">L300 / Van</span>
+                {% else %}
+                  <span class="rml-adm-badge rml-adm-badge-navy">Heavy Truck</span>
+                {% endif %}
+              </td>
+              <td class="small font-monospace">{{ t.plate_number }}</td>
+              <td class="text-end fw-bold rml-adm-num">{{ "{:,.1f}".format(t.max_weight_kg or 0) }} kg</td>
+              <td class="small text-muted rml-adm-num">{{ "{:.0f}".format(t.max_length_cm or 0) }} &times; {{ "{:.0f}".format(t.max_width_cm or 0) }} &times; {{ "{:.0f}".format(t.max_height_cm or 0) }} cm</td>
+              <td>
+                {% if t.status == 'maintenance' %}
+                  <span class="rml-adm-badge rml-adm-badge-red">Maintenance</span>
+                {% elif t.status == 'in_transit' %}
+                  <span class="rml-adm-badge rml-adm-badge-blue">In Transit</span>
+                {% else %}
+                  <span class="rml-adm-badge rml-adm-badge-green">Available</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <button type="button" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline" data-bs-toggle="modal" data-bs-target="#editVehicleModal{{ t.id }}">
+                  <i class="bi bi-pencil"></i> Edit Capacity
+                </button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Active Deliveries Table -->
+  <div class="rml-adm-table-card mb-4">
+    <div class="rml-adm-table-head flex-column align-items-stretch">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h2 class="rml-adm-section-title">Fleet Deliveries &amp; Monitoring</h2>
+        <span class="rml-adm-badge rml-adm-badge-neutral">{{ deliveries|length }} shown</span>
+      </div>
+      <div class="rml-adm-pill-bar mb-0" role="tablist" aria-label="Delivery monitor views">
+        <a class="rml-adm-pill-tab {% if view_filter == 'confirmed' %}active{% endif %}"
            href="{{ url_for('main.admin_deliveries', view='confirmed') }}">
           Confirmed &amp; Active ({{ tab_counts.confirmed }})
         </a>
-      </li>
-      <li class="nav-item">
-        <a class="nav-link py-1 {% if view_filter == 'proposed' %}active bg-warning text-dark{% else %}text-dark border{% endif %}"
+        <a class="rml-adm-pill-tab {% if view_filter == 'proposed' %}active{% endif %}"
            href="{{ url_for('main.admin_deliveries', view='proposed') }}">
           Temp Reservations ({{ tab_counts.proposed }})
         </a>
-      </li>
-      <li class="nav-item">
-        <a class="nav-link py-1 {% if view_filter == 'completed' %}active bg-success{% else %}text-dark border{% endif %}"
+        <a class="rml-adm-pill-tab {% if view_filter == 'completed' %}active{% endif %}"
            href="{{ url_for('main.admin_deliveries', view='completed') }}">
           Completed ({{ tab_counts.completed }})
         </a>
-      </li>
-      <li class="nav-item">
-        <a class="nav-link py-1 {% if view_filter == 'all' %}active bg-secondary{% else %}text-dark border{% endif %}"
+        <a class="rml-adm-pill-tab {% if view_filter == 'all' %}active{% endif %}"
            href="{{ url_for('main.admin_deliveries', view='all') }}">
           All ({{ tab_counts.all }})
         </a>
-      </li>
-    </ul>
-  </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Delivery Code</th>
-          <th>Order</th>
-          <th>Destination &amp; Contact</th>
-          <th>Assigned Schedule</th>
-          <th>Driver &amp; Vehicle</th>
-          <th>Status &amp; Authorization</th>
-          <th class="text-end">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for d in deliveries %}
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table rml-adm-table align-middle mb-0">
+        <thead>
           <tr>
-            <td class="fw-bold">{{ d.delivery_code }}</td>
-            <td class="fw-semibold">
-              <div>{{ d.order_code|order_code }}</div>
-              <span class="badge {% if d.order_status in ('ready_for_dispatch', 'out_for_delivery', 'delivered') %}badge-instock{% elif d.order_status == 'payment_verified' %}bg-primary text-white{% else %}badge-check{% endif %} smaller">
-                {{ d.order_status|replace('_', ' ') }}
-              </span>
-              {% if d.total_weight_kg %}
-                <div class="smaller text-muted">{{ "{:,.1f}".format(d.total_weight_kg) }} kg{% if d.delivery_distance_km %} &middot; {{ "{:.1f}".format(d.delivery_distance_km) }} km{% endif %}</div>
-              {% endif %}
-            </td>
-            <td class="small">
-              <strong>{{ d.recipient_name }}</strong><br>
-              <span class="text-muted">{{ d.delivery_address|truncate(35) }}</span>
-            </td>
-            <td class="small">
-              <div class="fw-semibold text-dark">{{ d.assigned_date or 'N/A' }}</div>
-              <div class="text-muted smaller">{{ d.assigned_time_slot or d.delivery_window or 'Standard Slot' }}</div>
-            </td>
-            <td class="small">
-              <strong>{{ d.driver_name }}</strong><br>
-              <span class="text-muted">
-                {{ d.truck_code }} ({{ d.plate_number }})
-                {% if d.fleet_category %}&middot; {{ vehicle_labels.get(d.fleet_category, d.fleet_category) }}{% endif %}
-              </span>
-            </td>
-            <td>
-              <div>
-                <span class="badge {% if d.delivery_status == 'delivered' %}badge-instock{% elif d.delivery_status == 'en_route' %}badge-check{% elif d.delivery_status == 'authorized' %}bg-success text-white{% else %}badge-transit{% endif %} text-uppercase mb-1">
-                  {{ d.delivery_status|replace('_', ' ') }}
+            <th>Delivery Code</th>
+            <th>Order</th>
+            <th>Destination &amp; Contact</th>
+            <th>Assigned Schedule</th>
+            <th>Driver &amp; Vehicle</th>
+            <th>Status &amp; Authorization</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in deliveries %}
+            <tr>
+              <td class="fw-bold rml-adm-num">{{ d.delivery_code }}</td>
+              <td class="fw-semibold">
+                <div class="mb-1">{{ d.order_code|order_code }}</div>
+                <span class="rml-adm-badge {% if d.order_status in ('delivered',) %}rml-adm-badge-green{% elif d.order_status in ('ready_for_dispatch', 'out_for_delivery', 'in_transit', 'payment_verified') %}rml-adm-badge-blue{% elif d.order_status in ('cancelled', 'rejected') %}rml-adm-badge-red{% else %}rml-adm-badge-amber{% endif %}">
+                  {{ d.order_status|replace('_', ' ') }}
                 </span>
-              </div>
-              {% if d.order_status in ('ready_for_dispatch', 'out_for_delivery', 'delivered') or d.delivery_status in ('authorized', 'loading', 'en_route', 'delivered') %}
-                <span class="badge bg-success-subtle text-success border border-success-subtle smaller">
-                  <i class="bi bi-shield-check"></i> Authorized
+                {% if d.total_weight_kg %}
+                  <div class="smaller text-muted mt-1">{{ "{:,.1f}".format(d.total_weight_kg) }} kg{% if d.delivery_distance_km %} &middot; {{ "{:.1f}".format(d.delivery_distance_km) }} km{% endif %}</div>
+                {% endif %}
+              </td>
+              <td class="small">
+                <strong>{{ d.recipient_name }}</strong><br>
+                <span class="text-muted">{{ d.delivery_address|truncate(35) }}</span>
+              </td>
+              <td class="small">
+                <div class="fw-semibold text-dark">{{ d.assigned_date or 'N/A' }}</div>
+                <div class="text-muted smaller">{{ d.assigned_time_slot or d.delivery_window or 'Standard Slot' }}</div>
+              </td>
+              <td class="small">
+                <strong>{{ d.driver_name }}</strong><br>
+                <span class="text-muted">
+                  {{ d.truck_code }} ({{ d.plate_number }})
+                  {% if d.fleet_category %}&middot; {{ vehicle_labels.get(d.fleet_category, d.fleet_category) }}{% endif %}
                 </span>
-              {% elif d.order_status == 'payment_verified' %}
-                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle smaller">
-                  <i class="bi bi-clock"></i> Ready for Release
-                </span>
-              {% else %}
-                <span class="badge text-bg-light border text-muted smaller">
-                  <i class="bi bi-lock"></i> Pre-Approval
-                </span>
-              {% endif %}
-            </td>
-            <td class="text-end">
-              <div class="d-flex justify-content-end align-items-center gap-1 flex-wrap">
-                <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="btn btn-outline-danger btn-sm fw-semibold" title="Live GPS & Route">
-                  <i class="bi bi-geo-alt-fill me-1"></i> Live GPS
-                </a>
-                {% if d.order_status == 'payment_verified' and d.delivery_status != 'authorized' %}
-                  <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=d.order_id) }}" class="d-inline">
-                    <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Authorize Delivery">
-                      <i class="bi bi-send-check me-1"></i> Authorize
+              </td>
+              <td>
+                <div class="mb-1">
+                  <span class="rml-adm-badge {% if d.delivery_status == 'delivered' %}rml-adm-badge-green{% elif d.delivery_status in ('en_route', 'authorized', 'loading', 'scheduled') %}rml-adm-badge-blue{% elif d.delivery_status == 'cancelled' %}rml-adm-badge-red{% else %}rml-adm-badge-amber{% endif %} text-uppercase">
+                    {{ d.delivery_status|replace('_', ' ') }}
+                  </span>
+                </div>
+                {% if d.order_status in ('ready_for_dispatch', 'out_for_delivery', 'delivered') or d.delivery_status in ('authorized', 'loading', 'en_route', 'delivered') %}
+                  <span class="rml-adm-badge rml-adm-badge-green">
+                    <i class="bi bi-shield-check"></i> Authorized
+                  </span>
+                {% elif d.order_status == 'payment_verified' %}
+                  <span class="rml-adm-badge rml-adm-badge-amber">
+                    <i class="bi bi-clock"></i> Ready for Release
+                  </span>
+                {% else %}
+                  <span class="rml-adm-badge rml-adm-badge-neutral">
+                    <i class="bi bi-lock"></i> Pre-Approval
+                  </span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <div class="rml-adm-table-actions">
+                  <a href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=d.id) }}" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger" title="Live GPS & Route">
+                    <i class="bi bi-geo-alt-fill"></i> Live GPS
+                  </a>
+                  {% if d.order_status == 'payment_verified' and d.delivery_status != 'authorized' %}
+                    <form method="POST" action="{{ url_for('main.admin_order_authorize_delivery', order_id=d.order_id) }}" class="d-inline">
+                      <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-success" title="Authorize Delivery">
+                        <i class="bi bi-send-check"></i> Authorize
+                      </button>
+                    </form>
+                  {% endif %}
+                  {% if d.delivery_status not in ('delivered', 'cancelled') and d.order_status not in ('delivered', 'cancelled', 'rejected') %}
+                    <button type="button" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue" data-bs-toggle="modal" data-bs-target="#reassignModal{{ d.id }}" title="Emergency Driver/Vehicle Reassignment">
+                      <i class="bi bi-arrow-left-right"></i>
                     </button>
-                  </form>
-                {% endif %}
-                {% if d.delivery_status not in ('delivered', 'cancelled') and d.order_status not in ('delivered', 'cancelled', 'rejected') %}
-                  <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#reassignModal{{ d.id }}" title="Emergency Driver/Vehicle Reassignment">
-                    <i class="bi bi-arrow-left-right"></i>
-                  </button>
-                {% endif %}
-                <a href="{{ url_for('main.driver_delivery_task', delivery_id=d.id) }}" class="btn btn-outline-dark btn-sm">
-                  View Task
-                </a>
-              </div>
-            </td>
-          </tr>
-        {% else %}
-          <tr>
-            <td colspan="7" class="text-center py-5 text-muted">No deliveries recorded yet.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+                  {% endif %}
+                  <a href="{{ url_for('main.driver_delivery_task', delivery_id=d.id) }}" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline">
+                    View Task
+                  </a>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7" class="text-center py-5 text-muted">No deliveries recorded yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 

@@ -311,6 +311,51 @@ class AdminForecastDashboardRouteTests(unittest.TestCase):
         self.assertEqual(rep_resp.status_code, 200)
         self.assertIn("Analytics &amp; Reports", rep_resp.get_data(as_text=True))
 
+    def test_async_stock_details_pagination_filters_and_rbac(self):
+        # Customer and driver must remain blocked from async stock-details endpoint
+        self._set_user_session("customer")
+        self.assertEqual(self.client.get("/admin/dashboard/stock-details", follow_redirects=False).status_code, 302)
+        self._set_user_session("driver")
+        self.assertEqual(self.client.get("/admin/dashboard/stock-details", follow_redirects=False).status_code, 302)
+
+        self._set_user_session("admin")
+        p1_resp = self.client.get("/admin/dashboard/stock-details?horizon=30&page=1")
+        self.assertEqual(p1_resp.status_code, 200)
+        p1 = p1_resp.get_json()
+        self.assertTrue(p1["ok"])
+        self.assertEqual(p1["pagination"]["page"], 1)
+        self.assertEqual(p1["pagination"]["start_num"], 1)
+        self.assertEqual(p1["pagination"]["end_num"], len(p1["rows"]))
+        self.assertFalse(p1["pagination"]["has_prev"])
+
+        if p1["pagination"]["total_pages"] >= 2:
+            p2_resp = self.client.get("/admin/dashboard/stock-details?horizon=30&page=2")
+            self.assertEqual(p2_resp.status_code, 200)
+            p2 = p2_resp.get_json()
+            self.assertEqual(p2["pagination"]["page"], 2)
+            self.assertEqual(p2["pagination"]["start_num"], 11)
+            self.assertTrue(p2["pagination"]["has_prev"])
+            p1_names = {r["name"] for r in p1["rows"]}
+            p2_names = {r["name"] for r in p2["rows"]}
+            self.assertEqual(p1_names & p2_names, set(), "Duplicate records found across Page 1 and Page 2")
+
+        # Search + status filter preserves filters and clamps out-of-range page safely
+        filt_resp = self.client.get("/admin/dashboard/stock-details?horizon=7&status=attention&page=99")
+        self.assertEqual(filt_resp.status_code, 200)
+        filt = filt_resp.get_json()
+        self.assertEqual(filt["filters"]["horizon"], 7)
+        self.assertEqual(filt["filters"]["status"], "attention")
+        self.assertLessEqual(filt["pagination"]["page"], filt["pagination"]["total_pages"])
+        self.assertGreaterEqual(filt["pagination"]["page"], 1)
+
+        search_resp = self.client.get("/admin/dashboard/stock-details?horizon=30&q=Cement&page=5")
+        self.assertEqual(search_resp.status_code, 200)
+        sr = search_resp.get_json()
+        self.assertEqual(sr["filters"]["q"], "Cement")
+        self.assertEqual(sr["pagination"]["page"], sr["pagination"]["total_pages"])
+        for row in sr["rows"]:
+            self.assertTrue("cement" in row["name"].lower() or "cement" in row["category_name"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

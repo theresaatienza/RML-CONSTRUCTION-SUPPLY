@@ -1,0 +1,1100 @@
+/* ==========================================================================
+   RML CONSTRUCTION SUPPLY — GLOBAL ADMIN PANEL DESIGN SYSTEM
+   Unified tokens, typography, buttons, status badges, tables, cards & shell
+   Scoped safely to body.rml-admin-shell so storefront & driver views stay intact
+   ========================================================================== */
+
+body.rml-admin-shell {
+  /* Core Semantic Palette */
+  --adm-blue: #2563EB;
+  --adm-blue-hover: #1D4ED8;
+  --adm-blue-soft: #EFF6FF;
+  --adm-blue-border: #BFDBFE;
+
+  --adm-navy: #142235;
+  --adm-navy-hover: #1C2E44;
+  --adm-slate: #26364A;
+  --adm-sidebar: #0F172A;
+
+  --adm-green: #047857;
+  --adm-green-solid: #15803D;
+  --adm-green-hover: #166534;
+  --adm-green-soft: #ECFDF5;
+  --adm-green-border: #A7F3D0;
+
+  --adm-amber: #B45309;
+  --adm-amber-accent: #D97706;
+  --adm-amber-soft: #FFFBEB;
+  --adm-amber-border: #FDE68A;
+
+  --adm-red: #C83227;
+  --adm-red-hover: #A8241B;
+  --adm-red-text: #B91C1C;
+  --adm-red-soft: #FEF2F2;
+  --adm-red-border: #FECACA;
+
+  --adm-text-strong: #0F172A;
+  --adm-text: #172334;
+  --adm-text-body: #1E293B;
+  --adm-gray: #475569;
+  --adm-muted: #64748B;
+  --adm-bg: #F4F6F9;
+  --adm-surface-alt: #F8FAFC;
+  --adm-surface-muted: #F1F5F9;
+  --adm-white: #FFFFFF;
+  --adm-border: #DCE2E9;
+  --adm-border-strong: #CBD5E1;
+  --adm-row-border: #EEF2F6;
+
+  /* Geometry & Elevation */
+  --adm-radius-sm: 6px;
+  --adm-radius-md: 8px;
+  --adm-radius-lg: 10px;
+  --adm-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --adm-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
+
+  /* Align Bootstrap Interactive Primary inside Admin Shell to Primary Blue */
+  --bs-primary: #2563EB;
+  --bs-primary-rgb: 37, 99, 235;
+  --bs-link-color: #2563EB;
+  --bs-link-hover-color: #1D4ED8;
+
+  background-color: var(--adm-bg);
+  color: var(--adm-text);
+}
+
+/* --------------------------------------------------------------------------
+   1. Shell & Sidebar Navigation Consistency
+   -------------------------------------------------------------------------- */
+body.rml-admin-shell .navbar {
+  background-color: var(--adm-white) !important;
+  border-bottom: 1px solid var(--adm-border) !important;
+}
+
+body.rml-admin-shell .rml-sidebar {
+  background-color: var(--adm-sidebar);
+}
+
+body.rml-admin-shell .rml-sidebar .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  margin-bottom: 3px;
+  border-radius: var(--adm-radius-md);
+  border-left: 3px solid transparent;
+  font-size: 0.855rem;
+  font-weight: 500;
+  color: #CBD5E1;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+body.rml-admin-shell .rml-sidebar .nav-link i {
+  width: 18px;
+  text-align: center;
+  font-size: 0.98rem;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-right: 0 !important;
+}
+
+body.rml-admin-shell .rml-sidebar .nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+body.rml-admin-shell .rml-sidebar .nav-link.active {
+  background-color: rgba(37, 99, 235, 0.18);
+  color: #FFFFFF;
+  font-weight: 600;
+  border-left: 3px solid var(--adm-blue);
+}
+
+body.rml-admin-shell .rml-sidebar + main {
+  background-color: var(--adm-bg);
+}
+
+/* --------------------------------------------------------------------------
+   2. Typography Hierarchy
+   -------------------------------------------------------------------------- */
+.rml-adm-page {
+  color: var(--adm-navy);
+  padding-bottom: 24px;
+}
+
+.rml-adm-kicker {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--adm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  margin-bottom: 3px;
+}
+
+.rml-adm-title {
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--adm-navy);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0 0 2px 0;
+}
+
+.rml-adm-subtitle {
+  font-size: 0.84rem;
+  font-weight: 400;
+  color: var(--adm-muted);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.rml-adm-section-title,
+.rml-adm-card-title {
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--adm-navy);
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.rml-adm-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--adm-gray);
+  margin-bottom: 5px;
+}
+
+.rml-adm-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   3. Page Header Container
+   -------------------------------------------------------------------------- */
+.rml-adm-header {
+  background: var(--adm-white);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+  padding: 18px 22px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.rml-adm-header--compact {
+  padding: 14px 20px;
+}
+
+.rml-adm-header-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rml-adm-header-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background-color: var(--adm-blue-soft);
+  border: 1px solid var(--adm-blue-border);
+  color: var(--adm-blue-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.rml-adm-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   4. Cards, KPI Summary Panels & Containers
+   -------------------------------------------------------------------------- */
+body.rml-admin-shell .card:not(.rml-adm-raw-card) {
+  border: 1px solid var(--adm-border) !important;
+  border-radius: var(--adm-radius-lg);
+  background-color: var(--adm-white);
+  box-shadow: var(--adm-shadow-sm) !important;
+}
+
+.rml-adm-card {
+  background: var(--adm-white);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+  padding: 18px 20px;
+}
+
+.rml-adm-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--adm-row-border);
+}
+
+.rml-adm-kpi-card {
+  background: var(--adm-white);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+  padding: 16px 18px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.rml-adm-kpi-card--blue   { border-left: 3px solid var(--adm-blue) !important; }
+.rml-adm-kpi-card--green  { border-left: 3px solid var(--adm-green-solid) !important; }
+.rml-adm-kpi-card--amber  { border-left: 3px solid var(--adm-amber-accent) !important; }
+.rml-adm-kpi-card--red    { border-left: 3px solid var(--adm-red) !important; }
+.rml-adm-kpi-card--navy   { border-left: 3px solid var(--adm-navy) !important; }
+
+.rml-adm-kpi-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rml-adm-kpi-top > div {
+  min-width: 0;
+}
+
+.rml-adm-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--adm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.rml-adm-kpi-value {
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--adm-navy);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.rml-adm-kpi-meta {
+  font-size: 0.76rem;
+  color: var(--adm-muted);
+  margin-top: 6px;
+}
+
+.rml-adm-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--adm-radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.rml-adm-kpi-icon--blue  { background: var(--adm-blue-soft);  color: var(--adm-blue-hover); border: 1px solid var(--adm-blue-border); }
+.rml-adm-kpi-icon--green { background: var(--adm-green-soft); color: var(--adm-green);      border: 1px solid var(--adm-green-border); }
+.rml-adm-kpi-icon--amber { background: var(--adm-amber-soft); color: var(--adm-amber);      border: 1px solid var(--adm-amber-border); }
+.rml-adm-kpi-icon--red   { background: var(--adm-red-soft);   color: var(--adm-red-text);   border: 1px solid var(--adm-red-border); }
+.rml-adm-kpi-icon--navy  { background: var(--adm-surface-muted); color: var(--adm-navy);    border: 1px solid var(--adm-border-strong); }
+
+/* --------------------------------------------------------------------------
+   5. Unified Button System
+   -------------------------------------------------------------------------- */
+.rml-adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--adm-radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rml-adm-btn i {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.rml-adm-btn--lg {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.85rem;
+}
+
+.rml-adm-btn--xs {
+  height: 29px;
+  padding: 0 9px;
+  font-size: 0.74rem;
+  gap: 4px;
+}
+
+.rml-adm-btn--xs i {
+  font-size: 0.76rem;
+}
+
+.rml-adm-btn-primary {
+  background-color: var(--adm-blue);
+  border-color: var(--adm-blue);
+  color: #FFFFFF;
+}
+.rml-adm-btn-primary:hover {
+  background-color: var(--adm-blue-hover);
+  border-color: var(--adm-blue-hover);
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-navy {
+  background-color: var(--adm-navy);
+  border-color: var(--adm-navy);
+  color: #FFFFFF;
+}
+.rml-adm-btn-navy:hover {
+  background-color: var(--adm-navy-hover);
+  border-color: var(--adm-navy-hover);
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-brand {
+  background-color: var(--adm-red);
+  border-color: var(--adm-red);
+  color: #FFFFFF;
+}
+.rml-adm-btn-brand:hover {
+  background-color: var(--adm-red-hover);
+  border-color: var(--adm-red-hover);
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-secondary {
+  background-color: var(--adm-gray);
+  border-color: var(--adm-gray);
+  color: #FFFFFF;
+}
+.rml-adm-btn-secondary:hover {
+  background-color: #334155;
+  border-color: #334155;
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-success {
+  background-color: var(--adm-green-solid);
+  border-color: var(--adm-green-solid);
+  color: #FFFFFF;
+}
+.rml-adm-btn-success:hover {
+  background-color: var(--adm-green-hover);
+  border-color: var(--adm-green-hover);
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-danger {
+  background-color: var(--adm-red);
+  border-color: var(--adm-red);
+  color: #FFFFFF;
+}
+.rml-adm-btn-danger:hover {
+  background-color: var(--adm-red-hover);
+  border-color: var(--adm-red-hover);
+  color: #FFFFFF;
+}
+
+.rml-adm-btn-outline {
+  background-color: var(--adm-white);
+  border-color: var(--adm-border-strong);
+  color: #334155;
+}
+.rml-adm-btn-outline:hover {
+  background-color: var(--adm-surface-alt);
+  border-color: #94A3B8;
+  color: var(--adm-text-strong);
+}
+
+.rml-adm-btn-outline-blue {
+  background-color: var(--adm-blue-soft);
+  border-color: var(--adm-blue-border);
+  color: var(--adm-blue-hover);
+}
+.rml-adm-btn-outline-blue:hover {
+  background-color: #DBEAFE;
+  border-color: #93C5FD;
+  color: #1E40AF;
+}
+
+.rml-adm-btn-outline-success {
+  background-color: var(--adm-green-soft);
+  border-color: var(--adm-green-border);
+  color: var(--adm-green);
+}
+.rml-adm-btn-outline-success:hover {
+  background-color: #D1FAE5;
+  border-color: #6EE7B7;
+  color: #065F46;
+}
+
+.rml-adm-btn-outline-danger {
+  background-color: var(--adm-white);
+  border-color: var(--adm-red-border);
+  color: var(--adm-red-text);
+}
+.rml-adm-btn-outline-danger:hover {
+  background-color: var(--adm-red-soft);
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+.rml-adm-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--adm-gray);
+}
+.rml-adm-btn-ghost:hover {
+  background-color: var(--adm-surface-muted);
+  color: var(--adm-text-strong);
+}
+
+.rml-adm-btn:disabled,
+.rml-adm-btn.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Harmonize Bootstrap buttons inside Admin Shell */
+body.rml-admin-shell .btn {
+  border-radius: var(--adm-radius-sm);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+body.rml-admin-shell .btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+  border-radius: var(--adm-radius-sm);
+}
+
+body.rml-admin-shell .btn-primary {
+  background-color: var(--adm-blue);
+  border-color: var(--adm-blue);
+  color: #FFFFFF;
+}
+body.rml-admin-shell .btn-primary:hover,
+body.rml-admin-shell .btn-primary:focus {
+  background-color: var(--adm-blue-hover);
+  border-color: var(--adm-blue-hover);
+  color: #FFFFFF;
+}
+
+body.rml-admin-shell .btn-outline-primary {
+  color: var(--adm-blue-hover);
+  border-color: var(--adm-blue-border);
+  background-color: var(--adm-blue-soft);
+}
+body.rml-admin-shell .btn-outline-primary:hover {
+  background-color: #DBEAFE;
+  border-color: #93C5FD;
+  color: #1E40AF;
+}
+
+body.rml-admin-shell .btn-outline-secondary {
+  color: #334155;
+  border-color: var(--adm-border-strong);
+  background-color: var(--adm-white);
+}
+body.rml-admin-shell .btn-outline-secondary:hover {
+  background-color: var(--adm-surface-alt);
+  border-color: #94A3B8;
+  color: var(--adm-text-strong);
+}
+
+body.rml-admin-shell .btn-outline-dark {
+  color: var(--adm-navy);
+  border-color: var(--adm-border-strong);
+  background-color: var(--adm-white);
+}
+body.rml-admin-shell .btn-outline-dark:hover {
+  background-color: var(--adm-navy);
+  border-color: var(--adm-navy);
+  color: #FFFFFF;
+}
+
+body.rml-admin-shell .btn-success {
+  background-color: var(--adm-green-solid);
+  border-color: var(--adm-green-solid);
+}
+body.rml-admin-shell .btn-success:hover {
+  background-color: var(--adm-green-hover);
+  border-color: var(--adm-green-hover);
+}
+
+body.rml-admin-shell .btn-outline-success {
+  color: var(--adm-green);
+  border-color: var(--adm-green-border);
+  background-color: var(--adm-green-soft);
+}
+body.rml-admin-shell .btn-outline-success:hover {
+  background-color: #D1FAE5;
+  border-color: #6EE7B7;
+  color: #065F46;
+}
+
+body.rml-admin-shell .btn-danger {
+  background-color: var(--adm-red);
+  border-color: var(--adm-red);
+}
+body.rml-admin-shell .btn-danger:hover {
+  background-color: var(--adm-red-hover);
+  border-color: var(--adm-red-hover);
+}
+
+body.rml-admin-shell .btn-outline-danger {
+  color: var(--adm-red-text);
+  border-color: var(--adm-red-border);
+  background-color: var(--adm-white);
+}
+body.rml-admin-shell .btn-outline-danger:hover {
+  background-color: var(--adm-red-soft);
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+body.rml-admin-shell .btn-group > .btn {
+  display: inline-flex;
+}
+
+/* --------------------------------------------------------------------------
+   6. Unified Status Badge System
+   -------------------------------------------------------------------------- */
+.rml-adm-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.735rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.rml-adm-badge i {
+  font-size: 0.74rem;
+  line-height: 1;
+}
+
+.rml-adm-badge-green {
+  background-color: var(--adm-green-soft);
+  color: var(--adm-green);
+  border-color: var(--adm-green-border);
+}
+
+.rml-adm-badge-amber {
+  background-color: var(--adm-amber-soft);
+  color: var(--adm-amber);
+  border-color: var(--adm-amber-border);
+}
+
+.rml-adm-badge-blue {
+  background-color: var(--adm-blue-soft);
+  color: var(--adm-blue-hover);
+  border-color: var(--adm-blue-border);
+}
+
+.rml-adm-badge-red {
+  background-color: var(--adm-red-soft);
+  color: var(--adm-red-text);
+  border-color: var(--adm-red-border);
+}
+
+.rml-adm-badge-neutral {
+  background-color: var(--adm-surface-muted);
+  color: var(--adm-gray);
+  border-color: var(--adm-border-strong);
+}
+
+.rml-adm-badge-navy {
+  background-color: var(--adm-navy);
+  color: #FFFFFF;
+  border-color: var(--adm-navy);
+}
+
+/* Harmonize Legacy Admin Badge Utility Classes */
+body.rml-admin-shell .badge-instock,
+body.rml-admin-shell .badge-available,
+body.rml-admin-shell .badge-verified,
+body.rml-admin-shell .badge-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.735rem;
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--adm-green-soft);
+  color: var(--adm-green);
+  border: 1px solid var(--adm-green-border);
+}
+
+body.rml-admin-shell .badge-check,
+body.rml-admin-shell .badge-pending,
+body.rml-admin-shell .badge-lowstock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.735rem;
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--adm-amber-soft);
+  color: var(--adm-amber);
+  border: 1px solid var(--adm-amber-border);
+}
+
+body.rml-admin-shell .badge-transit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.735rem;
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--adm-blue-soft);
+  color: var(--adm-blue-hover);
+  border: 1px solid var(--adm-blue-border);
+}
+
+body.rml-admin-shell .badge-danger,
+body.rml-admin-shell .badge-rejected {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.735rem;
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--adm-red-soft);
+  color: var(--adm-red-text);
+  border: 1px solid var(--adm-red-border);
+}
+
+/* --------------------------------------------------------------------------
+   7. Filter Cards & Navigation Tabs
+   -------------------------------------------------------------------------- */
+.rml-adm-filter-card {
+  background: var(--adm-white);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+
+.rml-adm-filter-card .form-control,
+.rml-adm-filter-card .form-select,
+.rml-adm-filter-card .input-group-text {
+  height: 36px;
+  font-size: 0.835rem;
+  border-color: var(--adm-border-strong);
+}
+
+.rml-adm-filter-card .input-group-text {
+  background-color: var(--adm-surface-alt);
+  color: var(--adm-muted);
+}
+
+.rml-adm-filter-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--adm-radius-sm);
+  font-size: 0.825rem;
+  font-weight: 600;
+  background-color: var(--adm-navy);
+  border: 1px solid var(--adm-navy);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.rml-adm-filter-btn:hover {
+  background-color: var(--adm-navy-hover);
+}
+
+.rml-adm-reset-btn {
+  height: 36px;
+  width: 36px;
+  flex-shrink: 0;
+  border-radius: var(--adm-radius-sm);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-white);
+  color: var(--adm-gray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rml-adm-reset-btn:hover {
+  background: var(--adm-surface-muted);
+  color: var(--adm-text-strong);
+}
+
+/* Segmented Primary Tabs */
+.rml-adm-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--adm-surface-muted);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  padding: 4px;
+  margin-bottom: 16px;
+}
+
+.rml-adm-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  font-size: 0.825rem;
+  font-weight: 600;
+  color: var(--adm-gray);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rml-adm-tab:hover {
+  color: var(--adm-navy);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.rml-adm-tab.active {
+  background: var(--adm-white);
+  color: var(--adm-navy);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.rml-adm-tab--blue.active {
+  background: var(--adm-blue);
+  color: #FFFFFF;
+}
+
+/* Filter Pill Tabs */
+.rml-adm-pill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.rml-adm-pill-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--adm-radius-md);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-white);
+  color: var(--adm-gray);
+  font-size: 0.81rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.rml-adm-pill-tab:hover {
+  background: var(--adm-surface-alt);
+  border-color: var(--adm-border-strong);
+  color: var(--adm-navy);
+}
+
+.rml-adm-pill-tab.active {
+  background: var(--adm-blue);
+  border-color: var(--adm-blue);
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
+}
+
+/* --------------------------------------------------------------------------
+   8. Standardized Data Tables
+   -------------------------------------------------------------------------- */
+.rml-adm-table-card {
+  background: var(--adm-white);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.rml-adm-table-head {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--adm-border);
+  background: var(--adm-white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rml-adm-table-meta {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--adm-muted);
+}
+
+.rml-adm-table {
+  width: 100%;
+  margin-bottom: 0;
+  border-collapse: collapse;
+}
+
+.rml-adm-table thead th {
+  background-color: var(--adm-surface-alt);
+  color: var(--adm-gray);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--adm-border);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.rml-adm-table thead th:first-child,
+.rml-adm-table tbody td:first-child {
+  padding-left: 16px;
+}
+
+.rml-adm-table thead th:last-child,
+.rml-adm-table tbody td:last-child {
+  padding-right: 16px;
+}
+
+.rml-adm-table tbody td {
+  padding: 12px;
+  border-bottom: 1px solid var(--adm-row-border);
+  vertical-align: middle;
+  font-size: 0.845rem;
+  color: var(--adm-text-body);
+}
+
+.rml-adm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rml-adm-table tbody tr:hover td {
+  background-color: #FAFBFD;
+}
+
+.rml-adm-table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.rml-adm-table--compact thead th,
+.rml-adm-table--compact tbody td {
+  padding: 10px 8px;
+}
+
+.rml-adm-table--compact thead th:first-child,
+.rml-adm-table--compact tbody td:first-child {
+  padding-left: 14px;
+}
+
+.rml-adm-table--compact thead th:last-child,
+.rml-adm-table--compact tbody td:last-child {
+  padding-right: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   9. Alerts & Modals Standardization
+   -------------------------------------------------------------------------- */
+.rml-adm-alert {
+  border-radius: var(--adm-radius-md);
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 0.855rem;
+  line-height: 1.4;
+}
+
+.rml-adm-alert--warning {
+  background-color: var(--adm-amber-soft);
+  border: 1px solid var(--adm-amber-border);
+  border-left: 4px solid var(--adm-amber-accent);
+  color: #78350F;
+}
+
+.rml-adm-alert--info {
+  background-color: var(--adm-blue-soft);
+  border: 1px solid var(--adm-blue-border);
+  border-left: 4px solid var(--adm-blue);
+  color: #1E3A8A;
+}
+
+.rml-adm-alert--danger {
+  background-color: var(--adm-red-soft);
+  border: 1px solid var(--adm-red-border);
+  border-left: 4px solid var(--adm-red);
+  color: #7F1D1D;
+}
+
+.rml-adm-alert-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.rml-adm-alert-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.rml-adm-alert--warning .rml-adm-alert-icon {
+  background-color: #FEF3C7;
+  color: var(--adm-amber);
+}
+
+.rml-adm-alert--info .rml-adm-alert-icon {
+  background-color: #DBEAFE;
+  color: var(--adm-blue-hover);
+}
+
+body.rml-admin-shell .modal-content {
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+body.rml-admin-shell .modal-header {
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--adm-row-border);
+}
+
+body.rml-admin-shell .modal-title {
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--adm-navy);
+}
+
+body.rml-admin-shell .modal-footer {
+  padding: 13px 20px;
+  background-color: var(--adm-surface-alt);
+  border-top: 1px solid var(--adm-row-border);
+}
+
+/* --------------------------------------------------------------------------
+   10. Responsive Adjustments
+   -------------------------------------------------------------------------- */
+@media (max-width: 991.98px) {
+  .rml-adm-header {
+    padding: 15px 16px;
+  }
+  .rml-adm-filter-card {
+    padding: 13px 15px;
+  }
+  .rml-adm-filter-card .form-control,
+  .rml-adm-filter-card .form-select,
+  .rml-adm-filter-card .input-group-text,
+  .rml-adm-filter-btn,
+  .rml-adm-reset-btn {
+    min-height: 40px;
+    height: auto;
+  }
+  .rml-adm-table thead th,
+  .rml-adm-table tbody td {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .rml-adm-kpi-card {
+    padding: 12px 13px;
+  }
+  .rml-adm-kpi-label {
+    font-size: 0.67rem;
+  }
+  .rml-adm-kpi-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 0.85rem;
+  }
+  .rml-adm-kpi-value {
+    font-size: 1.3rem;
+  }
+}

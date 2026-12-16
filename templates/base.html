@@ -12,6 +12,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if current_user and current_user.role in ('admin', 'staff') and request.endpoint not in ['main.login', 'main.register', 'main.admin_login', 'main.driver_login'] %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-design-system.css') }}">
+    {% endif %}
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>
       (function () {
@@ -62,7 +65,7 @@
       })();
     </script>
   </head>
-  <body>
+  <body class="{% if current_user and current_user.role in ('admin', 'staff') and request.endpoint not in ['main.login', 'main.register', 'main.admin_login', 'main.driver_login'] %}rml-admin-shell{% endif %}">
 
     {% if request.endpoint not in ['main.login', 'main.register', 'main.admin_login', 'main.driver_login'] %}
     <!-- Top Navbar -->
@@ -172,7 +175,7 @@
                   </a>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link {% if request.endpoint == 'main.admin_deliveries' %}active{% endif %}" href="{{ url_for('main.admin_deliveries') }}">
+                  <a class="nav-link {% if request.endpoint in ('main.admin_deliveries', 'main.admin_delivery_live_tracking') %}active{% endif %}" href="{{ url_for('main.admin_deliveries') }}">
                     <i class="bi bi-truck me-2"></i> Drivers &amp; Deliveries
                   </a>
                 </li>

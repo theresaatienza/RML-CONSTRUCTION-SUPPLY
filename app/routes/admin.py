@@ -2,7 +2,7 @@ import csv
 from datetime import datetime, timedelta
 import io
 import random
-from flask import Response, flash, redirect, render_template, request, session, url_for
+from flask import Response, flash, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import generate_password_hash
 
 from app.models import (
@@ -158,6 +158,61 @@ def admin_dashboard():
         table_pagination=forecast["table_pagination"],
         action_recommendations=forecast["action_recommendations"],
     )
+
+
+@main_bp.route("/admin/dashboard/stock-details")
+@login_required("admin")
+def admin_dashboard_stock_details():
+    """Return filtered and paginated Product Stock Details rows for async dashboard pagination."""
+    from app.services.forecast_service import build_forecast_report
+
+    conn = get_db()
+    try:
+        forecast = build_forecast_report(conn, request.args)
+    finally:
+        conn.close()
+
+    tp = forecast["table_pagination"]
+    f = forecast["filters"]
+    rows_payload = [
+        {
+            "name": r["name"],
+            "category_name": r["category_name"],
+            "stock_quantity": r["stock_quantity"],
+            "available_unit": r["available_unit"],
+            "projected_demand": r["projected_demand"],
+            "expected_unit": r["expected_unit"],
+            "stock_difference": r["stock_difference"],
+            "diff_unit": r["diff_unit"],
+            "display_status": r["display_status"],
+            "display_tone": r["display_tone"],
+        }
+        for r in tp["rows"]
+    ]
+
+    return jsonify({
+        "ok": True,
+        "filters": {
+            "horizon": f["horizon"],
+            "category_id": f["category_id"],
+            "start_date": f["start_date"],
+            "end_date": f["end_date"],
+            "q": f["q"],
+            "status": f["status"],
+        },
+        "pagination": {
+            "page": tp["page"],
+            "per_page": tp["per_page"],
+            "total_rows": tp["total_rows"],
+            "total_pages": tp["total_pages"],
+            "start_num": tp["start_num"],
+            "end_num": tp["end_num"],
+            "has_prev": tp["has_prev"],
+            "has_next": tp["has_next"],
+            "pages": tp["pages"],
+        },
+        "rows": rows_payload,
+    })
 
 
 _STAGE_CASE_SQL = """

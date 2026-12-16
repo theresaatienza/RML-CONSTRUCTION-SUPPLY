@@ -89,29 +89,36 @@
     white-space: nowrap;
   }
   .rml-pbi-pill:hover {
-    background: #F1F3F6;
-    color: #142235;
+    background: var(--adm-surface-muted);
+    color: var(--adm-navy);
   }
   .rml-pbi-pill.active {
-    background: #142235;
+    background: var(--adm-blue);
     color: #FFFFFF;
   }
   .rml-pbi-btn-apply {
-    background: #142235;
-    border: 1px solid #142235;
-    border-radius: 5px;
+    background: var(--adm-navy);
+    border: 1px solid var(--adm-navy);
+    border-radius: var(--adm-radius-sm);
     color: #FFFFFF;
-    font-size: 0.78rem;
+    font-size: 0.79rem;
     font-weight: 600;
-    height: 32px;
-    padding: 0 11px;
+    height: 34px;
+    padding: 0 13px;
+    transition: background-color 0.15s ease;
+  }
+  .rml-pbi-btn-apply:hover {
+    background: var(--adm-navy-hover);
   }
   .rml-pbi-btn-reset {
-    color: #26364A;
-    font-size: 0.78rem;
+    color: var(--adm-gray);
+    font-size: 0.79rem;
     font-weight: 600;
-    padding: 0 4px;
+    padding: 0 6px;
     text-decoration: none;
+  }
+  .rml-pbi-btn-reset:hover {
+    color: var(--adm-navy);
   }
 
   /* A. Forecast Summary (3 KPI Cards) */
@@ -119,16 +126,17 @@
     display: grid;
     gap: 0.85rem;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-bottom: 0.9rem;
+    margin-bottom: 1rem;
   }
   .rml-pbi-kpi-card {
-    background: #FFFFFF;
-    border: 1px solid #DCE2E9;
-    border-radius: 6px;
-    padding: 0.9rem 1.15rem;
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-lg);
+    box-shadow: var(--adm-shadow-sm);
+    padding: 1rem 1.2rem;
   }
   .rml-pbi-kpi-val {
-    color: #142235;
+    color: var(--adm-navy);
     font-family: 'Poppins', 'Inter', sans-serif;
     font-size: 1.75rem;
     font-variant-numeric: tabular-nums;
@@ -137,10 +145,10 @@
     margin-bottom: 4px;
   }
   .rml-pbi-kpi-val--red {
-    color: #C83227;
+    color: var(--adm-red);
   }
   .rml-pbi-kpi-lbl {
-    color: #26364A;
+    color: var(--adm-slate);
     font-size: 0.8rem;
     font-weight: 600;
     line-height: 1.3;
@@ -148,10 +156,11 @@
 
   /* Analytics White Panels */
   .rml-pbi-panel {
-    background: #FFFFFF;
-    border: 1px solid #DCE2E9;
-    border-radius: 6px;
-    padding: 0.95rem 1.05rem;
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-lg);
+    box-shadow: var(--adm-shadow-sm);
+    padding: 1rem 1.15rem;
   }
   .rml-pbi-panel-head {
     align-items: center;
@@ -361,76 +370,98 @@
     gap: 0.45rem;
   }
   .rml-pbi-table {
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     margin-bottom: 0;
   }
   .rml-pbi-table thead th {
-    background: #F8FAFC;
-    border-bottom: 1px solid #DCE2E9;
-    color: #26364A;
-    font-size: 0.72rem;
+    background: var(--adm-surface-alt);
+    border-bottom: 1px solid var(--adm-border);
+    color: var(--adm-gray);
+    font-size: 0.7rem;
     font-weight: 700;
-    letter-spacing: 0.02em;
-    padding: 0.56rem 0.65rem;
+    letter-spacing: 0.035em;
+    padding: 0.65rem 0.75rem;
     text-transform: uppercase;
     white-space: nowrap;
   }
   .rml-pbi-table tbody td {
-    border-bottom: 1px solid #DCE2E9;
+    border-bottom: 1px solid var(--adm-row-border);
     font-variant-numeric: tabular-nums;
-    padding: 0.58rem 0.65rem;
+    padding: 0.7rem 0.75rem;
     vertical-align: middle;
+  }
+  .rml-pbi-table tbody tr:hover td {
+    background: #FAFBFD;
   }
   .rml-pbi-table tbody tr:last-child td {
     border-bottom: none;
   }
   .rml-pbi-status {
-    font-size: 0.78rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 0.735rem;
     font-weight: 600;
+    line-height: 1;
     white-space: nowrap;
   }
-  .rml-pbi-status--out_of_stock,
+  .rml-pbi-status--out_of_stock {
+    background-color: var(--adm-red-soft);
+    color: var(--adm-red-text);
+    border-color: var(--adm-red-border);
+  }
   .rml-pbi-status--restock {
-    color: #C83227;
+    background-color: var(--adm-amber-soft);
+    color: var(--adm-amber);
+    border-color: var(--adm-amber-border);
   }
   .rml-pbi-status--overstock {
-    color: #64748B;
+    background-color: var(--adm-surface-muted);
+    color: var(--adm-gray);
+    border-color: var(--adm-border-strong);
   }
   .rml-pbi-status--sufficient {
-    color: #142235;
+    background-color: var(--adm-green-soft);
+    color: var(--adm-green);
+    border-color: var(--adm-green-border);
   }
   .rml-pbi-pager {
     align-items: center;
-    border-top: 1px solid #DCE2E9;
+    border-top: 1px solid var(--adm-border);
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     justify-content: space-between;
     margin-top: 0.65rem;
-    padding-top: 0.65rem;
+    padding-top: 0.75rem;
   }
   .rml-pbi-page-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 4px;
   }
   .rml-pbi-page-btn {
-    background: #FFFFFF;
-    border: 1px solid #DCE2E9;
-    border-radius: 4px;
-    color: #26364A;
-    font-size: 0.76rem;
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-sm);
+    color: var(--adm-slate);
+    font-size: 0.775rem;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: 4px 10px;
     text-decoration: none;
   }
   .rml-pbi-page-btn:hover {
-    background: #F1F3F6;
-    color: #142235;
+    background: var(--adm-surface-alt);
+    border-color: var(--adm-border-strong);
+    color: var(--adm-navy);
   }
   .rml-pbi-page-btn.active {
-    background: #142235;
-    border-color: #142235;
+    background: var(--adm-blue);
+    border-color: var(--adm-blue);
     color: #FFFFFF;
   }
   .rml-pbi-page-btn.disabled {
@@ -442,6 +473,19 @@
     font-size: 0.82rem;
     padding: 1.25rem 0.75rem;
     text-align: center;
+  }
+  .rml-pbi-stock-body {
+    transition: opacity 0.14s ease;
+  }
+  .rml-pbi-stock-body.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  .rml-pbi-loading-note {
+    color: #26364A;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-left: 0.5rem;
   }
 
   /* Recommendations & Confidence Footer */
@@ -495,9 +539,10 @@
 <div class="rml-pbi-wrap">
 
   <!-- 1. Forecast Page Title and Period/Category Filters -->
-  <header class="rml-pbi-topbar">
+  <header class="rml-adm-header rml-adm-header--compact">
     <div>
-      <h1 class="rml-pbi-title">Admin Dashboard</h1>
+      <div class="rml-adm-kicker">Ops Console &middot; Forecast Overview</div>
+      <h1 class="rml-adm-title">Admin Dashboard</h1>
     </div>
 
     <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-filters m-0" id="dashboardFilterForm">
@@ -713,26 +758,33 @@
   </section>
 
   <!-- 5. Product Stock Details Table (Single Product Inventory Table) -->
-  <section class="rml-pbi-panel mb-3" aria-label="Product Stock Details">
+  <section class="rml-pbi-panel mb-3"
+           id="stockDetailsSection"
+           data-endpoint="{{ url_for('main.admin_dashboard_stock_details') }}"
+           data-dashboard-url="{{ url_for('main.admin_dashboard') }}"
+           aria-label="Product Stock Details">
     <div class="rml-pbi-panel-head">
       <div>
         <h2 class="rml-pbi-panel-title">Product Stock Details</h2>
         <div class="rml-pbi-panel-meta">
-          {% if table_pagination.total_rows > 0 %}
-            Showing {{ table_pagination.start_num }}&ndash;{{ table_pagination.end_num }} of {{ table_pagination.total_rows }} products
-          {% else %}
-            0 matching products
-          {% endif %}
+          <span id="stockDetailsCount">
+            {%- if table_pagination.total_rows > 0 -%}
+              Showing {{ table_pagination.start_num }}&ndash;{{ table_pagination.end_num }} of {{ table_pagination.total_rows }} products
+            {%- else -%}
+              0 matching products
+            {%- endif -%}
+          </span>
+          <span id="stockDetailsLoading" class="rml-pbi-loading-note" hidden>Updating...</span>
         </div>
       </div>
 
-      <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-table-tools m-0">
+      <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-table-tools m-0" id="stockDetailsFilterForm">
         <input type="hidden" name="horizon" value="{{ filters.horizon }}">
         <input type="hidden" name="category_id" value="{{ filters.category_id }}">
         <input type="hidden" name="start_date" value="{{ filters.start_date }}">
         <input type="hidden" name="end_date" value="{{ filters.end_date }}">
-        <input type="search" name="q" value="{{ filters.q }}" class="rml-pbi-input" placeholder="Search product..." aria-label="Search product">
-        <select name="status" class="rml-pbi-select" style="min-width: 150px;" aria-label="Filter by stock status" onchange="this.form.submit()">
+        <input type="search" name="q" id="stockDetailsSearchInput" value="{{ filters.q }}" class="rml-pbi-input" placeholder="Search product..." aria-label="Search product">
+        <select name="status" id="stockDetailsStatusSelect" class="rml-pbi-select" style="min-width: 150px;" aria-label="Filter by stock status">
           <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Statuses</option>
           <option value="attention" {% if filters.status == 'attention' %}selected{% endif %}>Attention Required</option>
           <option value="out_of_stock" {% if filters.status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
@@ -740,70 +792,78 @@
           <option value="overstock" {% if filters.status == 'overstock' %}selected{% endif %}>Overstock Risk</option>
           <option value="sufficient" {% if filters.status == 'sufficient' %}selected{% endif %}>Sufficient Stock</option>
         </select>
-        <button type="submit" class="rml-pbi-btn-apply">Search</button>
+        <button type="submit" class="rml-pbi-btn-apply" id="stockDetailsSearchBtn">Search</button>
       </form>
     </div>
 
-    {% if table_pagination.rows %}
-      <div class="table-responsive">
-        <table class="table rml-pbi-table align-middle">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>Category</th>
-              <th class="text-end">Available Stock</th>
-              <th class="text-end">Expected Need</th>
-              <th class="text-end">Stock Difference</th>
-              <th>Stock Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in table_pagination.rows %}
+    <div id="stockDetailsBody" class="rml-pbi-stock-body">
+      {% if table_pagination.rows %}
+        <div class="table-responsive">
+          <table class="table rml-pbi-table align-middle">
+            <thead>
               <tr>
-                <td class="fw-semibold" style="color: #142235;">{{ row.name }}</td>
-                <td class="text-muted">{{ row.category_name }}</td>
-                <td class="text-end text-nowrap">{{ "{:,}".format(row.stock_quantity) }} {{ row.available_unit }}</td>
-                <td class="text-end text-nowrap fw-semibold">{{ "{:,}".format(row.projected_demand) }} {{ row.expected_unit }}</td>
-                <td class="text-end text-nowrap fw-semibold {% if row.stock_difference < 0 %}text-rml{% elif row.stock_difference == 0 %}text-muted{% endif %}">
-                  {% if row.stock_difference == 0 %}
-                    0 {{ row.diff_unit }}
-                  {% else %}
-                    {{ "{:+,}".format(row.stock_difference) }} {{ row.diff_unit }}
-                  {% endif %}
-                </td>
-                <td>
-                  <span class="rml-pbi-status rml-pbi-status--{{ row.display_tone }}">{{ row.display_status }}</span>
-                </td>
+                <th>Product</th>
+                <th>Category</th>
+                <th class="text-end">Available Stock</th>
+                <th class="text-end">Expected Need</th>
+                <th class="text-end">Stock Difference</th>
+                <th>Stock Status</th>
               </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {% for row in table_pagination.rows %}
+                <tr>
+                  <td class="fw-semibold" style="color: #142235;">{{ row.name }}</td>
+                  <td class="text-muted">{{ row.category_name }}</td>
+                  <td class="text-end text-nowrap">{{ "{:,}".format(row.stock_quantity) }} {{ row.available_unit }}</td>
+                  <td class="text-end text-nowrap fw-semibold">{{ "{:,}".format(row.projected_demand) }} {{ row.expected_unit }}</td>
+                  <td class="text-end text-nowrap fw-semibold {% if row.stock_difference < 0 %}text-rml{% elif row.stock_difference == 0 %}text-muted{% endif %}">
+                    {% if row.stock_difference == 0 %}
+                      0 {{ row.diff_unit }}
+                    {% else %}
+                      {{ "{:+,}".format(row.stock_difference) }} {{ row.diff_unit }}
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="rml-pbi-status rml-pbi-status--{{ row.display_tone }}">{{ row.display_status }}</span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
 
-      {% if table_pagination.total_pages > 1 %}
-        <nav class="rml-pbi-pager" aria-label="Product Stock Details Pagination">
-          <span class="rml-pbi-panel-meta">Page {{ table_pagination.page }} of {{ table_pagination.total_pages }}</span>
-          <div class="rml-pbi-page-links">
-            <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page - 1) }}"
-               class="rml-pbi-page-btn {% if not table_pagination.has_prev %}disabled{% endif %}">
-              Prev
-            </a>
-            {% for p_num in table_pagination.pages %}
-              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=p_num) }}"
-                 class="rml-pbi-page-btn {% if p_num == table_pagination.page %}active{% endif %}">
-                {{ p_num }}
+        {% if table_pagination.total_pages > 1 %}
+          <nav class="rml-pbi-pager" aria-label="Product Stock Details Pagination">
+            <span class="rml-pbi-panel-meta">Page {{ table_pagination.page }} of {{ table_pagination.total_pages }}</span>
+            <div class="rml-pbi-page-links">
+              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page - 1) }}"
+                 data-page="{{ table_pagination.page - 1 }}"
+                 class="rml-pbi-page-btn {% if not table_pagination.has_prev %}disabled{% endif %}"
+                 {% if not table_pagination.has_prev %}aria-disabled="true"{% endif %}>
+                Prev
               </a>
-            {% endfor %}
-            <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page + 1) }}"
-               class="rml-pbi-page-btn {% if not table_pagination.has_next %}disabled{% endif %}">
-              Next
-            </a>
-          </div>
-        </nav>
+              {% for p_num in table_pagination.pages %}
+                <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=p_num) }}"
+                   data-page="{{ p_num }}"
+                   class="rml-pbi-page-btn {% if p_num == table_pagination.page %}active{% endif %}"
+                   {% if p_num == table_pagination.page %}aria-current="page"{% endif %}>
+                  {{ p_num }}
+                </a>
+              {% endfor %}
+              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page + 1) }}"
+                 data-page="{{ table_pagination.page + 1 }}"
+                 class="rml-pbi-page-btn {% if not table_pagination.has_next %}disabled{% endif %}"
+                 {% if not table_pagination.has_next %}aria-disabled="true"{% endif %}>
+                Next
+              </a>
+            </div>
+          </nav>
+        {% endif %}
+      {% else %}
+        <div class="rml-pbi-empty">No products match the selected filters.</div>
       {% endif %}
-    {% else %}
-      <div class="rml-pbi-empty">No products match the selected filters.</div>
-    {% endif %}
+    </div>
   </section>
 
   <!-- 6. Business Recommendations and Forecast Data Confidence -->
@@ -894,6 +954,327 @@
 
   bindStageTooltips('forecastChartStage', 'forecastChartTooltip', '.rml-fc-point');
   bindStageTooltips('movementChartStage', 'movementChartTooltip', '.rml-move-day');
+
+  // Async Fetch Pagination, Search & Status Filter for Product Stock Details
+  var stockSection = document.getElementById('stockDetailsSection');
+  var stockBody = document.getElementById('stockDetailsBody');
+  var stockCountEl = document.getElementById('stockDetailsCount');
+  var stockLoadingEl = document.getElementById('stockDetailsLoading');
+  var stockFilterForm = document.getElementById('stockDetailsFilterForm');
+  var stockSearchInput = document.getElementById('stockDetailsSearchInput');
+  var stockStatusSelect = document.getElementById('stockDetailsStatusSelect');
+  var topFilterForm = document.getElementById('dashboardFilterForm');
+
+  if (stockSection && stockBody && stockCountEl && stockFilterForm) {
+    var endpointUrl = stockSection.getAttribute('data-endpoint');
+    var dashboardUrl = stockSection.getAttribute('data-dashboard-url') || window.location.pathname;
+    var activeAbort = null;
+    var requestSeq = 0;
+
+    function fmtNum(val) {
+      return Number(val || 0).toLocaleString('en-US');
+    }
+
+    function buildQueryParams(overrides) {
+      var fd = new FormData(stockFilterForm);
+      var params = new URLSearchParams();
+      ['horizon', 'category_id', 'start_date', 'end_date', 'q', 'status'].forEach(function (key) {
+        var v = (overrides && Object.prototype.hasOwnProperty.call(overrides, key))
+          ? overrides[key]
+          : (fd.get(key) || '');
+        v = String(v).trim();
+        if (v !== '' && !(key === 'status' && v === 'all')) {
+          params.set(key, v);
+        }
+      });
+      var pageVal = (overrides && overrides.page) ? parseInt(overrides.page, 10) : 1;
+      if (!isFinite(pageVal) || pageVal < 1) pageVal = 1;
+      params.set('page', String(pageVal));
+      return params;
+    }
+
+    function buildDashboardUrl(filtersObj, pageNum) {
+      var p = new URLSearchParams();
+      if (filtersObj.horizon && Number(filtersObj.horizon) !== 30) {
+        p.set('horizon', String(filtersObj.horizon));
+      } else if (filtersObj.horizon) {
+        p.set('horizon', String(filtersObj.horizon));
+      }
+      if (filtersObj.category_id) p.set('category_id', String(filtersObj.category_id));
+      if (filtersObj.start_date) p.set('start_date', String(filtersObj.start_date));
+      if (filtersObj.end_date) p.set('end_date', String(filtersObj.end_date));
+      if (filtersObj.q) p.set('q', String(filtersObj.q));
+      if (filtersObj.status && filtersObj.status !== 'all') p.set('status', String(filtersObj.status));
+      if (pageNum && pageNum > 1) p.set('page', String(pageNum));
+      var qs = p.toString();
+      return qs ? (dashboardUrl + '?' + qs) : dashboardUrl;
+    }
+
+    function syncTopFilters(filtersObj) {
+      if (topFilterForm) {
+        ['q', 'status'].forEach(function (name) {
+          var existing = topFilterForm.querySelector('input[name="' + name + '"]');
+          var val = filtersObj[name] || '';
+          var shouldKeep = name === 'q' ? Boolean(val) : (Boolean(val) && val !== 'all');
+          if (shouldKeep) {
+            if (!existing) {
+              existing = document.createElement('input');
+              existing.type = 'hidden';
+              existing.name = name;
+              topFilterForm.appendChild(existing);
+            }
+            existing.value = val;
+          } else if (existing) {
+            existing.remove();
+          }
+        });
+      }
+      document.querySelectorAll('.rml-pbi-pill').forEach(function (pill) {
+        try {
+          var u = new URL(pill.href, window.location.origin);
+          if (filtersObj.q) u.searchParams.set('q', filtersObj.q);
+          else u.searchParams.delete('q');
+          if (filtersObj.status && filtersObj.status !== 'all') u.searchParams.set('status', filtersObj.status);
+          else u.searchParams.delete('status');
+          pill.href = u.pathname + u.search;
+        } catch (err) {
+          // Keep original link if URL parsing fails
+        }
+      });
+    }
+
+    function renderStockDetails(data) {
+      var pg = data.pagination;
+      var filtersObj = data.filters || {};
+      var rows = data.rows || [];
+
+      if (pg.total_rows > 0) {
+        stockCountEl.textContent = 'Showing ' + pg.start_num + '\u2013' + pg.end_num + ' of ' + pg.total_rows + ' products';
+      } else {
+        stockCountEl.textContent = '0 matching products';
+      }
+
+      if (stockSearchInput && typeof filtersObj.q === 'string') {
+        stockSearchInput.value = filtersObj.q;
+      }
+      if (stockStatusSelect && filtersObj.status) {
+        stockStatusSelect.value = filtersObj.status;
+      }
+      syncTopFilters(filtersObj);
+
+      stockBody.textContent = '';
+
+      if (!rows.length) {
+        var emptyDiv = document.createElement('div');
+        emptyDiv.className = 'rml-pbi-empty';
+        emptyDiv.textContent = 'No products match the selected filters.';
+        stockBody.appendChild(emptyDiv);
+        return;
+      }
+
+      var wrap = document.createElement('div');
+      wrap.className = 'table-responsive';
+
+      var table = document.createElement('table');
+      table.className = 'table rml-pbi-table align-middle';
+
+      var thead = document.createElement('thead');
+      var headRow = document.createElement('tr');
+      [
+        { label: 'Product', cls: '' },
+        { label: 'Category', cls: '' },
+        { label: 'Available Stock', cls: 'text-end' },
+        { label: 'Expected Need', cls: 'text-end' },
+        { label: 'Stock Difference', cls: 'text-end' },
+        { label: 'Stock Status', cls: '' }
+      ].forEach(function (col) {
+        var th = document.createElement('th');
+        if (col.cls) th.className = col.cls;
+        th.textContent = col.label;
+        headRow.appendChild(th);
+      });
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      var tbody = document.createElement('tbody');
+      rows.forEach(function (row) {
+        var tr = document.createElement('tr');
+
+        var tdName = document.createElement('td');
+        tdName.className = 'fw-semibold';
+        tdName.style.color = '#142235';
+        tdName.textContent = row.name;
+        tr.appendChild(tdName);
+
+        var tdCat = document.createElement('td');
+        tdCat.className = 'text-muted';
+        tdCat.textContent = row.category_name;
+        tr.appendChild(tdCat);
+
+        var tdAvail = document.createElement('td');
+        tdAvail.className = 'text-end text-nowrap';
+        tdAvail.textContent = fmtNum(row.stock_quantity) + ' ' + row.available_unit;
+        tr.appendChild(tdAvail);
+
+        var tdExp = document.createElement('td');
+        tdExp.className = 'text-end text-nowrap fw-semibold';
+        tdExp.textContent = fmtNum(row.projected_demand) + ' ' + row.expected_unit;
+        tr.appendChild(tdExp);
+
+        var tdDiff = document.createElement('td');
+        var diff = Number(row.stock_difference || 0);
+        tdDiff.className = 'text-end text-nowrap fw-semibold' +
+          (diff < 0 ? ' text-rml' : (diff === 0 ? ' text-muted' : ''));
+        if (diff === 0) {
+          tdDiff.textContent = '0 ' + row.diff_unit;
+        } else {
+          tdDiff.textContent = (diff > 0 ? '+' : '-') + fmtNum(Math.abs(diff)) + ' ' + row.diff_unit;
+        }
+        tr.appendChild(tdDiff);
+
+        var tdStatus = document.createElement('td');
+        var badge = document.createElement('span');
+        badge.className = 'rml-pbi-status rml-pbi-status--' + row.display_tone;
+        badge.textContent = row.display_status;
+        tdStatus.appendChild(badge);
+        tr.appendChild(tdStatus);
+
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      stockBody.appendChild(wrap);
+
+      if (pg.total_pages > 1) {
+        var nav = document.createElement('nav');
+        nav.className = 'rml-pbi-pager';
+        nav.setAttribute('aria-label', 'Product Stock Details Pagination');
+
+        var pageMeta = document.createElement('span');
+        pageMeta.className = 'rml-pbi-panel-meta';
+        pageMeta.textContent = 'Page ' + pg.page + ' of ' + pg.total_pages;
+        nav.appendChild(pageMeta);
+
+        var linksWrap = document.createElement('div');
+        linksWrap.className = 'rml-pbi-page-links';
+
+        function createPageBtn(label, pageTarget, isActive, isDisabled) {
+          var a = document.createElement('a');
+          a.href = buildDashboardUrl(filtersObj, pageTarget);
+          a.setAttribute('data-page', String(pageTarget));
+          a.className = 'rml-pbi-page-btn' + (isActive ? ' active' : '') + (isDisabled ? ' disabled' : '');
+          if (isActive) a.setAttribute('aria-current', 'page');
+          if (isDisabled) a.setAttribute('aria-disabled', 'true');
+          a.textContent = label;
+          return a;
+        }
+
+        linksWrap.appendChild(createPageBtn('Prev', pg.page - 1, false, !pg.has_prev));
+        (pg.pages || []).forEach(function (pNum) {
+          linksWrap.appendChild(createPageBtn(String(pNum), pNum, pNum === pg.page, false));
+        });
+        linksWrap.appendChild(createPageBtn('Next', pg.page + 1, false, !pg.has_next));
+
+        nav.appendChild(linksWrap);
+        stockBody.appendChild(nav);
+      }
+    }
+
+    function setLoading(isLoading) {
+      stockBody.classList.toggle('is-loading', isLoading);
+      stockBody.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+      if (stockLoadingEl) stockLoadingEl.hidden = !isLoading;
+    }
+
+    function loadStockDetails(params, pushHistory) {
+      var seq = ++requestSeq;
+      if (activeAbort) {
+        try { activeAbort.abort(); } catch (err) {}
+      }
+      activeAbort = window.AbortController ? new AbortController() : null;
+      var targetDashUrl = dashboardUrl + '?' + params.toString();
+
+      setLoading(true);
+      var fetchOpts = {
+        method: 'GET',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' }
+      };
+      if (activeAbort) fetchOpts.signal = activeAbort.signal;
+
+      fetch(endpointUrl + '?' + params.toString(), fetchOpts)
+        .then(function (resp) {
+          var ct = resp.headers.get('content-type') || '';
+          if (!resp.ok || ct.indexOf('application/json') === -1) {
+            throw new Error('non-json');
+          }
+          return resp.json();
+        })
+        .then(function (data) {
+          if (seq !== requestSeq) return;
+          if (!data || !data.ok) {
+            window.location.href = targetDashUrl;
+            return;
+          }
+          renderStockDetails(data);
+          if (pushHistory && window.history && window.history.pushState) {
+            var cleanUrl = buildDashboardUrl(data.filters || {}, data.pagination ? data.pagination.page : 1);
+            window.history.pushState({ rmlStockAsync: true }, '', cleanUrl);
+          }
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          if (seq !== requestSeq) return;
+          window.location.href = targetDashUrl;
+        })
+        .finally(function () {
+          if (seq === requestSeq) {
+            setLoading(false);
+          }
+        });
+    }
+
+    // Single delegated listener on #stockDetailsBody prevents duplicate listeners after re-renders
+    stockBody.addEventListener('click', function (e) {
+      var btn = e.target.closest('.rml-pbi-page-btn[data-page]');
+      if (!btn) return;
+      if (btn.classList.contains('disabled') || btn.classList.contains('active')) {
+        e.preventDefault();
+        return;
+      }
+      var targetPage = parseInt(btn.getAttribute('data-page'), 10);
+      if (!isFinite(targetPage) || targetPage < 1) return;
+      e.preventDefault();
+      var params = buildQueryParams({ page: targetPage });
+      loadStockDetails(params, true);
+    });
+
+    stockFilterForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var params = buildQueryParams({ page: 1 });
+      loadStockDetails(params, true);
+    });
+
+    if (stockStatusSelect) {
+      stockStatusSelect.addEventListener('change', function () {
+        var params = buildQueryParams({ page: 1 });
+        loadStockDetails(params, true);
+      });
+    }
+
+    window.addEventListener('popstate', function () {
+      var urlParams = new URLSearchParams(window.location.search);
+      var synced = buildQueryParams({
+        horizon: urlParams.get('horizon') || stockFilterForm.querySelector('input[name="horizon"]').value || '30',
+        category_id: urlParams.get('category_id') || '',
+        start_date: urlParams.get('start_date') || '',
+        end_date: urlParams.get('end_date') || '',
+        q: urlParams.get('q') || '',
+        status: urlParams.get('status') || 'all',
+        page: urlParams.get('page') || '1'
+      });
+      loadStockDetails(synced, false);
+    });
+  }
 })();
 </script>
 {% endblock %}

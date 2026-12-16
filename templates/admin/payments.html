@@ -3,84 +3,28 @@
 
 {% block content %}
 <style>
-  .rml-pay-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
-  }
-  .rml-pay-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.9rem;
-  }
-  .rml-pay-icon-badge {
-    width: 46px;
-    height: 46px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #0b1e3d 0%, #1d4ed8 100%);
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.25rem;
-    box-shadow: 0 6px 16px rgba(29, 78, 216, 0.18);
-    flex-shrink: 0;
-  }
-  .rml-pay-tabs {
-    display: inline-flex;
-    gap: 0.4rem;
-    background: #f1f5f9;
-    padding: 0.32rem;
-    border-radius: 12px;
-    border: 1px solid #e2e8f0;
-    margin-bottom: 1.5rem;
-  }
-  .rml-pay-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.52rem 1.05rem;
-    border-radius: 9px;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: #475569;
-    text-decoration: none;
-    transition: all 0.15s ease;
-  }
-  .rml-pay-tab:hover {
-    color: #0b1e3d;
-    background: rgba(255, 255, 255, 0.65);
-  }
-  .rml-pay-tab.active {
-    background: #ffffff;
-    color: #0b1e3d;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-  }
   .rml-settings-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
-    padding: 1.4rem 1.5rem;
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-lg);
+    box-shadow: var(--adm-shadow-sm);
+    padding: 1.25rem 1.4rem;
   }
   .rml-settings-card-header {
     display: flex;
     align-items: flex-start;
     gap: 0.85rem;
-    margin-bottom: 1.15rem;
-    padding-bottom: 0.9rem;
-    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 1.05rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--adm-row-border);
   }
   .rml-settings-card-icon {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #dbeafe;
+    border-radius: var(--adm-radius-md);
+    background: var(--adm-blue-soft);
+    color: var(--adm-blue-hover);
+    border: 1px solid var(--adm-blue-border);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -93,7 +37,7 @@
     align-items: center;
     gap: 1rem;
     padding: 0.85rem 0;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--adm-row-border);
   }
   .rml-policy-row:last-of-type {
     border-bottom: none;
@@ -104,15 +48,15 @@
     cursor: pointer;
   }
   .rml-policy-switch .form-check-input:checked {
-    background-color: #1d4ed8;
-    border-color: #1d4ed8;
+    background-color: var(--adm-blue);
+    border-color: var(--adm-blue);
   }
   .rml-qr-preview-box {
     width: 148px;
     height: 148px;
-    border: 1.5px dashed #cbd5e1;
-    border-radius: 12px;
-    background: #f8fafc;
+    border: 1.5px dashed var(--adm-border-strong);
+    border-radius: var(--adm-radius-lg);
+    background: var(--adm-surface-alt);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -126,102 +70,79 @@
     object-fit: contain;
     border-radius: 6px;
   }
-  .rml-method-badge-enabled {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-    font-weight: 600;
-    font-size: 0.75rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-  }
-  .rml-method-badge-disabled {
-    background: #f1f5f9;
-    color: #64748b;
-    border: 1px solid #cbd5e1;
-    font-weight: 600;
-    font-size: 0.75rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-  }
 </style>
 
-<div class="rml-pay-header">
-  <div class="rml-pay-title-wrap">
-    <div class="rml-pay-icon-badge">
-      <i class="bi bi-credit-card-2-front-fill"></i>
-    </div>
-    <div>
-      <div class="text-muted small fw-semibold">Admin Panel &middot; Payment Management</div>
-      <h2 class="fw-bold mb-0" style="color:#0b1e3d;">Payment Management</h2>
-      <p class="text-muted small mb-0">Verify customer payment transactions and configure payment policies, GCash details, QR code, and accepted methods.</p>
+<div class="rml-adm-page">
+  <div class="rml-adm-header">
+    <div class="rml-adm-header-main">
+      <div class="rml-adm-header-icon">
+        <i class="bi bi-credit-card-2-front-fill"></i>
+      </div>
+      <div>
+        <div class="rml-adm-kicker">Ops Console &middot; Payments</div>
+        <h1 class="rml-adm-title">Payment Management</h1>
+        <p class="rml-adm-subtitle">Verify customer payment transactions and configure payment policies, GCash details, QR code, and accepted methods.</p>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- Top-Level Payment Management Tabs -->
-<div class="rml-pay-tabs" role="tablist" aria-label="Payment Management Sections">
-  <a href="{{ url_for('main.admin_payments', section='transactions', tab=tab) }}"
-     class="rml-pay-tab {% if section != 'settings' %}active{% endif %}">
-    <i class="bi bi-receipt-cutoff"></i>
-    <span>Payment Transactions</span>
-    {% if counts.awaiting > 0 %}
-      <span class="badge rounded-pill bg-danger">{{ counts.awaiting }}</span>
-    {% endif %}
-  </a>
-  <a href="{{ url_for('main.admin_payments', section='settings') }}"
-     class="rml-pay-tab {% if section == 'settings' %}active{% endif %}">
-    <i class="bi bi-sliders"></i>
-    <span>Payment Settings</span>
-  </a>
-</div>
+  <!-- Top-Level Payment Management Tabs -->
+  <div class="rml-adm-tabs" role="tablist" aria-label="Payment Management Sections">
+    <a href="{{ url_for('main.admin_payments', section='transactions', tab=tab) }}"
+       class="rml-adm-tab {% if section != 'settings' %}active{% endif %}">
+      <i class="bi bi-receipt-cutoff"></i>
+      <span>Payment Transactions</span>
+      {% if counts.awaiting > 0 %}
+        <span class="rml-adm-badge rml-adm-badge-red">{{ counts.awaiting }}</span>
+      {% endif %}
+    </a>
+    <a href="{{ url_for('main.admin_payments', section='settings') }}"
+       class="rml-adm-tab {% if section == 'settings' %}active{% endif %}">
+      <i class="bi bi-sliders"></i>
+      <span>Payment Settings</span>
+    </a>
+  </div>
 
-{% if section != 'settings' %}
-<!-- Workflow Tabs -->
-<ul class="nav nav-pills mb-3 flex-wrap gap-1">
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'awaiting' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='awaiting') }}">
-      Awaiting Verification ({{ counts.awaiting }})
+  {% if section != 'settings' %}
+  <!-- Workflow Tabs -->
+  <div class="rml-adm-pill-bar" role="tablist" aria-label="Payment filter views">
+    <a class="rml-adm-pill-tab {% if tab == 'awaiting' %}active{% endif %}" href="{{ url_for('main.admin_payments', tab='awaiting') }}">
+      <i class="bi bi-clock-history"></i>Awaiting Verification ({{ counts.awaiting }})
     </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'cod_due' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='cod_due') }}">
-      COD Pending Collection ({{ counts.cod_due }})
+    <a class="rml-adm-pill-tab {% if tab == 'cod_due' %}active{% endif %}" href="{{ url_for('main.admin_payments', tab='cod_due') }}">
+      <i class="bi bi-cash-coin"></i>COD Pending Collection ({{ counts.cod_due }})
     </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'verified' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='verified') }}">
-      Verified / Paid ({{ counts.verified }})
+    <a class="rml-adm-pill-tab {% if tab == 'verified' %}active{% endif %}" href="{{ url_for('main.admin_payments', tab='verified') }}">
+      <i class="bi bi-check-circle-fill"></i>Verified / Paid ({{ counts.verified }})
     </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'rejected' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='rejected') }}">
-      Rejected / Refunded ({{ counts.rejected }})
+    <a class="rml-adm-pill-tab {% if tab == 'rejected' %}active{% endif %}" href="{{ url_for('main.admin_payments', tab='rejected') }}">
+      <i class="bi bi-x-circle"></i>Rejected / Refunded ({{ counts.rejected }})
     </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link {% if tab == 'all' %}active btn-rml{% else %}text-dark bg-white border{% endif %}" href="{{ url_for('main.admin_payments', tab='all') }}">
-      All Records ({{ counts.all }})
+    <a class="rml-adm-pill-tab {% if tab == 'all' %}active{% endif %}" href="{{ url_for('main.admin_payments', tab='all') }}">
+      <i class="bi bi-list-ul"></i>All Records ({{ counts.all }})
     </a>
-  </li>
-</ul>
+  </div>
 
-<!-- Payments Verification Table -->
-<div class="card border-0 shadow-sm mb-4 overflow-hidden">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Order</th>
-          <th>Customer &amp; Site</th>
-          <th>Method</th>
-          <th>Amount</th>
-          <th>Assigned Driver</th>
-          <th>Payment Status &amp; Collection</th>
-          <th>Delivery Status</th>
-          <th class="text-end">Actions</th>
-        </tr>
-      </thead>
+  <!-- Payments Verification Table -->
+  <div class="rml-adm-table-card mb-4">
+    <div class="rml-adm-table-head">
+      <h2 class="rml-adm-section-title">Payment Records</h2>
+      <span class="rml-adm-table-meta">Showing {{ payments|length }} record{% if payments|length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table rml-adm-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer &amp; Site</th>
+            <th>Method</th>
+            <th class="text-end">Amount</th>
+            <th>Assigned Driver</th>
+            <th>Payment Status &amp; Collection</th>
+            <th>Delivery Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
       <tbody>
         {% for p in payments %}
         <tr>
@@ -241,17 +162,17 @@
           </td>
           <td>
             {% if p.method == 'cash' %}
-              <span class="badge text-bg-light border"><i class="bi bi-cash me-1 text-success"></i> Cash on Delivery</span>
+              <span class="rml-adm-badge rml-adm-badge-neutral"><i class="bi bi-cash text-success"></i> Cash on Delivery</span>
             {% elif p.method == 'qr' %}
-              <span class="badge text-bg-primary border"><i class="bi bi-qr-code me-1"></i> Online QR</span>
+              <span class="rml-adm-badge rml-adm-badge-blue"><i class="bi bi-qr-code"></i> Online QR</span>
             {% else %}
-              <span class="badge text-bg-secondary text-uppercase">{{ p.method }}</span>
+              <span class="rml-adm-badge rml-adm-badge-neutral text-uppercase">{{ p.method }}</span>
             {% endif %}
             {% if p.reference_number %}
               <div class="smaller text-muted mt-1">Ref: <code>{{ p.reference_number }}</code></div>
             {% endif %}
           </td>
-          <td class="fw-bold fs-6 text-dark">&#8369;{{ "{:,.2f}".format(p.amount) }}</td>
+          <td class="text-end fw-bold text-dark rml-adm-num">&#8369;{{ "{:,.2f}".format(p.amount) }}</td>
           <td>
             {% if p.assigned_driver_name %}
               <div class="fw-semibold small text-dark"><i class="bi bi-person-badge text-primary me-1"></i>{{ p.assigned_driver_name }}</div>
@@ -259,15 +180,15 @@
                 <small class="text-muted">{{ p.truck_code }} ({{ p.plate_number or 'Plate N/A' }})</small>
               {% endif %}
             {% else %}
-              <span class="badge text-bg-light border text-muted smaller">
-                <i class="bi bi-person-x me-1"></i> Not Assigned
+              <span class="rml-adm-badge rml-adm-badge-neutral">
+                <i class="bi bi-person-x"></i> Not Assigned
               </span>
             {% endif %}
           </td>
           <td>
             {% if p.method == 'cash' %}
               {% if p.payment_status == 'paid' %}
-                <span class="badge badge-instock"><i class="bi bi-check-circle-fill me-1"></i> Paid (Collected)</span>
+                <span class="rml-adm-badge rml-adm-badge-green"><i class="bi bi-check-circle-fill"></i> Paid (Collected)</span>
                 <div class="smaller text-success fw-semibold mt-1">
                   <i class="bi bi-person-check me-1"></i>{{ p.collected_by_driver_name or p.verified_by_name or 'Assigned Driver' }}
                 </div>
@@ -275,22 +196,22 @@
                   <i class="bi bi-clock-history me-1"></i>{{ p.collected_at or p.paid_at }}
                 </div>
               {% elif p.payment_status == 'payment_due' %}
-                <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i> Pending Collection</span>
+                <span class="rml-adm-badge rml-adm-badge-amber"><i class="bi bi-hourglass-split"></i> COD &ndash; Pending Collection</span>
                 <div class="smaller text-muted mt-1"><i class="bi bi-truck me-1"></i>Due to driver upon delivery</div>
               {% elif p.payment_status in ('pending', 'pending_verification') %}
-                <span class="badge badge-check"><i class="bi bi-clock me-1"></i> Awaiting Approval</span>
+                <span class="rml-adm-badge rml-adm-badge-amber"><i class="bi bi-clock"></i> Awaiting Approval</span>
                 <div class="smaller text-muted mt-1">COD arrangement submitted</div>
               {% elif p.payment_status == 'refunded' %}
-                <span class="badge bg-info text-dark"><i class="bi bi-arrow-return-left me-1"></i> Refunded</span>
+                <span class="rml-adm-badge rml-adm-badge-blue"><i class="bi bi-arrow-return-left"></i> Refunded</span>
               {% elif p.payment_status == 'failed' %}
-                <span class="badge bg-secondary">Voided / Cancelled</span>
+                <span class="rml-adm-badge rml-adm-badge-neutral">Voided / Cancelled</span>
               {% else %}
-                <span class="badge text-bg-light border text-muted">{{ p.payment_status|title }}</span>
+                <span class="rml-adm-badge rml-adm-badge-neutral">{{ p.payment_status|title }}</span>
               {% endif %}
             {% else %}
               <!-- Online QR Payment -->
               {% if p.payment_status in ('verified', 'paid') %}
-                <span class="badge badge-instock"><i class="bi bi-check-circle-fill me-1"></i> Paid / Verified</span>
+                <span class="rml-adm-badge rml-adm-badge-green"><i class="bi bi-check-circle-fill"></i> Paid / Verified</span>
                 {% if p.verified_by_name %}
                   <div class="smaller text-muted mt-1"><i class="bi bi-shield-check me-1"></i>By {{ p.verified_by_name }}</div>
                 {% endif %}
@@ -298,66 +219,66 @@
                   <div class="smaller text-muted">{{ p.paid_at }}</div>
                 {% endif %}
               {% elif p.payment_status in ('pending', 'pending_verification') %}
-                <span class="badge badge-check"><i class="bi bi-clock-history me-1"></i> Awaiting Verification</span>
+                <span class="rml-adm-badge rml-adm-badge-amber"><i class="bi bi-clock-history"></i> Awaiting Verification</span>
                 {% if p.payer_name %}
                   <div class="smaller text-muted">Payer: {{ p.payer_name }}</div>
                 {% endif %}
               {% elif p.payment_status == 'rejected' %}
-                <span class="badge badge-danger">Payment Rejected</span>
+                <span class="rml-adm-badge rml-adm-badge-red"><i class="bi bi-x-circle-fill"></i> Payment Rejected</span>
                 {% if p.rejection_reason %}
                   <div class="smaller text-danger mt-1">{{ p.rejection_reason }}</div>
                 {% endif %}
               {% elif p.payment_status == 'refunded' %}
-                <span class="badge bg-info text-dark"><i class="bi bi-arrow-return-left me-1"></i> Refunded</span>
+                <span class="rml-adm-badge rml-adm-badge-blue"><i class="bi bi-arrow-return-left"></i> Refunded</span>
               {% elif p.payment_status == 'failed' %}
-                <span class="badge bg-secondary">Voided / Cancelled</span>
+                <span class="rml-adm-badge rml-adm-badge-neutral">Voided / Cancelled</span>
               {% else %}
-                <span class="badge text-bg-light border text-muted">{{ p.payment_status|title }}</span>
+                <span class="rml-adm-badge rml-adm-badge-neutral">{{ p.payment_status|title }}</span>
               {% endif %}
             {% endif %}
           </td>
           <td>
             {% set d_status = p.delivery_status or p.order_status %}
-            <span class="badge {% if d_status in ('delivered', 'ready_for_dispatch') %}badge-instock{% elif d_status in ('cancelled', 'payment_rejected') %}badge-danger{% else %}badge-check{% endif %} text-uppercase">
+            <span class="rml-adm-badge text-uppercase {% if d_status in ('delivered',) %}rml-adm-badge-green{% elif d_status in ('ready_for_dispatch', 'out_for_delivery', 'in_transit', 'en_route') %}rml-adm-badge-blue{% elif d_status in ('cancelled', 'rejected', 'payment_rejected') %}rml-adm-badge-red{% else %}rml-adm-badge-amber{% endif %}">
               {{ d_status|replace('_', ' ') }}
             </span>
           </td>
           <td class="text-end">
-            <div class="d-flex justify-content-end align-items-center gap-1">
+            <div class="rml-adm-table-actions">
               {% if p.payment_status in ('pending', 'pending_verification') and p.order_status not in ('cancelled', 'rejected') %}
                 <!-- Approve COD / Confirm QR Payment Button -->
                 <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
                   <input type="hidden" name="action" value="confirm_payment">
                   <input type="hidden" name="payment_id" value="{{ p.id }}">
-                  <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                    <i class="bi bi-check2-circle me-1"></i> {% if p.method == 'cash' %}Approve COD{% else %}Confirm Payment{% endif %}
+                  <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-success">
+                    <i class="bi bi-check2-circle"></i> {% if p.method == 'cash' %}Approve COD{% else %}Confirm Payment{% endif %}
                   </button>
                 </form>
 
                 <!-- Reject Payment Button (triggers modal) -->
-                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ p.id }}">
-                  <i class="bi bi-x-circle me-1"></i> Reject
+                <button type="button" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ p.id }}">
+                  <i class="bi bi-x-circle"></i> Reject
                 </button>
               {% elif p.method == 'cash' and p.payment_status == 'payment_due' and p.order_status not in ('cancelled', 'rejected') %}
                 <!-- Manual Admin Backup for COD Collection (if driver turned over cash to yard) -->
                 <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline">
                   <input type="hidden" name="action" value="record_cod_collected">
                   <input type="hidden" name="payment_id" value="{{ p.id }}">
-                  <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold" title="Manual admin confirmation of cash collection">
-                    <i class="bi bi-cash me-1"></i> Record Paid
+                  <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue" title="Manual admin confirmation of cash collection">
+                    <i class="bi bi-cash"></i> Record Paid
                   </button>
                 </form>
               {% elif p.order_status in ('cancelled', 'rejected') and p.payment_status in ('verified', 'paid') %}
                 <form method="POST" action="{{ url_for('main.admin_payments') }}" class="d-inline" onsubmit="return confirm('Mark this cancelled order payment as Refunded?');">
                   <input type="hidden" name="action" value="refund_payment">
                   <input type="hidden" name="payment_id" value="{{ p.id }}">
-                  <button type="submit" class="btn btn-sm btn-outline-info fw-semibold">
-                    <i class="bi bi-arrow-return-left me-1"></i> Mark Refunded
+                  <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue">
+                    <i class="bi bi-arrow-return-left"></i> Mark Refunded
                   </button>
                 </form>
               {% endif %}
 
-              <a href="{{ url_for('main.order_invoice', order_id=p.order_id) }}" class="btn btn-outline-secondary btn-sm" target="_blank" title="View Tax Invoice">
+              <a href="{{ url_for('main.order_invoice', order_id=p.order_id) }}" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline" target="_blank" title="View Tax Invoice">
                 <i class="bi bi-receipt"></i>
               </a>
             </div>
@@ -655,11 +576,11 @@
       {% set only_qr = payment_settings.qr_enabled and not payment_settings.cash_enabled %}
 
       <div class="table-responsive">
-        <table class="table align-middle mb-0">
-          <thead class="table-light">
-            <tr class="small text-muted">
+        <table class="table rml-adm-table rml-adm-table--compact align-middle mb-0">
+          <thead>
+            <tr>
               <th>Payment Method</th>
-              <th>Reference Requirement</th>
+              <th>Reference</th>
               <th>Status</th>
               <th class="text-end">Action</th>
             </tr>
@@ -673,9 +594,9 @@
               <td class="small text-muted">Optional</td>
               <td>
                 {% if payment_settings.cash_enabled %}
-                  <span class="rml-method-badge-enabled">Enabled</span>
+                  <span class="rml-adm-badge rml-adm-badge-green">Enabled</span>
                 {% else %}
-                  <span class="rml-method-badge-disabled">Disabled</span>
+                  <span class="rml-adm-badge rml-adm-badge-neutral">Disabled</span>
                 {% endif %}
               </td>
               <td class="text-end">
@@ -683,12 +604,12 @@
                   <input type="hidden" name="action" value="toggle_payment_method">
                   <input type="hidden" name="method_key" value="cash">
                   {% if payment_settings.cash_enabled %}
-                    <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold"
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger"
                             {% if only_cash %}disabled title="At least one payment method must remain enabled"{% endif %}>
                       Disable
                     </button>
                   {% else %}
-                    <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue">
                       Enable
                     </button>
                   {% endif %}
@@ -703,9 +624,9 @@
               <td class="small text-muted">Required</td>
               <td>
                 {% if payment_settings.qr_enabled %}
-                  <span class="rml-method-badge-enabled">Enabled</span>
+                  <span class="rml-adm-badge rml-adm-badge-green">Enabled</span>
                 {% else %}
-                  <span class="rml-method-badge-disabled">Disabled</span>
+                  <span class="rml-adm-badge rml-adm-badge-neutral">Disabled</span>
                 {% endif %}
               </td>
               <td class="text-end">
@@ -713,12 +634,12 @@
                   <input type="hidden" name="action" value="toggle_payment_method">
                   <input type="hidden" name="method_key" value="qr">
                   {% if payment_settings.qr_enabled %}
-                    <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold"
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger"
                             {% if only_qr %}disabled title="At least one payment method must remain enabled"{% endif %}>
                       Disable
                     </button>
                   {% else %}
-                    <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue">
                       Enable
                     </button>
                   {% endif %}
@@ -732,6 +653,7 @@
   </div>
 </div>
 {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}

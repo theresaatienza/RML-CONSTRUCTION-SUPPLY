@@ -5,31 +5,26 @@
 {% set selected_product = (report.products_dropdown|selectattr('id', 'equalto', filters.product_id|int)|first) if filters.product_id else none %}
 {% set selected_category = (report.categories_dropdown|selectattr('id', 'equalto', filters.category_id|int)|first) if filters.category_id else none %}
 <style>
-  .analytics-page { color: #17243A; }
-  .analytics-header { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; margin-bottom: 1.15rem; }
-  .analytics-eyebrow { color: #C83126; font-size: .68rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-  .analytics-title { color: #17243A; font-size: 1.45rem; font-weight: 700; margin: .15rem 0 .2rem; }
-  .analytics-subtitle { color: #758195; font-size: .82rem; margin: 0; }
-  .analytics-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .45rem; }
-  .analytics-actions .btn { font-size: .76rem; font-weight: 600; }
-  .analytics-quick-ranges { background: #F1F4F9; border: 1px solid #E5EAF1; border-radius: 8px; display: inline-flex; gap: .2rem; padding: .2rem; }
-  .analytics-quick-ranges a { border-radius: 6px; color: #64748B; font-size: .7rem; font-weight: 600; padding: .35rem .55rem; text-decoration: none; }
-  .analytics-quick-ranges a:hover { background: #fff; color: #1D4ED8; }
-  .analytics-quick-ranges a.active { background: #2563EB; color: #fff; }
-  .analytics-filterbar { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; margin-bottom: .9rem; padding: .55rem .8rem; }
-  .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: #E1E7EF; font-size: .75rem; height: 32px; }
-  .analytics-filter-label { color: #68758A; font-size: .7rem; font-weight: 700; white-space: nowrap; }
-  .analytics-kpi { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; height: 100%; min-height: 92px; padding: .85rem .95rem; position: relative; }
-  .analytics-kpi-icon { align-items: center; background: #EFF6FF; border-radius: 7px; color: #2563EB; display: flex; font-size: .95rem; height: 30px; justify-content: center; position: absolute; right: .8rem; top: .8rem; width: 30px; }
-  .analytics-kpi-label { color: #778398; font-size: .68rem; font-weight: 600; letter-spacing: .025em; margin: 0 2.2rem .38rem 0; }
-  .analytics-kpi-value { color: #17243A; font-size: 1.28rem; font-weight: 700; line-height: 1.2; margin: 0; }
-  .analytics-kpi-note { color: #8A95A7; font-size: .66rem; margin-top: .3rem; }
-  .analytics-section-head { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; margin: 1.25rem 0 .65rem; }
-  .analytics-section-title { color: #25334A; font-size: .91rem; font-weight: 700; margin: 0; }
-  .analytics-section-subtitle { color: #8792A3; font-size: .69rem; margin: .15rem 0 0; }
-  .analytics-chart-card { background: #fff; border: 1px solid #E5EAF1; border-radius: 9px; height: 100%; min-width: 0; padding: .9rem 1rem; }
-  .analytics-chart-title { color: #27364D; font-size: .78rem; font-weight: 700; margin: 0; }
-  .analytics-chart-subtitle { color: #909AAC; font-size: .66rem; margin: .13rem 0 .6rem; }
+  .analytics-page { color: var(--adm-navy); }
+  .analytics-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; }
+  .analytics-quick-ranges { background: var(--adm-surface-muted); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-md); display: inline-flex; gap: 2px; padding: 3px; }
+  .analytics-quick-ranges a { border-radius: var(--adm-radius-sm); color: var(--adm-gray); font-size: 0.75rem; font-weight: 600; padding: 5px 10px; text-decoration: none; }
+  .analytics-quick-ranges a:hover { background: var(--adm-white); color: var(--adm-blue-hover); }
+  .analytics-quick-ranges a.active { background: var(--adm-blue); color: #FFFFFF; }
+  .analytics-filterbar { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); margin-bottom: 16px; padding: 12px 16px; }
+  .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: var(--adm-border-strong); font-size: 0.8rem; height: 34px; }
+  .analytics-filter-label { color: var(--adm-gray); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+  .analytics-kpi { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); height: 100%; min-height: 96px; padding: 16px 18px; position: relative; }
+  .analytics-kpi-icon { align-items: center; background: var(--adm-blue-soft); border: 1px solid var(--adm-blue-border); border-radius: var(--adm-radius-md); color: var(--adm-blue); display: flex; font-size: 1rem; height: 34px; justify-content: center; position: absolute; right: 16px; top: 16px; width: 34px; }
+  .analytics-kpi-label { color: var(--adm-muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; margin: 0 2.6rem .45rem 0; }
+  .analytics-kpi-value { color: var(--adm-navy); font-family: 'Poppins', 'Inter', sans-serif; font-size: 1.38rem; font-weight: 700; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
+  .analytics-kpi-note { color: var(--adm-muted); font-size: 0.72rem; margin-top: .35rem; }
+  .analytics-section-head { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; margin: 1.25rem 0 .7rem; }
+  .analytics-section-title { color: var(--adm-navy); font-family: 'Poppins', 'Inter', sans-serif; font-size: 0.96rem; font-weight: 700; margin: 0; }
+  .analytics-section-subtitle { color: var(--adm-muted); font-size: 0.76rem; margin: .15rem 0 0; }
+  .analytics-chart-card { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); height: 100%; min-width: 0; padding: 16px 18px; }
+  .analytics-chart-title { color: var(--adm-navy); font-size: 0.88rem; font-weight: 700; margin: 0; }
+  .analytics-chart-subtitle { color: var(--adm-muted); font-size: 0.74rem; margin: .2rem 0 .7rem; }
   .analytics-chart-scroll { overflow-x: auto; overflow-y: hidden; }
   .analytics-chart-scroll svg { display: block; max-width: none; }
   .analytics-legend { color: #657187; font-size: .68rem; }
@@ -52,16 +47,12 @@
   .analytics-customer-track { background: #EDF1F6; border-radius: 99px; display: flex; height: 9px; margin: .6rem 0; overflow: hidden; }
   .analytics-customer-new { background: #2563EB; }
   .analytics-customer-repeat { background: #10A875; }
-  .analytics-mini-table { font-size: .68rem; margin-bottom: 0; }
-  .analytics-mini-table th { color: #748096; font-size: .64rem; font-weight: 700; }
-  .analytics-mini-table td { color: #3C4A60; }
-  .analytics-empty { align-items: center; color: #8792A3; display: flex; font-size: .72rem; justify-content: center; min-height: 185px; text-align: center; }
+  .analytics-mini-table { font-size: 0.78rem; margin-bottom: 0; }
+  .analytics-empty { align-items: center; color: var(--adm-muted); display: flex; font-size: 0.78rem; justify-content: center; min-height: 185px; text-align: center; }
   .analytics-print-header { display: none; }
 
   @media (max-width: 767.98px) {
-    .analytics-title { font-size: 1.25rem; }
-    .analytics-header { align-items: flex-start; }
-    .analytics-chart-card { padding: .8rem; }
+    .analytics-chart-card { padding: 14px; }
   }
   @media print {
     @page { size: landscape; margin: 10mm; }
@@ -69,7 +60,7 @@
     nav.navbar, aside.rml-sidebar, .modal, .modal-backdrop, .alert, .btn,
     .analytics-filterbar, .analytics-quick-ranges, .analytics-actions,
     .d-print-none { display: none !important; }
-    .analytics-print-header { border-bottom: 2px solid #1D4ED8; display: block !important; margin-bottom: 12px; padding-bottom: 8px; }
+    .analytics-print-header { border-bottom: 2px solid #2563EB; display: block !important; margin-bottom: 12px; padding-bottom: 8px; }
     .analytics-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
     .analytics-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
     .analytics-chart-card, .analytics-kpi { break-inside: avoid; box-shadow: none !important; }
@@ -82,8 +73,8 @@
   <div class="analytics-print-header">
     <div class="d-flex justify-content-between align-items-end">
       <div>
-        <div class="analytics-eyebrow">RML Construction Supply</div>
-        <h1 class="analytics-title">Analytics &amp; Reports</h1>
+        <div class="rml-adm-kicker" style="color: var(--adm-red);">RML Construction Supply</div>
+        <h1 class="rml-adm-title">Analytics &amp; Reports</h1>
       </div>
       <div class="small text-end text-muted">
         <div><strong>Period:</strong> {{ filters.period_label }}</div>
@@ -93,21 +84,21 @@
     </div>
   </div>
 
-  <header class="analytics-header">
+  <header class="rml-adm-header">
     <div>
-      <div class="analytics-eyebrow">Admin Insights</div>
-      <h1 class="analytics-title">Analytics &amp; Reports</h1>
-      <p class="analytics-subtitle">Business performance, sales, products, and customer insights.</p>
+      <div class="rml-adm-kicker">Ops Console &middot; Reports &amp; Insights</div>
+      <h1 class="rml-adm-title">Analytics &amp; Reports</h1>
+      <p class="rml-adm-subtitle">Business performance, sales, products, and customer insights.</p>
     </div>
-    <div class="analytics-actions">
+    <div class="analytics-actions rml-adm-header-actions">
       <div class="analytics-quick-ranges" aria-label="Quick date range">
         {% for key, label in [('last7', '7 Days'), ('last30', '30 Days'), ('last90', '90 Days')] %}
           <a href="{{ url_for('main.admin_reports', preset=key, product_id=filters.product_id, category_id=filters.category_id) }}" class="{% if filters.preset == key %}active{% endif %}">{{ label }}</a>
         {% endfor %}
       </div>
-      <a href="{{ url_for('main.admin_dashboard') }}" class="btn btn-sm btn-light border"><i class="bi bi-arrow-left me-1"></i>Back to Dashboard</a>
-      <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
-      <button type="button" onclick="printOperationalReport()" class="btn btn-sm btn-primary"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</button>
+      <a href="{{ url_for('main.admin_dashboard') }}" class="rml-adm-btn rml-adm-btn-outline"><i class="bi bi-arrow-left"></i> Back to Dashboard</a>
+      <a href="{{ url_for('main.admin_reports_export', format='excel', preset=filters.preset, start_date=filters.start_date, end_date=filters.end_date, category_id=filters.category_id, product_id=filters.product_id) }}" class="rml-adm-btn rml-adm-btn-outline-blue"><i class="bi bi-file-earmark-excel"></i> Export Excel</a>
+      <button type="button" onclick="printOperationalReport()" class="rml-adm-btn rml-adm-btn-primary"><i class="bi bi-file-earmark-pdf"></i> Download PDF</button>
     </div>
   </header>
 
@@ -394,11 +385,11 @@
       <summary class="analytics-chart-title" style="cursor:pointer;">Six-month units and average order value</summary>
       <p class="analytics-chart-subtitle mt-2">Six-month view limited to the selected filters. Units include non-cancelled orders; AOV is realized revenue divided by realized order count.</p>
       <div class="table-responsive">
-        <table class="table table-sm analytics-mini-table">
+        <table class="table rml-adm-table analytics-mini-table">
           <thead><tr><th>Month</th><th class="text-end">Units Ordered</th><th class="text-end">Realized Revenue</th><th class="text-end">Average Order Value</th></tr></thead>
           <tbody>
             {% for month in report.monthly_data %}
-              <tr><td>{{ month.label }}</td><td class="text-end">{{ "{:,}".format(month.units) }}</td><td class="text-end">&#8369;{{ "{:,.2f}".format(month.realized) }}</td><td class="text-end">&#8369;{{ "{:,.2f}".format(month.aov) }}</td></tr>
+              <tr><td class="fw-semibold">{{ month.label }}</td><td class="text-end rml-adm-num">{{ "{:,}".format(month.units) }}</td><td class="text-end rml-adm-num">&#8369;{{ "{:,.2f}".format(month.realized) }}</td><td class="text-end rml-adm-num">&#8369;{{ "{:,.2f}".format(month.aov) }}</td></tr>
             {% endfor %}
           </tbody>
         </table>

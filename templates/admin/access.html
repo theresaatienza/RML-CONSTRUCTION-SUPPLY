@@ -2,16 +2,17 @@
 {% block title %}Access & Roles - RML Construction Supply{% endblock %}
 
 {% block content %}
+<div class="rml-adm-page">
 <!-- Page Header -->
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="rml-adm-header">
   <div>
-    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em;">Admin Console &middot; Access &amp; Roles</div>
-    <h2 class="fw-bold mb-1 text-dark">Access &amp; Roles Management</h2>
-    <p class="text-muted small mb-0">System account directory, role-based access control, and security activity audit logs.</p>
+    <div class="rml-adm-kicker">Admin Console &middot; Access &amp; Roles</div>
+    <h1 class="rml-adm-title">Access &amp; Roles Management</h1>
+    <p class="rml-adm-subtitle">System account directory, role-based access control, and security activity audit logs.</p>
   </div>
-  <div class="d-flex gap-2">
-    <button class="btn btn-rml btn-sm rounded-pill px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#addUserModal">
-      <i class="bi bi-person-plus me-1"></i> Add Staff / Driver
+  <div class="rml-adm-header-actions">
+    <button type="button" class="rml-adm-btn rml-adm-btn-primary" data-bs-toggle="modal" data-bs-target="#addUserModal">
+      <i class="bi bi-person-plus"></i> Add Staff / Driver
     </button>
   </div>
 </div>
@@ -19,73 +20,73 @@
 <!-- Overview Stats Row -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Total Accounts</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background: rgba(31, 87, 118, 0.1); color: #1F5776;">
-          <i class="bi bi-people-fill"></i>
+    <div class="rml-adm-kpi-card rml-adm-kpi-card--navy">
+      <div class="rml-adm-kpi-top">
+        <div>
+          <div class="rml-adm-kpi-label">Total Accounts</div>
+          <div class="rml-adm-kpi-value">{{ stats.total }}</div>
         </div>
+        <div class="rml-adm-kpi-icon rml-adm-kpi-icon--navy"><i class="bi bi-people-fill"></i></div>
       </div>
-      <div class="fs-3 fw-bold text-dark mb-0">{{ stats.total }}</div>
-      <div class="small text-muted mt-1">{{ stats.active }} active &middot; {{ stats.suspended }} suspended</div>
+      <div class="rml-adm-kpi-meta">{{ stats.active }} active &middot; {{ stats.suspended }} suspended</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Administrators</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background: rgba(200, 49, 38, 0.1); color: #C83126;">
-          <i class="bi bi-shield-lock-fill"></i>
+    <div class="rml-adm-kpi-card rml-adm-kpi-card--red">
+      <div class="rml-adm-kpi-top">
+        <div>
+          <div class="rml-adm-kpi-label">Administrators</div>
+          <div class="rml-adm-kpi-value">{{ stats.admin }}</div>
         </div>
+        <div class="rml-adm-kpi-icon rml-adm-kpi-icon--red"><i class="bi bi-shield-lock-fill"></i></div>
       </div>
-      <div class="fs-3 fw-bold text-dark mb-0">{{ stats.admin }}</div>
-      <div class="small text-muted mt-1">Full system authority</div>
+      <div class="rml-adm-kpi-meta">Full system authority</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Delivery Drivers</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background: rgba(13, 148, 136, 0.1); color: #0D9488;">
-          <i class="bi bi-truck"></i>
+    <div class="rml-adm-kpi-card rml-adm-kpi-card--green">
+      <div class="rml-adm-kpi-top">
+        <div>
+          <div class="rml-adm-kpi-label">Delivery Drivers</div>
+          <div class="rml-adm-kpi-value">{{ stats.driver }}</div>
         </div>
+        <div class="rml-adm-kpi-icon rml-adm-kpi-icon--green"><i class="bi bi-truck"></i></div>
       </div>
-      <div class="fs-3 fw-bold text-dark mb-0">{{ stats.driver }}</div>
-      <div class="small text-muted mt-1">Field dispatch operations</div>
+      <div class="rml-adm-kpi-meta">Field dispatch operations</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="text-muted small fw-semibold">Customer Accounts</span>
-        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background: rgba(59, 130, 246, 0.1); color: #2563EB;">
-          <i class="bi bi-person-check-fill"></i>
+    <div class="rml-adm-kpi-card rml-adm-kpi-card--blue">
+      <div class="rml-adm-kpi-top">
+        <div>
+          <div class="rml-adm-kpi-label">Customer Accounts</div>
+          <div class="rml-adm-kpi-value">{{ stats.customer }}</div>
         </div>
+        <div class="rml-adm-kpi-icon rml-adm-kpi-icon--blue"><i class="bi bi-person-check-fill"></i></div>
       </div>
-      <div class="fs-3 fw-bold text-dark mb-0">{{ stats.customer }}</div>
-      <div class="small text-muted mt-1">Storefront purchasing</div>
+      <div class="rml-adm-kpi-meta">Storefront purchasing</div>
     </div>
   </div>
 </div>
 
 <!-- Navigation Tabs -->
-<ul class="nav nav-pills mb-4 bg-white p-2 rounded-3 shadow-sm border" id="accessTabs" role="tablist">
+<ul class="nav rml-adm-tabs" id="accessTabs" role="tablist">
   <li class="nav-item" role="presentation">
-    <button class="nav-link rounded-pill px-4 fw-semibold {% if active_tab == 'accounts' %}active{% endif %}" id="accounts-tab" data-bs-toggle="pill" data-bs-target="#tab-accounts" type="button" role="tab" aria-controls="tab-accounts" aria-selected="{% if active_tab == 'accounts' %}true{% else %}false{% endif %}">
-      <i class="bi bi-people me-2"></i>User Accounts
-      <span class="badge rounded-pill ms-2 {% if active_tab == 'accounts' %}bg-white text-dark{% else %}bg-light text-secondary border{% endif %}">{{ stats.total }}</span>
+    <button class="rml-adm-tab rml-adm-tab--blue {% if active_tab == 'accounts' %}active{% endif %}" id="accounts-tab" data-bs-toggle="pill" data-bs-target="#tab-accounts" type="button" role="tab" aria-controls="tab-accounts" aria-selected="{% if active_tab == 'accounts' %}true{% else %}false{% endif %}">
+      <i class="bi bi-people"></i>User Accounts
+      <span class="rml-adm-badge {% if active_tab == 'accounts' %}rml-adm-badge-neutral{% else %}rml-adm-badge-neutral{% endif %}">{{ stats.total }}</span>
     </button>
   </li>
   <li class="nav-item" role="presentation">
-    <button class="nav-link rounded-pill px-4 fw-semibold {% if active_tab == 'roles' %}active{% endif %}" id="roles-tab" data-bs-toggle="pill" data-bs-target="#tab-roles" type="button" role="tab" aria-controls="tab-roles" aria-selected="{% if active_tab == 'roles' %}true{% else %}false{% endif %}">
-      <i class="bi bi-shield-check me-2"></i>Roles &amp; Permissions
-      <span class="badge rounded-pill ms-2 {% if active_tab == 'roles' %}bg-white text-dark{% else %}bg-light text-secondary border{% endif %}">3 Roles</span>
+    <button class="rml-adm-tab rml-adm-tab--blue {% if active_tab == 'roles' %}active{% endif %}" id="roles-tab" data-bs-toggle="pill" data-bs-target="#tab-roles" type="button" role="tab" aria-controls="tab-roles" aria-selected="{% if active_tab == 'roles' %}true{% else %}false{% endif %}">
+      <i class="bi bi-shield-check"></i>Roles &amp; Permissions
+      <span class="rml-adm-badge rml-adm-badge-neutral">3 Roles</span>
     </button>
   </li>
   <li class="nav-item" role="presentation">
-    <button class="nav-link rounded-pill px-4 fw-semibold {% if active_tab == 'logs' %}active{% endif %}" id="logs-tab" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button" role="tab" aria-controls="tab-logs" aria-selected="{% if active_tab == 'logs' %}true{% else %}false{% endif %}">
-      <i class="bi bi-clock-history me-2"></i>Access Logs
-      <span class="badge rounded-pill ms-2 {% if active_tab == 'logs' %}bg-white text-dark{% else %}bg-light text-secondary border{% endif %}">{{ access_logs|length }}</span>
+    <button class="rml-adm-tab rml-adm-tab--blue {% if active_tab == 'logs' %}active{% endif %}" id="logs-tab" data-bs-toggle="pill" data-bs-target="#tab-logs" type="button" role="tab" aria-controls="tab-logs" aria-selected="{% if active_tab == 'logs' %}true{% else %}false{% endif %}">
+      <i class="bi bi-clock-history"></i>Access Logs
+      <span class="rml-adm-badge rml-adm-badge-neutral">{{ access_logs|length }}</span>
     </button>
   </li>
 </ul>
@@ -99,15 +100,15 @@
   <div class="tab-pane fade {% if active_tab == 'accounts' %}show active{% endif %}" id="tab-accounts" role="tabpanel" aria-labelledby="accounts-tab">
 
     <!-- Search & Filter Card -->
-    <div class="card border-0 shadow-sm p-3 mb-4 rounded-3 bg-white">
+    <div class="rml-adm-filter-card">
       <div class="row g-2 align-items-center">
         <!-- Search Input -->
         <div class="col-12 col-md-5">
           <div class="input-group input-group-sm">
-            <span class="input-group-text bg-light border-end-0 text-muted">
+            <span class="input-group-text border-end-0">
               <i class="bi bi-search"></i>
             </span>
-            <input type="text" id="accountSearchInput" class="form-control border-start-0 bg-light" placeholder="Search by name, email, phone, or ID..." value="{{ search_query }}">
+            <input type="text" id="accountSearchInput" class="form-control border-start-0" placeholder="Search by name, email, phone, or ID..." value="{{ search_query }}">
           </div>
         </div>
 
@@ -132,38 +133,38 @@
 
         <!-- Reset Button -->
         <div class="col-12 col-md-2 text-md-end">
-          <button type="button" id="resetFiltersBtn" class="btn btn-outline-secondary btn-sm w-100">
-            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+          <button type="button" id="resetFiltersBtn" class="rml-adm-btn rml-adm-btn-outline w-100" style="height: 36px;">
+            <i class="bi bi-arrow-counterclockwise"></i> Reset
           </button>
         </div>
       </div>
     </div>
 
     <!-- Accounts Table Card -->
-    <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white mb-4">
-      <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="rml-adm-table-card mb-4">
+      <div class="rml-adm-table-head">
         <div>
-          <h6 class="fw-bold mb-0 text-dark">All Accounts Directory</h6>
-          <span class="text-muted small">Registered administrator, driver, and customer accounts</span>
+          <h2 class="rml-adm-section-title">All Accounts Directory</h2>
+          <span class="rml-adm-table-meta">Registered administrator, driver, and customer accounts</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span class="badge bg-light text-dark border px-2 py-1 small" id="accountsMatchCount">
+          <span class="rml-adm-badge rml-adm-badge-neutral" id="accountsMatchCount">
             Showing {{ users|length }} of {{ all_users|length }} Accounts
           </span>
         </div>
       </div>
 
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" id="accountsTable">
-          <thead class="table-light">
+        <table class="table rml-adm-table align-middle mb-0" id="accountsTable">
+          <thead>
             <tr>
-              <th class="ps-4">Account ID</th>
+              <th>Account ID</th>
               <th>User / Name</th>
               <th>Email Address</th>
               <th>Phone Number</th>
               <th>Assigned Role</th>
               <th>Account Status</th>
-              <th class="text-end pe-4">Actions</th>
+              <th class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody id="accountsTableBody">
@@ -225,16 +226,16 @@
               <!-- Role Badge -->
               <td>
                 {% if u.role == 'admin' %}
-                  <span class="badge bg-dark-subtle text-dark border px-2 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;">
-                    <i class="bi bi-shield-fill-check me-1"></i>Admin
+                  <span class="rml-adm-badge rml-adm-badge-navy text-uppercase">
+                    <i class="bi bi-shield-fill-check"></i> Admin
                   </span>
                 {% elif u.role == 'driver' %}
-                  <span class="badge bg-info-subtle text-dark border border-info-subtle px-2 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;">
-                    <i class="bi bi-truck me-1"></i>Driver
+                  <span class="rml-adm-badge rml-adm-badge-blue text-uppercase">
+                    <i class="bi bi-truck"></i> Driver
                   </span>
                 {% else %}
-                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;">
-                    <i class="bi bi-person me-1"></i>Customer
+                  <span class="rml-adm-badge rml-adm-badge-neutral text-uppercase">
+                    <i class="bi bi-person"></i> Customer
                   </span>
                 {% endif %}
               </td>
@@ -242,22 +243,22 @@
               <!-- Account Status Badge -->
               <td>
                 {% if u.is_active == 1 %}
-                  <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
-                    <i class="bi bi-check-circle-fill me-1"></i>Active
+                  <span class="rml-adm-badge rml-adm-badge-green">
+                    <i class="bi bi-check-circle-fill"></i> Active
                   </span>
                 {% else %}
-                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
-                    <i class="bi bi-slash-circle-fill me-1"></i>Suspended
+                  <span class="rml-adm-badge rml-adm-badge-red">
+                    <i class="bi bi-slash-circle-fill"></i> Suspended
                   </span>
                 {% endif %}
               </td>
 
               <!-- Actions Column -->
-              <td class="text-end pe-4">
-                <div class="d-inline-flex gap-1 align-items-center">
+              <td class="text-end">
+                <div class="rml-adm-table-actions">
                   <!-- View Details Button -->
                   <button type="button"
-                          class="btn btn-outline-secondary btn-sm px-2 py-1 rounded-2"
+                          class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline"
                           onclick="openAccountDetails(this)"
                           data-id="{{ u.id }}"
                           data-staffid="{{ u.staff_id or ('CUST-%04d'|format(u.id)) }}"
@@ -273,12 +274,12 @@
                           data-deliveries="{{ u.delivery_count or 0 }}"
                           data-isself="{{ '1' if is_self else '0' }}"
                           title="View complete account details">
-                    <i class="bi bi-eye me-1"></i>Details
+                    <i class="bi bi-eye"></i> Details
                   </button>
 
                   <!-- Edit Account Button -->
                   <button type="button"
-                          class="btn btn-outline-primary btn-sm px-2 py-1 rounded-2"
+                          class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue"
                           onclick="openEditAccountModal(this)"
                           data-id="{{ u.id }}"
                           data-staffid="{{ u.staff_id or '' }}"
@@ -288,31 +289,31 @@
                           data-address="{{ u.address or '' }}"
                           data-role="{{ u.role }}"
                           title="Edit account profile or reset password">
-                    <i class="bi bi-pencil me-1"></i>Edit
+                    <i class="bi bi-pencil"></i> Edit
                   </button>
 
                   <!-- Suspend / Activate Action Button -->
                   {% if is_self %}
                     <button type="button"
-                            class="btn btn-light btn-sm px-2 py-1 text-muted border"
+                            class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline"
                             disabled
                             title="Protection active: You cannot suspend your own active administrator account.">
-                      <i class="bi bi-shield-lock me-1"></i>Self
+                      <i class="bi bi-shield-lock"></i> Self
                     </button>
                   {% else %}
                     {% if u.is_active == 1 %}
                       <button type="button"
-                              class="btn btn-outline-danger btn-sm px-2 py-1 rounded-2"
+                              class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger"
                               onclick="promptStatusToggle({{ u.id }}, '{{ u.name }}', '{{ u.email }}', 'suspend')"
                               title="Suspend this user account">
-                        <i class="bi bi-pause-circle me-1"></i>Suspend
+                        <i class="bi bi-pause-circle"></i> Suspend
                       </button>
                     {% else %}
                       <button type="button"
-                              class="btn btn-outline-success btn-sm px-2 py-1 rounded-2"
+                              class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-success"
                               onclick="promptStatusToggle({{ u.id }}, '{{ u.name }}', '{{ u.email }}', 'activate')"
                               title="Activate this user account">
-                        <i class="bi bi-play-circle me-1"></i>Activate
+                        <i class="bi bi-play-circle"></i> Activate
                       </button>
                     {% endif %}
                   {% endif %}
@@ -437,63 +438,63 @@
         </div>
       </div>
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table rml-adm-table align-middle mb-0">
+          <thead>
             <tr>
-              <th class="ps-4">System Module / Workspace</th>
+              <th>System Module / Workspace</th>
               <th>Administrator</th>
               <th>Delivery Driver</th>
-              <th class="pe-4">Customer</th>
+              <th>Customer</th>
             </tr>
           </thead>
           <tbody class="small">
             <tr>
-              <td class="ps-4 fw-semibold text-dark">User Accounts, Roles &amp; Permissions</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
+              <td class="fw-semibold text-dark">User Accounts, Roles &amp; Permissions</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
               <td><span class="text-muted">No Access</span></td>
-              <td class="pe-4"><span class="text-muted">Profile Self-Service Only</span></td>
+              <td><span class="text-muted">Profile Self-Service Only</span></td>
             </tr>
             <tr>
-              <td class="ps-4 fw-semibold text-dark">Customer Orders &amp; Schedule Confirmations</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
-              <td><span class="badge bg-light text-dark border">Assigned Dispatches Only</span></td>
-              <td class="pe-4"><span class="badge bg-primary-subtle text-primary border border-primary-subtle">Own Orders Only</span></td>
+              <td class="fw-semibold text-dark">Customer Orders &amp; Schedule Confirmations</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-neutral">Assigned Dispatches Only</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-blue">Own Orders Only</span></td>
             </tr>
             <tr>
-              <td class="ps-4 fw-semibold text-dark">Truck Dispatches &amp; Driver Fleet Management</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
-              <td><span class="badge bg-light text-dark border">Assigned Truck Only</span></td>
-              <td class="pe-4"><span class="text-muted">No Access</span></td>
-            </tr>
-            <tr>
-              <td class="ps-4 fw-semibold text-dark">Delivery Execution, Route GPS &amp; Proof of Delivery</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Monitor All</span></td>
-              <td><span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-geo-alt-fill me-1"></i>Update &amp; Confirm</span></td>
-              <td class="pe-4"><span class="badge bg-light text-dark border">View Own ETA Only</span></td>
-            </tr>
-            <tr>
-              <td class="ps-4 fw-semibold text-dark">Product Catalog, Variations &amp; Pricing</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
+              <td class="fw-semibold text-dark">Truck Dispatches &amp; Driver Fleet Management</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-neutral">Assigned Truck Only</span></td>
               <td><span class="text-muted">No Access</span></td>
-              <td class="pe-4"><span class="badge bg-primary-subtle text-primary border border-primary-subtle">Browse &amp; Search</span></td>
             </tr>
             <tr>
-              <td class="ps-4 fw-semibold text-dark">Inventory Movements, Stock-In &amp; Thresholds</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
+              <td class="fw-semibold text-dark">Delivery Execution, Route GPS &amp; Proof of Delivery</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Monitor All</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-green"><i class="bi bi-geo-alt-fill"></i>Update &amp; Confirm</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-neutral">View Own ETA Only</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-dark">Product Catalog, Variations &amp; Pricing</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
               <td><span class="text-muted">No Access</span></td>
-              <td class="pe-4"><span class="text-muted">View Stock Status Only</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-blue">Browse &amp; Search</span></td>
             </tr>
             <tr>
-              <td class="ps-4 fw-semibold text-dark">Payment Verification &amp; Transaction Ledger</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
-              <td><span class="badge bg-light text-dark border">COD Collection Notes Only</span></td>
-              <td class="pe-4"><span class="badge bg-primary-subtle text-primary border border-primary-subtle">Submit Proof Only</span></td>
-            </tr>
-            <tr>
-              <td class="ps-4 fw-semibold text-dark">Operational Reports &amp; Financial Analytics</td>
-              <td><span class="badge bg-dark text-white px-2 py-1"><i class="bi bi-check2-all me-1"></i>Full Control</span></td>
+              <td class="fw-semibold text-dark">Inventory Movements, Stock-In &amp; Thresholds</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
               <td><span class="text-muted">No Access</span></td>
-              <td class="pe-4"><span class="text-muted">No Access</span></td>
+              <td><span class="text-muted">View Stock Status Only</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-dark">Payment Verification &amp; Transaction Ledger</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-neutral">COD Collection Notes Only</span></td>
+              <td><span class="rml-adm-badge rml-adm-badge-blue">Submit Proof Only</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold text-dark">Operational Reports &amp; Financial Analytics</td>
+              <td><span class="rml-adm-badge rml-adm-badge-navy"><i class="bi bi-check2-all"></i>Full Control</span></td>
+              <td><span class="text-muted">No Access</span></td>
+              <td><span class="text-muted">No Access</span></td>
             </tr>
           </tbody>
         </table>
@@ -582,34 +583,34 @@
   <div class="tab-pane fade {% if active_tab == 'logs' %}show active{% endif %}" id="tab-logs" role="tabpanel" aria-labelledby="logs-tab">
 
     <div class="card border-0 shadow-sm rounded-3 overflow-hidden bg-white mb-4">
-      <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="rml-adm-table-head">
         <div>
-          <h6 class="fw-bold mb-0 text-dark">Access &amp; Security Activity Logs</h6>
-          <span class="text-muted small">Historical audit record of administrative actions, account activations, suspensions, and role changes</span>
+          <h2 class="rml-adm-section-title">Access &amp; Security Activity Logs</h2>
+          <span class="rml-adm-table-meta">Historical audit record of administrative actions, account activations, suspensions, and role changes</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span class="badge bg-light text-dark border px-2 py-1 small">
+          <span class="rml-adm-badge rml-adm-badge-neutral">
             {{ access_logs|length }} Record{% if access_logs|length != 1 %}s{% endif %} Logged
           </span>
         </div>
       </div>
 
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table rml-adm-table align-middle mb-0">
+          <thead>
             <tr>
-              <th class="ps-4">Timestamp</th>
+              <th>Timestamp</th>
               <th>Responsible Admin</th>
               <th>Action Performed</th>
               <th>Target Account</th>
               <th>Details &amp; Notes</th>
-              <th class="text-end pe-4">IP Address</th>
+              <th class="text-end">IP Address</th>
             </tr>
           </thead>
           <tbody>
             {% for log in access_logs %}
             <tr>
-              <td class="ps-4 small text-muted text-nowrap">
+              <td class="small text-muted text-nowrap">
                 <i class="bi bi-clock me-1"></i>{{ log.created_at }}
               </td>
               <td>
@@ -617,20 +618,20 @@
               </td>
               <td>
                 {% if log.action == 'Account Suspended' %}
-                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
-                    <i class="bi bi-pause-circle me-1"></i>{{ log.action }}
+                  <span class="rml-adm-badge rml-adm-badge-red">
+                    <i class="bi bi-pause-circle"></i> {{ log.action }}
                   </span>
                 {% elif log.action == 'Account Activated' %}
-                  <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                    <i class="bi bi-check-circle me-1"></i>{{ log.action }}
+                  <span class="rml-adm-badge rml-adm-badge-green">
+                    <i class="bi bi-check-circle"></i> {{ log.action }}
                   </span>
                 {% elif log.action == 'Role Updated' %}
-                  <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1">
-                    <i class="bi bi-arrow-repeat me-1"></i>{{ log.action }}
+                  <span class="rml-adm-badge rml-adm-badge-amber">
+                    <i class="bi bi-arrow-repeat"></i> {{ log.action }}
                   </span>
                 {% else %}
-                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                    <i class="bi bi-person-plus me-1"></i>{{ log.action }}
+                  <span class="rml-adm-badge rml-adm-badge-blue">
+                    <i class="bi bi-person-plus"></i> {{ log.action }}
                   </span>
                 {% endif %}
               </td>
@@ -883,6 +884,7 @@
       </div>
     </form>
   </div>
+</div>
 </div>
 {% endblock %}
 

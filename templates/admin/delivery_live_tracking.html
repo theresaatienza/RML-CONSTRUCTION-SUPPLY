@@ -2,63 +2,64 @@
 {% block title %}Live GPS Tracking · {{ delivery.delivery_code }} · RML Construction Supply{% endblock %}
 
 {% block content %}
-<!-- Breadcrumb and Page Header -->
-<div class="mb-3">
-  <a href="{{ url_for('main.admin_deliveries') }}" class="small text-decoration-none text-muted">
-    <i class="bi bi-arrow-left me-1"></i> Back to Fleet Dispatch &amp; Deliveries
-  </a>
-</div>
-
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-  <div>
-    <div class="text-muted small">Fleet Operations &middot; Live GPS Route Console</div>
-    <h2 class="fw-bold mb-1 d-flex align-items-center gap-2">
-      <span>{{ delivery.delivery_code }}</span>
-      <span class="fs-6 text-muted fw-normal">({{ delivery.order_code }})</span>
-      <span id="headerStatusBadge" class="badge fs-6 {% if delivery.delivery_status == 'en_route' %}bg-primary{% elif delivery.delivery_status == 'delivered' %}bg-success{% elif delivery.delivery_status == 'loading' %}bg-warning text-dark{% else %}bg-secondary{% endif %} text-uppercase">
-        {{ delivery.delivery_status|replace('_', ' ') }}
-      </span>
-    </h2>
-    <div class="text-muted small">
-      <strong>Customer:</strong> {{ delivery.recipient_name }} &middot;
-      <strong>Destination:</strong> {{ delivery.delivery_address }}
-    </div>
+<div class="rml-adm-page">
+  <!-- Breadcrumb and Page Header -->
+  <div class="mb-2">
+    <a href="{{ url_for('main.admin_deliveries') }}" class="small text-decoration-none text-muted fw-semibold">
+      <i class="bi bi-arrow-left me-1"></i> Back to Fleet Dispatch &amp; Deliveries
+    </a>
   </div>
 
-  <div class="d-flex align-items-center gap-2 flex-wrap">
-    <!-- Active Delivery Switcher Dropdown -->
-    <div class="dropdown">
-      <button class="btn btn-outline-dark btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
-        <i class="bi bi-truck me-1"></i> Switch Vehicle / Delivery
+  <div class="rml-adm-header">
+    <div>
+      <div class="rml-adm-kicker">Fleet Operations &middot; Live GPS Route Console</div>
+      <h1 class="rml-adm-title d-flex align-items-center flex-wrap gap-2">
+        <span>{{ delivery.delivery_code }}</span>
+        <span class="fs-6 text-muted fw-normal">({{ delivery.order_code }})</span>
+        <span id="headerStatusBadge" class="badge {% if delivery.delivery_status == 'en_route' %}bg-primary{% elif delivery.delivery_status == 'delivered' %}bg-success{% elif delivery.delivery_status == 'loading' %}bg-warning text-dark{% else %}bg-secondary{% endif %} text-uppercase">
+          {{ delivery.delivery_status|replace('_', ' ') }}
+        </span>
+      </h1>
+      <div class="rml-adm-subtitle">
+        <strong>Customer:</strong> {{ delivery.recipient_name }} &middot;
+        <strong>Destination:</strong> {{ delivery.delivery_address }}
+      </div>
+    </div>
+
+    <div class="rml-adm-header-actions">
+      <!-- Active Delivery Switcher Dropdown -->
+      <div class="dropdown">
+        <button class="rml-adm-btn rml-adm-btn-outline dropdown-toggle" type="button" data-bs-toggle="dropdown">
+          <i class="bi bi-truck"></i> Switch Vehicle / Delivery
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="max-height: 280px; overflow-y: auto;">
+          <li><h6 class="dropdown-header">Active &amp; Dispatched Deliveries</h6></li>
+          {% for a in active_deliveries %}
+          <li>
+            <a class="dropdown-item d-flex justify-content-between align-items-center gap-2 {% if a.id == delivery.id %}active{% endif %}"
+               href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=a.id) }}">
+              <span><strong>{{ a.delivery_code }}</strong> ({{ a.truck_code or 'Truck' }})</span>
+              <span class="rml-adm-badge {% if a.delivery_status == 'en_route' %}rml-adm-badge-blue{% elif a.delivery_status == 'delivered' %}rml-adm-badge-green{% else %}rml-adm-badge-neutral{% endif %}">
+                {{ a.delivery_status }}
+              </span>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <!-- Live Auto-refresh Pill -->
+      <div class="rml-adm-badge rml-adm-badge-green" style="height: 34px; padding: 0 12px; border-radius: 6px;">
+        <span class="spinner-grow spinner-grow-sm text-success" role="status" style="width: 9px; height: 9px;"></span>
+        <span>Live GPS</span>
+        <span id="countdownTimer" class="badge bg-white text-dark border ms-1">5s</span>
+      </div>
+
+      <button id="manualRefreshBtn" class="rml-adm-btn rml-adm-btn-outline" title="Refresh GPS Now" aria-label="Refresh GPS Now">
+        <i class="bi bi-arrow-clockwise"></i>
       </button>
-      <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="max-height: 280px; overflow-y: auto;">
-        <li><h6 class="dropdown-header">Active &amp; Dispatched Deliveries</h6></li>
-        {% for a in active_deliveries %}
-        <li>
-          <a class="dropdown-item d-flex justify-content-between align-items-center gap-2 {% if a.id == delivery.id %}active{% endif %}"
-             href="{{ url_for('main.admin_delivery_live_tracking', delivery_id=a.id) }}">
-            <span><strong>{{ a.delivery_code }}</strong> ({{ a.truck_code or 'Truck' }})</span>
-            <span class="badge {% if a.delivery_status == 'en_route' %}bg-primary{% elif a.delivery_status == 'delivered' %}bg-success{% else %}bg-secondary{% endif %} smaller">
-              {{ a.delivery_status }}
-            </span>
-          </a>
-        </li>
-        {% endfor %}
-      </ul>
     </div>
-
-    <!-- Live Auto-refresh Pill -->
-    <div class="d-flex align-items-center bg-white border rounded px-3 py-1 shadow-sm">
-      <span class="spinner-grow spinner-grow-sm text-success me-2" role="status" style="width: 10px; height: 10px;"></span>
-      <span class="small fw-semibold text-dark me-2">Live GPS</span>
-      <span id="countdownTimer" class="badge bg-light text-muted border">5s</span>
-    </div>
-
-    <button id="manualRefreshBtn" class="btn btn-outline-secondary btn-sm" title="Refresh GPS Now">
-      <i class="bi bi-arrow-clockwise"></i>
-    </button>
   </div>
-</div>
 
 <!-- Main 2-Column Console Layout -->
 <div class="row g-4 mb-4">
@@ -149,30 +150,30 @@
       </div>
 
       <div class="list-group list-group-flush small">
-        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+        <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
           <span class="text-muted">Assigned Truck</span>
-          <span class="fw-bold text-dark">{{ delivery.truck_code }} ({{ delivery.plate_number }})</span>
+          <span class="fw-bold text-dark text-end">{{ delivery.truck_code }} ({{ delivery.plate_number }})</span>
         </div>
-        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+        <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
           <span class="text-muted">Assigned Driver</span>
-          <span class="fw-semibold text-dark">
+          <span class="fw-semibold text-dark text-end">
             {{ delivery.driver_name }}
             {% if delivery.driver_phone %}
               &middot; <a href="tel:{{ delivery.driver_phone }}" class="text-decoration-none"><i class="bi bi-telephone-fill"></i></a>
             {% endif %}
           </span>
         </div>
-        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+        <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
           <span class="text-muted">Last GPS Ping</span>
-          <span id="statLastPing" class="fw-semibold text-dark">{{ delivery.last_gps_update or 'Awaiting initial signal' }}</span>
+          <span id="statLastPing" class="fw-semibold text-dark text-end">{{ delivery.last_gps_update or 'Awaiting initial signal' }}</span>
         </div>
-        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+        <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
           <span class="text-muted">GPS Accuracy</span>
-          <span id="statAccuracy" class="badge bg-light text-dark border">High &plusmn; 8m</span>
+          <span id="statAccuracy" class="rml-adm-badge rml-adm-badge-neutral">High &plusmn; 8m</span>
         </div>
-        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+        <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
           <span class="text-muted">Current Coordinates</span>
-          <span id="statCoords" class="font-monospace smaller text-muted">{{ delivery.current_lat }}, {{ delivery.current_lng }}</span>
+          <span id="statCoords" class="font-monospace smaller text-muted text-end">{{ delivery.current_lat }}, {{ delivery.current_lng }}</span>
         </div>
       </div>
     </div>
@@ -212,9 +213,9 @@
         <span id="breadcrumbCount" class="badge bg-light text-muted border">{{ breadcrumbs|length }} logged</span>
       </div>
       <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
-        <table class="table table-sm table-borderless smaller mb-0">
+        <table class="table table-sm rml-adm-table smaller mb-0">
           <thead>
-            <tr class="text-muted border-bottom">
+            <tr>
               <th>Time</th>
               <th>Latitude</th>
               <th>Longitude</th>
@@ -237,6 +238,7 @@
       </div>
     </div>
   </div>
+</div>
 </div>
 {% endblock %}
 

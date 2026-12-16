@@ -2,196 +2,864 @@
 {% block title %}Inventory Management · RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-  <div class="text-muted small">Ops Console &middot; Inventory</div>
-  <h2 class="fw-bold mb-1">Inventory Management</h2>
-  <p class="text-muted small">Maintain official catalog products, exact sizes, variations, prices, and warehouse yard stock.</p>
-</div>
+<style>
+  .rml-inv-wrap {
+    color: #142235;
+    padding-bottom: 24px;
+  }
 
-<div class="d-flex flex-wrap gap-2 mb-3">
-  <button class="btn btn-rml btn-sm" data-bs-toggle="modal" data-bs-target="#stockModal">
-    <i class="bi bi-box-arrow-in-down me-1"></i> Log Stock Movement
-  </button>
-  <button class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#productModal" onclick="resetProductModal()">
-    <i class="bi bi-plus-lg me-1"></i> Add Product
-  </button>
-  <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#categoryModal">
-    <i class="bi bi-tags me-1"></i> Manage Categories ({{ categories|length }})
-  </button>
-</div>
+  /* Header Bar */
+  .rml-inv-header {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    padding: 18px 22px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .rml-inv-kicker {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 2px;
+  }
+  .rml-inv-title {
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #142235;
+    letter-spacing: -0.02em;
+    margin: 0 0 2px 0;
+  }
+  .rml-inv-subtitle {
+    font-size: 0.84rem;
+    color: #64748B;
+    margin: 0;
+  }
+  .rml-inv-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
 
-<!-- Search & Filter Toolbar -->
-<div class="card border-0 shadow-sm p-3 mb-3 bg-white">
-  <form method="GET" action="{{ url_for('main.admin_inventory') }}" class="row g-2 align-items-end">
-    <div class="col-12 col-md-5">
-      <label class="form-label smaller fw-semibold text-muted mb-1">Search Products</label>
-      <div class="input-group input-group-sm">
-        <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-        <input type="text" name="q" value="{{ search_q or '' }}" class="form-control" placeholder="Search by product name or description...">
+  /* Standardized Top & Table Buttons */
+  .rml-inv-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .rml-inv-btn i {
+    font-size: 0.85rem;
+    line-height: 1;
+  }
+  .rml-inv-btn-primary {
+    background-color: #C83227;
+    border: 1px solid #C83227;
+    color: #FFFFFF;
+  }
+  .rml-inv-btn-primary:hover {
+    background-color: #A8241B;
+    border-color: #A8241B;
+    color: #FFFFFF;
+  }
+  .rml-inv-btn-blue {
+    background-color: #2563EB;
+    border: 1px solid #2563EB;
+    color: #FFFFFF;
+  }
+  .rml-inv-btn-blue:hover {
+    background-color: #1D4ED8;
+    border-color: #1D4ED8;
+    color: #FFFFFF;
+  }
+  .rml-inv-btn-neutral {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    color: #334155;
+  }
+  .rml-inv-btn-neutral:hover {
+    background-color: #F8FAFC;
+    border-color: #94A3B8;
+    color: #0F172A;
+  }
+
+  /* Table Row Action Buttons (Compact Uniform Sizing) */
+  .rml-inv-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .rml-inv-act-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 29px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 0.735rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .rml-inv-act-btn i {
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+  .rml-inv-act-blue {
+    background-color: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    color: #1D4ED8;
+  }
+  .rml-inv-act-blue:hover {
+    background-color: #DBEAFE;
+    border-color: #93C5FD;
+    color: #1E40AF;
+  }
+  .rml-inv-act-neutral {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    color: #334155;
+  }
+  .rml-inv-act-neutral:hover {
+    background-color: #F1F5F9;
+    border-color: #94A3B8;
+    color: #0F172A;
+  }
+  .rml-inv-act-danger {
+    background-color: #FFFFFF;
+    border: 1px solid #FECACA;
+    color: #B91C1C;
+  }
+  .rml-inv-act-danger:hover {
+    background-color: #FEF2F2;
+    border-color: #FCA5A5;
+    color: #991B1B;
+  }
+  .rml-inv-act-green {
+    background-color: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #047857;
+  }
+  .rml-inv-act-green:hover {
+    background-color: #D1FAE5;
+    border-color: #6EE7B7;
+    color: #065F46;
+  }
+
+  /* Filter Card */
+  .rml-inv-filter-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    padding: 14px 18px;
+    margin-bottom: 16px;
+  }
+  .rml-inv-filter-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 5px;
+  }
+  .rml-inv-filter-card .form-control,
+  .rml-inv-filter-card .form-select,
+  .rml-inv-filter-card .input-group-text {
+    height: 36px;
+    font-size: 0.835rem;
+    border-color: #CBD5E1;
+  }
+  .rml-inv-filter-card .input-group-text {
+    background-color: #F8FAFC;
+    color: #64748B;
+  }
+  .rml-inv-filter-btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 6px;
+    font-size: 0.825rem;
+    font-weight: 600;
+    background-color: #142235;
+    border: 1px solid #142235;
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .rml-inv-filter-btn:hover {
+    background-color: #1E334E;
+  }
+  .rml-inv-reset-btn {
+    height: 36px;
+    width: 36px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+  }
+  .rml-inv-reset-btn:hover {
+    background: #F1F5F9;
+    color: #0F172A;
+  }
+
+  /* Low-Stock Warning Banner */
+  .rml-inv-alert-warning {
+    background-color: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-left: 4px solid #D97706;
+    border-radius: 8px;
+    padding: 11px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    color: #78350F;
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+  .rml-inv-alert-main {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .rml-inv-alert-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background-color: #FEF3C7;
+    color: #B45309;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+  .rml-inv-alert-link {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #92400E;
+    text-decoration: none;
+    background: #FEF3C7;
+    border: 1px solid #FCD34D;
+    padding: 5px 11px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .rml-inv-alert-link:hover {
+    background: #FDE68A;
+    color: #78350F;
+  }
+
+  /* Standardized Inventory Table Card */
+  .rml-inv-table-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .rml-inv-table-top {
+    padding: 12px 18px;
+    border-bottom: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rml-inv-table-heading {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #142235;
+    margin: 0;
+  }
+  .rml-inv-table-meta {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #64748B;
+  }
+  .rml-inv-table {
+    width: 100%;
+    margin-bottom: 0;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .rml-inv-table thead th {
+    background-color: #F8FAFC;
+    color: #475569;
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 11px 8px;
+    border-bottom: 1px solid #DCE2E9;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .rml-inv-table thead th:first-child,
+  .rml-inv-table tbody td:first-child {
+    padding-left: 16px;
+  }
+  .rml-inv-table thead th:last-child,
+  .rml-inv-table tbody td:last-child {
+    padding-right: 16px;
+  }
+  .rml-inv-table tbody td {
+    padding: 13px 8px;
+    border-bottom: 1px solid #EEF2F6;
+    vertical-align: top;
+    font-size: 0.84rem;
+    color: #1E293B;
+  }
+  .rml-inv-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+  .rml-inv-table tbody tr:hover td {
+    background-color: #FAFBFD;
+  }
+
+  /* Product Column Hierarchy */
+  .rml-inv-prod-cell {
+    min-width: 0;
+  }
+  .rml-inv-prod-flex {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .rml-inv-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid #E2E8F0;
+    background-color: #F8FAFC;
+    object-fit: cover;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .rml-inv-prod-body {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .rml-inv-prod-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .rml-inv-prod-name {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.3;
+  }
+  .rml-inv-var-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background-color: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+    white-space: nowrap;
+  }
+  .rml-inv-prod-desc {
+    font-size: 0.8rem;
+    color: #64748B;
+    line-height: 1.42;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 7px;
+  }
+  .rml-inv-specs-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .rml-inv-spec-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    font-size: 0.73rem;
+    font-weight: 500;
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    color: #475569;
+    white-space: nowrap;
+  }
+  .rml-inv-delivery-truck {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background-color: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    color: #334155;
+    white-space: nowrap;
+  }
+  .rml-inv-delivery-moto {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background-color: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #047857;
+    white-space: nowrap;
+  }
+
+  /* Variations List */
+  .rml-inv-vars-box {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #E2E8F0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rml-inv-var-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background-color: #F8FAFC;
+    border: 1px solid #DCE2E9;
+    font-size: 0.745rem;
+    line-height: 1.3;
+  }
+  .rml-inv-var-name {
+    font-weight: 600;
+    color: #1E293B;
+  }
+  .rml-inv-var-price {
+    font-weight: 600;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
+  }
+  .rml-inv-var-stock {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #64748B;
+    font-variant-numeric: tabular-nums;
+  }
+  .rml-inv-var-stock.is-zero {
+    color: #B91C1C;
+    font-weight: 600;
+  }
+  .rml-inv-var-sep {
+    color: #CBD5E1;
+  }
+
+  /* Numeric & Cell Utilities */
+  .rml-inv-cat {
+    color: #475569;
+    font-size: 0.81rem;
+    font-weight: 500;
+    line-height: 1.35;
+    display: inline-block;
+    white-space: normal;
+  }
+  .rml-inv-unit {
+    color: #334155;
+    font-size: 0.83rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .rml-inv-price {
+    font-weight: 700;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rml-inv-from {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #64748B;
+    line-height: 1.1;
+    margin-bottom: 1px;
+  }
+  .rml-inv-stock-num {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Semantic Status Badges */
+  .rml-inv-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .rml-inv-status-instock {
+    background-color: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+  }
+  .rml-inv-status-lowstock {
+    background-color: #FFFBEB;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+  }
+  .rml-inv-status-outofstock {
+    background-color: #FEF2F2;
+    color: #B91C1C;
+    border: 1px solid #FECACA;
+  }
+  .rml-inv-status-archived {
+    background-color: #F1F5F9;
+    color: #475569;
+    border: 1px solid #CBD5E1;
+  }
+
+  /* Stock Movement Badges */
+  .rml-inv-mov-in {
+    background-color: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+  }
+  .rml-inv-mov-adj {
+    background-color: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+  }
+  .rml-inv-mov-out {
+    background-color: #F1F5F9;
+    color: #475569;
+    border: 1px solid #CBD5E1;
+  }
+
+  @media (max-width: 1199.98px) {
+    .rml-inv-table {
+      table-layout: auto;
+      min-width: 920px;
+    }
+    .rml-inv-prod-cell {
+      min-width: 280px;
+    }
+  }
+  @media (max-width: 991.98px) {
+    .rml-inv-header {
+      padding: 15px 16px;
+    }
+    .rml-inv-filter-card {
+      padding: 13px 15px;
+    }
+    .rml-inv-table thead th,
+    .rml-inv-table tbody td {
+      padding: 11px 10px;
+    }
+  }
+</style>
+
+{% set active_q = q_filter or search_q or '' %}
+{% set active_cat = cat_filter or category_filter or 'all' %}
+{% set active_status = status_filter or 'active' %}
+
+<div class="rml-adm-page">
+  <!-- Header & Top Actions -->
+  <div class="rml-adm-header">
+    <div>
+      <div class="rml-adm-kicker">Ops Console &middot; Inventory</div>
+      <h1 class="rml-adm-title">Inventory Management</h1>
+      <p class="rml-adm-subtitle">Maintain official catalog products, exact sizes, variations, prices, and warehouse yard stock.</p>
+    </div>
+    <div class="rml-adm-header-actions">
+      <button type="button" class="rml-adm-btn rml-adm-btn-brand" data-bs-toggle="modal" data-bs-target="#stockModal">
+        <i class="bi bi-box-arrow-in-down"></i> Log Stock Movement
+      </button>
+      <button type="button" class="rml-adm-btn rml-adm-btn-primary" data-bs-toggle="modal" data-bs-target="#productModal" onclick="resetProductModal()">
+        <i class="bi bi-plus-lg"></i> Add Product
+      </button>
+      <button type="button" class="rml-adm-btn rml-adm-btn-outline" data-bs-toggle="modal" data-bs-target="#categoryModal">
+        <i class="bi bi-tags"></i> Manage Categories ({{ categories|length }})
+      </button>
+    </div>
+  </div>
+
+  <!-- Search & Filter Toolbar -->
+  <div class="rml-adm-filter-card">
+    <form method="GET" action="{{ url_for('main.admin_inventory') }}" class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="rml-adm-label" for="invSearchInput">Search Products</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" id="invSearchInput" name="q" value="{{ active_q }}" class="form-control" placeholder="Search by product name or description...">
+        </div>
       </div>
-    </div>
-    <div class="col-6 col-md-3">
-      <label class="form-label smaller fw-semibold text-muted mb-1">Category</label>
-      <select name="category" class="form-select form-select-sm">
-        <option value="all" {% if (category_filter or 'all') == 'all' %}selected{% endif %}>All Categories</option>
-        {% for c in categories %}
-          <option value="{{ c.id }}" {% if category_filter|string == c.id|string %}selected{% endif %}>
-            {{ c.name }} ({{ c.product_count }})
-          </option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-6 col-md-2">
-      <label class="form-label smaller fw-semibold text-muted mb-1">Stock / Status</label>
-      <select name="status" class="form-select form-select-sm">
-        <option value="active" {% if (status_filter or 'active') == 'active' %}selected{% endif %}>All Active</option>
-        <option value="instock" {% if status_filter == 'instock' %}selected{% endif %}>In Stock</option>
-        <option value="lowstock" {% if status_filter == 'lowstock' %}selected{% endif %}>Low Stock</option>
-        <option value="outofstock" {% if status_filter == 'outofstock' %}selected{% endif %}>Out of Stock</option>
-        <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option>
-      </select>
-    </div>
-    <div class="col-12 col-md-2 d-flex gap-1">
-      <button type="submit" class="btn btn-dark btn-sm w-100 fw-semibold">Filter</button>
-      {% if search_q or (category_filter and category_filter != 'all') or (status_filter and status_filter != 'active') %}
-        <a href="{{ url_for('main.admin_inventory') }}" class="btn btn-outline-secondary btn-sm" title="Reset filters"><i class="bi bi-x-lg"></i></a>
+      <div class="col-6 col-md-3">
+        <label class="rml-adm-label" for="invCategorySelect">Category</label>
+        <select id="invCategorySelect" name="category" class="form-select form-select-sm">
+          <option value="all" {% if active_cat == 'all' or active_cat == '' %}selected{% endif %}>All Categories</option>
+          {% for c in categories %}
+            <option value="{{ c.id }}" {% if active_cat|string == c.id|string %}selected{% endif %}>
+              {{ c.name }} ({{ c.active_product_count if c.active_product_count is defined else (c.product_count or 0) }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="rml-adm-label" for="invStatusSelect">Stock / Status</label>
+        <select id="invStatusSelect" name="status" class="form-select form-select-sm">
+          <option value="active" {% if active_status == 'active' %}selected{% endif %}>All Active</option>
+          <option value="instock" {% if active_status == 'instock' %}selected{% endif %}>In Stock</option>
+          <option value="lowstock" {% if active_status == 'lowstock' %}selected{% endif %}>Low Stock</option>
+          <option value="outofstock" {% if active_status == 'outofstock' %}selected{% endif %}>Out of Stock</option>
+          <option value="archived" {% if active_status == 'archived' %}selected{% endif %}>Archived</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-2">
+        <button type="submit" class="rml-adm-filter-btn">
+          <i class="bi bi-funnel"></i> Filter
+        </button>
+        {% if active_q or (active_cat and active_cat != 'all') or (active_status and active_status != 'active') %}
+          <a href="{{ url_for('main.admin_inventory') }}" class="rml-adm-reset-btn" title="Reset filters" aria-label="Reset filters">
+            <i class="bi bi-x-lg"></i>
+          </a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  {% if low_stock_count > 0 %}
+    <div class="rml-adm-alert rml-adm-alert--warning" role="alert">
+      <div class="rml-adm-alert-main">
+        <span class="rml-adm-alert-icon"><i class="bi bi-exclamation-triangle-fill"></i></span>
+        <div>
+          <strong>{{ low_stock_count }} items under threshold.</strong> Review replenishment for low-stock products before approving new orders.
+        </div>
+      </div>
+      {% if active_status != 'lowstock' %}
+        <a href="{{ url_for('main.admin_inventory', status='lowstock') }}" class="rml-inv-alert-link">
+          Review Low Stock &rarr;
+        </a>
       {% endif %}
     </div>
-  </form>
-</div>
+  {% endif %}
 
-{% if low_stock_count > 0 %}
-  <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center gap-2">
-    <i class="bi bi-exclamation-triangle-fill fs-5 text-warning"></i>
-    <div>
-      <strong>{{ low_stock_count }} items under threshold.</strong> Review replenishment for low-stock products before approving new orders.
+  <!-- Products Table -->
+  <div class="rml-adm-table-card">
+    <div class="rml-adm-table-head">
+      <h2 class="rml-adm-section-title">Product Inventory</h2>
+      <span class="rml-adm-table-meta">Showing {{ products|length }} product{% if products|length != 1 %}s{% endif %}</span>
     </div>
-  </div>
-{% endif %}
-
-<!-- Products Table -->
-<div class="card border-0 shadow-sm mb-4 overflow-hidden">
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Product &amp; Available Variations</th>
-          <th>Category</th>
-          <th>Base Unit</th>
-          <th>Catalog Price</th>
-          <th>Total Stock</th>
-          <th>Status</th>
-          <th class="text-end">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in products %}
+    <div class="table-responsive">
+      <table class="table rml-adm-table rml-inv-table">
+        <colgroup>
+          <col style="width: 30.5%;">
+          <col style="width: 10.5%;">
+          <col style="width: 8%;">
+          <col style="width: 10%;">
+          <col style="width: 8%;">
+          <col style="width: 10.5%;">
+          <col style="width: 22.5%;">
+        </colgroup>
+        <thead>
           <tr>
-            <td class="fw-semibold" style="min-width: 260px;">
-              <div class="d-flex align-items-start gap-2">
-                <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ p.name }}" class="rounded mt-1" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
-                <div class="w-100">
-                  <div class="d-flex align-items-center gap-2">
-                    <span>{{ p.name }}</span>
-                    {% if p.variations and p.variations|length > 0 %}
-                      <span class="badge bg-primary-subtle text-primary border border-primary-subtle smaller">
-                        {{ p.variations|length }} variations
-                      </span>
-                    {% endif %}
-                  </div>
-                  <div class="small text-muted text-truncate" style="max-width: 320px;">{{ p.description }}</div>
-                  <div class="mt-1 d-flex flex-wrap gap-1 align-items-center smaller text-muted">
-                    <span class="badge bg-light text-dark border smaller">
-                      {{ "{:,.2f}".format(p.weight_kg or 1.0) }} kg &middot; {{ "{:.0f}".format(p.length_cm or 25) }}&times;{{ "{:.0f}".format(p.width_cm or 20) }}&times;{{ "{:.0f}".format(p.height_cm or 15) }} cm
-                    </span>
-                    {% if p.requires_truck %}
-                      <span class="badge bg-secondary-subtle text-dark border smaller"><i class="bi bi-truck me-1"></i>Truck Only</span>
-                    {% else %}
-                      <span class="badge bg-success-subtle text-success border border-success-subtle smaller"><i class="bi bi-bicycle me-1"></i>Moto / Truck</span>
-                    {% endif %}
-                  </div>
-
-                  <!-- Variations Pills Preview -->
-                  {% if p.variations and p.variations|length > 0 %}
-                    <div class="mt-2 d-flex flex-wrap gap-1">
-                      {% for v in p.variations %}
-                        <span class="badge text-bg-light border text-dark smaller">
-                          {{ v.variation_name }}: &#8369;{{ "{:,.2f}".format(v.price) }} ({{ v.stock_quantity }} {{ v.unit or p.unit }})
+            <th class="text-start">Product &amp; Available Variations</th>
+            <th class="text-start">Category</th>
+            <th class="text-center">Base Unit</th>
+            <th class="text-end">Catalog Price</th>
+            <th class="text-end">Total Stock</th>
+            <th class="text-center">Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in products %}
+            <tr>
+              <td class="rml-inv-prod-cell">
+                <div class="rml-inv-prod-flex">
+                  <img src="{{ p.image_url or url_for('static', filename='images/product-placeholder.svg') }}"
+                       alt="{{ p.name }}"
+                       class="rml-inv-thumb"
+                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}';">
+                  <div class="rml-inv-prod-body">
+                    <!-- 1. Product Name & Variation Count -->
+                    <div class="rml-inv-prod-head">
+                      <span class="rml-inv-prod-name">{{ p.name }}</span>
+                      {% if p.variations and p.variations|length > 0 %}
+                        <span class="rml-inv-var-count">
+                          {{ p.variations|length }} variation{% if p.variations|length != 1 %}s{% endif %}
                         </span>
-                      {% endfor %}
+                      {% endif %}
                     </div>
+
+                    <!-- 2. Short Product Description -->
+                    {% if p.description %}
+                      <div class="rml-inv-prod-desc" title="{{ p.description }}">{{ p.description }}</div>
+                    {% endif %}
+
+                    <!-- 3 & 4. Specifications & Delivery Methods -->
+                    <div class="rml-inv-specs-row">
+                      <span class="rml-inv-spec-chip">
+                        {{ "{:,.2f}".format(p.weight_kg or 1.0) }} kg &middot; {{ "{:.0f}".format(p.length_cm or 25) }}&times;{{ "{:.0f}".format(p.width_cm or 20) }}&times;{{ "{:.0f}".format(p.height_cm or 15) }} cm
+                      </span>
+                      {% if p.requires_truck %}
+                        <span class="rml-inv-delivery-truck"><i class="bi bi-truck"></i> Truck Only</span>
+                      {% else %}
+                        <span class="rml-inv-delivery-moto"><i class="bi bi-bicycle"></i> Moto / Truck</span>
+                      {% endif %}
+                    </div>
+
+                    <!-- 5. Product Variations -->
+                    {% if p.variations and p.variations|length > 0 %}
+                      <div class="rml-inv-vars-box">
+                        {% for v in p.variations %}
+                          <span class="rml-inv-var-pill">
+                            <span class="rml-inv-var-name">{{ v.variation_name }}</span>
+                            <span class="rml-inv-var-sep">&middot;</span>
+                            <span class="rml-inv-var-price">&#8369;{{ "{:,.2f}".format(v.price) }}</span>
+                            <span class="rml-inv-var-stock {% if (v.stock_quantity or 0) <= 0 %}is-zero{% endif %}">({{ v.stock_quantity }} {{ v.unit or p.unit }})</span>
+                          </span>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="text-start">
+                <span class="rml-inv-cat">{{ p.category_name }}</span>
+              </td>
+              <td class="text-center">
+                <span class="rml-inv-unit">{{ p.unit }}</span>
+              </td>
+              <td class="text-end">
+                <div class="rml-inv-price">
+                  {% if p.variations and p.variations|length > 0 %}
+                    <span class="rml-inv-from">from</span>
+                  {% endif %}
+                  &#8369;{{ "{:,.2f}".format(p.price) }}
+                </div>
+              </td>
+              <td class="text-end">
+                <span class="rml-inv-stock-num">{{ p.stock_quantity }}</span>
+              </td>
+              <td class="text-center">
+                {% if p.is_active == 0 %}
+                  <span class="rml-adm-badge rml-adm-badge-neutral">Archived</span>
+                {% elif p.stock_quantity <= 0 %}
+                  <span class="rml-adm-badge rml-adm-badge-red">Out of Stock</span>
+                {% elif p.stock_quantity <= p.low_stock_threshold %}
+                  <span class="rml-adm-badge rml-adm-badge-amber">Low Stock</span>
+                {% else %}
+                  <span class="rml-adm-badge rml-adm-badge-green">In Stock</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <div class="rml-inv-actions">
+                  <button type="button" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-blue" data-bs-toggle="modal" data-bs-target="#varModal{{ p.id }}" title="Manage Variations">
+                    <i class="bi bi-sliders"></i> Variations ({{ p.variations|length }})
+                  </button>
+                  <button type="button" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline edit-prod-btn"
+                    data-id="{{ p.id }}"
+                    data-name="{{ p.name }}"
+                    data-category="{{ p.category_id }}"
+                    data-desc="{{ p.description }}"
+                    data-unit="{{ p.unit }}"
+                    data-price="{{ p.price }}"
+                    data-stock="{{ p.stock_quantity }}"
+                    data-threshold="{{ p.low_stock_threshold }}"
+                    data-image="{{ p.image_url or '' }}"
+                    data-weight="{{ p.weight_kg or 1.0 }}"
+                    data-length="{{ p.length_cm or 25.0 }}"
+                    data-width="{{ p.width_cm or 20.0 }}"
+                    data-height="{{ p.height_cm or 15.0 }}"
+                    data-reqtruck="{{ 1 if p.requires_truck else 0 }}"
+                    onclick="openEditProductModalFromBtn(this)">
+                    <i class="bi bi-pencil"></i> Edit
+                  </button>
+                  {% if p.is_active == 1 %}
+                    <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline" onsubmit="return confirm('Archive this product from the customer storefront?');">
+                      <input type="hidden" name="action" value="archive_product">
+                      <input type="hidden" name="product_id" value="{{ p.id }}">
+                      <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger" title="Archive Product">
+                        <i class="bi bi-archive"></i> Archive
+                      </button>
+                    </form>
+                  {% else %}
+                    <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline">
+                      <input type="hidden" name="action" value="restore_product">
+                      <input type="hidden" name="product_id" value="{{ p.id }}">
+                      <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-success" title="Restore Product">
+                        <i class="bi bi-arrow-counterclockwise"></i> Restore
+                      </button>
+                    </form>
                   {% endif %}
                 </div>
-              </div>
-            </td>
-            <td class="small text-muted">{{ p.category_name }}</td>
-            <td>{{ p.unit }}</td>
-            <td class="fw-semibold">
-              {% if p.variations and p.variations|length > 0 %}
-                <small class="text-muted d-block smaller">from</small>
-              {% endif %}
-              &#8369;{{ "{:,.2f}".format(p.price) }}
-            </td>
-            <td class="fw-bold fs-6">{{ p.stock_quantity }}</td>
-            <td>
-              {% if p.is_active == 0 %}
-                <span class="badge bg-secondary">Archived</span>
-              {% elif p.stock_quantity == 0 %}
-                <span class="badge text-bg-danger">Out of Stock</span>
-              {% elif p.stock_quantity <= p.low_stock_threshold %}
-                <span class="badge badge-lowstock">Low Stock</span>
-              {% else %}
-                <span class="badge badge-instock">In Stock</span>
-              {% endif %}
-            </td>
-            <td class="text-end">
-              <div class="d-flex justify-content-end align-items-center gap-1">
-                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#varModal{{ p.id }}" title="Manage Variations">
-                  <i class="bi bi-sliders"></i> Variations ({{ p.variations|length }})
-                </button>
-                <button class="btn btn-sm btn-outline-secondary edit-prod-btn"
-                  data-id="{{ p.id }}"
-                  data-name="{{ p.name }}"
-                  data-category="{{ p.category_id }}"
-                  data-desc="{{ p.description }}"
-                  data-unit="{{ p.unit }}"
-                  data-price="{{ p.price }}"
-                  data-stock="{{ p.stock_quantity }}"
-                  data-threshold="{{ p.low_stock_threshold }}"
-                  data-image="{{ p.image_url or '' }}"
-                  data-weight="{{ p.weight_kg or 1.0 }}"
-                  data-length="{{ p.length_cm or 25.0 }}"
-                  data-width="{{ p.width_cm or 20.0 }}"
-                  data-height="{{ p.height_cm or 15.0 }}"
-                  data-reqtruck="{{ 1 if p.requires_truck else 0 }}"
-                  onclick="openEditProductModalFromBtn(this)">
-                  <i class="bi bi-pencil"></i> Edit
-                </button>
-                {% if p.is_active == 1 %}
-                  <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline" onsubmit="return confirm('Archive this product from the customer storefront?');">
-                    <input type="hidden" name="action" value="archive_product">
-                    <input type="hidden" name="product_id" value="{{ p.id }}">
-                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Archive Product">
-                      <i class="bi bi-archive"></i>
-                    </button>
-                  </form>
-                {% else %}
-                  <form method="POST" action="{{ url_for('main.admin_inventory') }}" class="d-inline">
-                    <input type="hidden" name="action" value="restore_product">
-                    <input type="hidden" name="product_id" value="{{ p.id }}">
-                    <button type="submit" class="btn btn-sm btn-outline-success" title="Restore Product">
-                      <i class="bi bi-arrow-counterclockwise"></i> Restore
-                    </button>
-                  </form>
-                {% endif %}
-              </div>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7" class="text-center py-4 text-muted">
+                No products match your current search or filter criteria.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-</div>
 
 <!-- Manage Variations Modals (Placed safely outside the table DOM) -->
 {% for p in products %}
@@ -312,43 +980,54 @@
 {% endfor %}
 
 <!-- Recent Stock Movements Audit Log -->
-<h5 class="fw-bold mb-2">Recent Stock Movements</h5>
-<div class="card border-0 shadow-sm overflow-hidden mb-4">
-  <div class="table-responsive">
-    <table class="table table-sm table-hover mb-0 align-middle">
-      <thead class="table-light">
-        <tr>
-          <th>Material</th>
-          <th>Movement</th>
-          <th>Quantity</th>
-          <th>Reference / Remarks</th>
-          <th>Staff</th>
-          <th>Timestamp</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for l in logs %}
+  <div class="rml-adm-table-card">
+    <div class="rml-adm-table-head">
+      <h2 class="rml-adm-section-title">Recent Stock Movements</h2>
+      <span class="rml-adm-table-meta">Latest {{ logs|length }} entr{% if logs|length == 1 %}y{% else %}ies{% endif %}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table rml-adm-table rml-inv-table">
+        <colgroup>
+          <col style="width: 22%;">
+          <col style="width: 13%;">
+          <col style="width: 9%;">
+          <col style="width: 28%;">
+          <col style="width: 12%;">
+          <col style="width: 16%;">
+        </colgroup>
+        <thead>
           <tr>
-            <td class="fw-semibold">{{ l.product_name }}</td>
-            <td>
-              <span class="badge {% if l.movement_type == 'stock_in' %}bg-success{% elif l.movement_type == 'adjustment' %}bg-info text-dark{% else %}bg-secondary{% endif %} text-uppercase">
-                {{ l.movement_type|replace('_', ' ') }}
-              </span>
-            </td>
-            <td class="fw-bold">{{ l.quantity }}</td>
-            <td class="small text-muted">{{ l.remarks }}</td>
-            <td class="small">{{ l.staff_name or 'System' }}</td>
-            <td class="small text-muted">{{ l.created_at }}</td>
+            <th class="text-start">Material</th>
+            <th class="text-center">Movement</th>
+            <th class="text-end">Quantity</th>
+            <th class="text-start">Reference / Remarks</th>
+            <th class="text-start">Staff</th>
+            <th class="text-end">Timestamp</th>
           </tr>
-        {% else %}
-          <tr>
-            <td colspan="6" class="text-center py-3 text-muted">No stock movements recorded yet.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for l in logs %}
+            <tr>
+              <td class="fw-semibold text-start">{{ l.product_name }}</td>
+              <td class="text-center">
+                <span class="rml-adm-badge text-uppercase {% if l.movement_type == 'stock_in' %}rml-adm-badge-green{% elif l.movement_type == 'adjustment' %}rml-adm-badge-blue{% else %}rml-adm-badge-neutral{% endif %}">
+                  {{ l.movement_type|replace('_', ' ') }}
+                </span>
+              </td>
+              <td class="text-end rml-inv-stock-num rml-adm-num">{{ l.quantity }}</td>
+              <td class="small text-muted text-start">{{ l.remarks }}</td>
+              <td class="small text-start">{{ l.staff_name or 'System' }}</td>
+              <td class="small text-muted text-end text-nowrap">{{ l.created_at }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="6" class="text-center py-4 text-muted">No stock movements recorded yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-</div>
 
 <!-- Modal: Log Stock Movement -->
 <div class="modal fade" id="stockModal" tabindex="-1">
@@ -494,7 +1173,7 @@
                       <input type="text" name="category_description" value="{{ c.description or '' }}" class="form-control form-control-sm">
                     </td>
                     <td class="text-center small fw-semibold">
-                      {{ c.product_count or 0 }}
+                      {{ c.active_product_count if c.active_product_count is defined else (c.product_count or 0) }}
                     </td>
                     <td>
                       <div class="d-flex gap-1">
@@ -626,6 +1305,7 @@
       </div>
     </form>
   </div>
+</div>
 </div>
 {% endblock %}
 

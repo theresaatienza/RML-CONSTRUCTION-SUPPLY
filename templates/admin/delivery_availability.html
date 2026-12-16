@@ -2,22 +2,22 @@
 {% block title %}Delivery Availability &amp; Capacity Management &middot; RML Construction Supply{% endblock %}
 
 {% block content %}
-<div class="rml-avail-page">
+<div class="rml-avail-page rml-adm-page">
   <!-- Page Header -->
-  <div class="rml-avail-header">
+  <div class="rml-adm-header">
     <div>
-      <div class="text-muted small">Ops Console &middot; Logistics &amp; Fleet</div>
-      <h2 class="fw-bold mb-1">Delivery Availability &amp; Capacity</h2>
-      <p class="text-muted small mb-0">Configure delivery windows, multi-vehicle fleet capacity (motorcycles, pickups, vans, and heavy trucks), driver availability, and booking rules to prevent overbooking.</p>
+      <div class="rml-adm-kicker">Ops Console &middot; Logistics &amp; Fleet</div>
+      <h1 class="rml-adm-title">Delivery Availability &amp; Capacity</h1>
+      <p class="rml-adm-subtitle">Configure delivery windows, multi-vehicle fleet capacity (motorcycles, pickups, vans, and heavy trucks), driver availability, and booking rules to prevent overbooking.</p>
     </div>
-    <div class="rml-avail-header__actions">
-      <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">
+    <div class="rml-adm-header-actions">
+      <button type="button" class="rml-adm-btn rml-adm-btn-outline" data-bs-toggle="modal" data-bs-target="#settingsModal">
         <i class="bi bi-gear-fill"></i> Availability Settings
       </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkModal">
+      <button type="button" class="rml-adm-btn rml-adm-btn-primary" data-bs-toggle="modal" data-bs-target="#bulkModal">
         <i class="bi bi-calendar-plus"></i> Bulk Populate
       </button>
-      <a href="{{ url_for('main.admin_deliveries') }}" class="btn btn-rml btn-sm">
+      <a href="{{ url_for('main.admin_deliveries') }}" class="rml-adm-btn rml-adm-btn-brand">
         <i class="bi bi-truck"></i> Delivery Assignments &rarr;
       </a>
     </div>
@@ -298,21 +298,21 @@
               </div>
               <div class="d-flex align-items-center gap-2">
                 {% if t.status == 'maintenance' %}
-                  <span class="badge bg-danger">Maintenance</span>
+                  <span class="rml-adm-badge rml-adm-badge-red">Maintenance</span>
                 {% elif t.status == 'in_transit' %}
-                  <span class="badge bg-primary">In Transit</span>
+                  <span class="rml-adm-badge rml-adm-badge-blue">In Transit</span>
                 {% else %}
-                  <span class="badge bg-success">Operational</span>
+                  <span class="rml-adm-badge rml-adm-badge-green">Operational</span>
                 {% endif %}
                 <form method="POST" action="{{ url_for('main.admin_delivery_availability') }}" class="m-0">
                   <input type="hidden" name="action" value="toggle_truck">
                   <input type="hidden" name="truck_id" value="{{ t.id }}">
                   {% if t.status == 'maintenance' %}
                     <input type="hidden" name="status" value="available">
-                    <button type="submit" class="btn btn-sm btn-outline-success">Mark Available</button>
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-success">Mark Available</button>
                   {% else %}
                     <input type="hidden" name="status" value="maintenance">
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Set Maintenance</button>
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger">Set Maintenance</button>
                   {% endif %}
                 </form>
               </div>
@@ -343,19 +343,19 @@
               </div>
               <div class="d-flex align-items-center gap-2">
                 {% if drv.is_active %}
-                  <span class="badge bg-success">Active</span>
+                  <span class="rml-adm-badge rml-adm-badge-green">Active</span>
                 {% else %}
-                  <span class="badge bg-secondary">Off Duty</span>
+                  <span class="rml-adm-badge rml-adm-badge-neutral">Off Duty</span>
                 {% endif %}
                 <form method="POST" action="{{ url_for('main.admin_delivery_availability') }}" class="m-0">
                   <input type="hidden" name="action" value="toggle_driver">
                   <input type="hidden" name="driver_id" value="{{ drv.id }}">
                   {% if drv.is_active %}
                     <input type="hidden" name="is_active" value="0">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary">Set Off Duty</button>
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline">Set Off Duty</button>
                   {% else %}
                     <input type="hidden" name="is_active" value="1">
-                    <button type="submit" class="btn btn-sm btn-outline-success">Set Active</button>
+                    <button type="submit" class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-success">Set Active</button>
                   {% endif %}
                 </form>
               </div>
