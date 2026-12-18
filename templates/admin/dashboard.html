@@ -29,6 +29,15 @@
     flex-wrap: wrap;
     gap: 0.45rem;
   }
+  .rml-pbi-custom-dates {
+    align-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .rml-pbi-custom-dates[hidden] {
+    display: none;
+  }
   .rml-pbi-select,
   .rml-pbi-date,
   .rml-pbi-input {
@@ -121,11 +130,11 @@
     color: var(--adm-navy);
   }
 
-  /* A. Forecast Summary (3 KPI Cards) */
+  /* A. Forecast Summary (4 KPI Cards: Mutually Exclusive Classification + Out-of-Stock Subset) */
   .rml-pbi-kpi-grid {
     display: grid;
     gap: 0.85rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-bottom: 1rem;
   }
   .rml-pbi-kpi-card {
@@ -151,6 +160,12 @@
     color: var(--adm-slate);
     font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1.3;
+  }
+  .rml-pbi-kpi-sub {
+    color: #64748B;
+    font-size: 0.72rem;
+    margin-top: 4px;
     line-height: 1.3;
   }
 
@@ -224,6 +239,9 @@
     min-width: 500px;
     width: 100%;
   }
+  .rml-pbi-svg--compact {
+    min-width: 0;
+  }
   .rml-pbi-tooltip {
     background: #142235;
     border-radius: 4px;
@@ -276,70 +294,218 @@
     width: 10px;
   }
 
-  /* Inventory Movement (Compact Horizontal Row) */
-  .rml-pbi-move-layout {
+  /* Scoped Inventory Comparison & Movement Section UI Refinement */
+  .rml-inv-panel {
+    display: flex;
+    flex-direction: column;
+    padding: 22px 24px;
+  }
+  .rml-inv-head {
+    align-items: flex-start;
+    border-bottom: 1px solid var(--adm-row-border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+  }
+  .rml-inv-head--movement .rml-inv-legend {
+    flex-shrink: 0;
+  }
+  .rml-inv-title {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin: 0;
+  }
+  .rml-inv-sub {
+    color: #64748B;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .rml-inv-legend {
     align-items: center;
-    display: grid;
-    gap: 1rem 1.25rem;
-    grid-template-columns: minmax(240px, 310px) minmax(0, 1fr);
+    color: #26364A;
+    display: inline-flex;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    font-weight: 500;
+    gap: 6px 12px;
+    line-height: 1.3;
+    padding-top: 3px;
+  }
+  .rml-inv-panel .rml-pbi-comp-list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rml-inv-panel .rml-pbi-comp-item {
+    border-bottom: 1px solid var(--adm-row-border);
+    padding-bottom: 9px;
+  }
+  .rml-inv-panel .rml-pbi-comp-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .rml-inv-panel .rml-pbi-comp-top {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .rml-inv-panel .rml-pbi-comp-name {
+    color: var(--adm-navy);
+    font-size: 0.90625rem;
+    font-weight: 600;
+    line-height: 1.35;
+    min-width: 0;
+  }
+  .rml-inv-panel .rml-pbi-status {
+    flex-shrink: 0;
+  }
+  .rml-inv-panel .rml-pbi-comp-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .rml-inv-panel .rml-pbi-comp-track {
+    background: #EDF1F6;
+    border-radius: 999px;
+    height: 8px;
+    overflow: hidden;
+    width: 100%;
+  }
+  .rml-inv-panel .rml-pbi-comp-nums {
+    align-items: baseline;
+    color: #475569;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    gap: 4px 14px;
+    justify-content: space-between;
+    line-height: 1.35;
+    margin-top: 0;
+  }
+  .rml-inv-panel .rml-pbi-comp-nums strong {
+    color: #142235;
+  }
+
+  /* Inventory Movement Summary & Expanded Bar Chart */
+  .rml-inv-move-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
   }
   .rml-pbi-move-totals {
     display: grid;
-    gap: 0.6rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 20px;
   }
   .rml-pbi-move-box {
     background: #F8FAFC;
     border: 1px solid #DCE2E9;
-    border-radius: 5px;
-    padding: 0.55rem 0.65rem;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 76px;
+    padding: 13px 16px;
+  }
+  .rml-pbi-move-box--out {
+    background: #FEF2F2;
+    border-color: #FECACA;
   }
   .rml-pbi-move-num {
     color: #142235;
     font-family: 'Poppins', 'Inter', sans-serif;
-    font-size: 1.08rem;
+    font-size: 1.4rem;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.18;
+    margin-bottom: 4px;
   }
   .rml-pbi-move-num--red {
     color: #C83227;
   }
   .rml-pbi-move-lbl {
     color: #64748B;
-    font-size: 0.72rem;
+    font-size: 0.8125rem;
     font-weight: 600;
+    line-height: 1.25;
+  }
+  .rml-inv-chart-frame {
+    background: #FAFBFD;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    padding: 18px 16px 14px;
+  }
+  .rml-inv-chart-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: visible;
+    position: relative;
+    width: 100%;
+  }
+  .rml-inv-chart-body {
+    flex: 1 1 auto;
+    min-height: 310px;
+    position: relative;
+    width: 100%;
   }
   .rml-pbi-colbars {
     align-items: flex-end;
-    border-bottom: 1px solid #DCE2E9;
+    background-image: linear-gradient(to bottom, #E8EEF5 1px, transparent 1px);
+    background-position: 0 22px;
+    background-size: 100% 76px;
+    border-bottom: 1px solid #CBD5E1;
     display: flex;
-    gap: 0.75rem;
-    height: 100px;
+    gap: 14px;
+    height: 100%;
+    inset: 0;
     justify-content: space-around;
-    padding: 6px 8px 0;
+    padding: 22px 10px 0;
+    position: absolute;
   }
   .rml-pbi-colgrp {
-    align-items: flex-end;
+    align-items: center;
     display: flex;
-    flex-direction: column;
     flex: 1;
+    flex-direction: column;
     height: 100%;
     justify-content: flex-end;
-    max-width: 84px;
+    max-width: 88px;
   }
   .rml-pbi-colpair {
     align-items: flex-end;
     display: flex;
-    gap: 5px;
+    gap: 7px;
     height: 100%;
     justify-content: center;
     width: 100%;
   }
   .rml-pbi-vbar {
-    border-radius: 2px 2px 0 0;
-    min-height: 2px;
-    width: 14px;
+    border-radius: 4px 4px 0 0;
+    min-height: 3px;
+    position: relative;
+    transition: opacity 0.15s ease;
+    width: clamp(16px, 2vw, 24px);
+  }
+  .rml-move-day:hover .rml-pbi-vbar,
+  .rml-move-day:focus-visible .rml-pbi-vbar {
+    opacity: 0.85;
   }
   .rml-pbi-vbar--in {
     background: #142235;
@@ -347,18 +513,34 @@
   .rml-pbi-vbar--out {
     background: #C83227;
   }
+  .rml-inv-vbar-val {
+    color: #475569;
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    left: 50%;
+    line-height: 1;
+    pointer-events: none;
+    position: absolute;
+    bottom: calc(100% + 4px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .rml-inv-vbar-val--out {
+    color: #B42318;
+  }
   .rml-pbi-col-labels {
     display: flex;
-    gap: 0.75rem;
+    gap: 14px;
     justify-content: space-around;
-    padding: 5px 8px 0;
+    padding: 9px 10px 0;
   }
   .rml-pbi-col-lbl {
-    color: #64748B;
+    color: #475569;
     flex: 1;
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    max-width: 84px;
+    max-width: 88px;
     text-align: center;
   }
 
@@ -390,11 +572,48 @@
     padding: 0.7rem 0.75rem;
     vertical-align: middle;
   }
+  .rml-pbi-table--compact {
+    font-size: 0.76rem;
+  }
+  .rml-pbi-table--compact thead th {
+    line-height: 1.2;
+    padding: 0.48rem 0.4rem;
+    white-space: normal;
+  }
+  .rml-pbi-table--compact tbody td {
+    padding: 0.48rem 0.4rem;
+  }
+  .rml-pbi-table--compact .rml-adm-badge {
+    font-size: 0.7rem;
+    padding: 2px 7px;
+  }
   .rml-pbi-table tbody tr:hover td {
     background: #FAFBFD;
   }
   .rml-pbi-table tbody tr:last-child td {
     border-bottom: none;
+  }
+  .rml-pbi-stock-table {
+    width: 100%;
+  }
+  @media (min-width: 768px) {
+    .rml-pbi-stock-table th:nth-child(1),
+    .rml-pbi-stock-table td:nth-child(1) {
+      width: 38%;
+    }
+    .rml-pbi-stock-table th:nth-child(2),
+    .rml-pbi-stock-table td:nth-child(2) {
+      width: 26%;
+    }
+    .rml-pbi-stock-table th:nth-child(3),
+    .rml-pbi-stock-table td:nth-child(3) {
+      width: 18%;
+    }
+    .rml-pbi-stock-table th:nth-child(4),
+    .rml-pbi-stock-table td:nth-child(4) {
+      padding-left: 1.75rem;
+      width: 18%;
+    }
   }
   .rml-pbi-status {
     display: inline-flex;
@@ -517,13 +736,493 @@
     padding: 2px 8px;
   }
 
+  /* Business Overview Grid & Section Hierarchy */
+  .rml-bi-sec {
+    margin-bottom: 1.5rem;
+  }
+  .rml-bi-sec-head {
+    align-items: flex-end;
+    border-bottom: 1px solid #DCE2E9;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    justify-content: space-between;
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.55rem;
+  }
+  .rml-bi-sec-title {
+    color: #142235;
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  .rml-bi-sec-sub {
+    color: #64748B;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .rml-bi-context-bar {
+    background: #F8FAFC;
+    border: 1px solid #DCE2E9;
+    border-radius: 6px;
+    color: #475569;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    gap: 8px 18px;
+    margin-bottom: 1.15rem;
+    padding: 8px 14px;
+  }
+  .rml-bi-context-bar strong {
+    color: #142235;
+  }
+  .rml-lx-subtitle {
+    color: #64748B;
+    font-size: 0.84rem;
+    margin: 2px 0 0;
+  }
+  .rml-pbi-exec-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 0.25rem;
+  }
+  .rml-lx-ops-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .rml-lx-ops-card {
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-top: 3px solid var(--adm-blue);
+    border-radius: var(--adm-radius-md);
+    box-shadow: var(--adm-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    padding: 0.8rem 1rem;
+  }
+  .rml-lx-ops-card--amber { border-top-color: var(--adm-amber-accent); }
+  .rml-lx-ops-card--red { border-top-color: var(--adm-red); }
+  .rml-lx-ops-card--green { border-top-color: var(--adm-green); }
+  .rml-lx-ops-card--navy { border-top-color: var(--adm-navy); }
+  .rml-lx-ops-lbl {
+    color: var(--adm-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .rml-lx-ops-val {
+    color: var(--adm-navy);
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.32rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 4px 0 3px;
+  }
+  .rml-lx-ops-sub {
+    color: #64748B;
+    font-size: 0.73rem;
+    line-height: 1.35;
+    margin-top: auto;
+  }
+  .rml-bi-kpi-3 {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 1rem;
+  }
+  .rml-combo-bar {
+    transition: opacity 0.14s ease;
+  }
+  .rml-combo-bar:hover {
+    fill-opacity: 0.45;
+  }
+  .rml-pbi-exec-card {
+    background: var(--adm-white);
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-lg);
+    box-shadow: var(--adm-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    padding: 1rem 1.15rem;
+  }
+  .rml-pbi-exec-top {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .rml-pbi-exec-lbl {
+    color: var(--adm-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .rml-pbi-exec-val {
+    color: var(--adm-navy);
+    font-family: 'Poppins', 'Inter', sans-serif;
+    font-size: 1.48rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    margin-bottom: 5px;
+  }
+  .rml-pbi-exec-sub {
+    color: #475569;
+    font-size: 0.77rem;
+    line-height: 1.4;
+    margin-top: auto;
+  }
+
+  /* Sales & Order Trend Switcher */
+  .rml-bi-trend-tabs {
+    background: #F1F5F9;
+    border: 1px solid #DCE2E9;
+    border-radius: 6px;
+    display: inline-flex;
+    gap: 3px;
+    padding: 3px;
+  }
+  .rml-bi-trend-btn {
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    color: #475569;
+    cursor: pointer;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .rml-bi-trend-btn.active {
+    background: #142235;
+    color: #FFFFFF;
+  }
+  .rml-bi-callout {
+    background: #F8FAFC;
+    border: 1px solid #DCE2E9;
+    border-left: 3px solid #142235;
+    border-radius: 6px;
+    color: #26364A;
+    font-size: 0.81rem;
+    line-height: 1.45;
+    margin-bottom: 0.85rem;
+    padding: 9px 12px;
+  }
+  .rml-bi-callout strong {
+    color: #142235;
+  }
+  .rml-bi-callout--red {
+    background: #FEF2F2;
+    border-color: #FECACA;
+    border-left-color: #C83227;
+  }
+  .rml-bi-stat-strip {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 12px;
+  }
+  .rml-bi-stat-mini {
+    background: #F8FAFC;
+    border: 1px solid #DCE2E9;
+    border-radius: 6px;
+    padding: 9px 12px;
+  }
+  .rml-bi-stat-mini-lbl {
+    color: #64748B;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .rml-bi-stat-mini-val {
+    color: #142235;
+    font-size: 1.08rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  /* Momentum Tabs & Structured 4-Part BI Findings */
+  .rml-bi-mom-panel[hidden],
+  .rml-bi-trend-panel[hidden] {
+    display: none;
+  }
+  .rml-bi-finding-grid {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rml-bi-finding-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE2E9;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+  }
+  .rml-bi-finding-card--red {
+    border-left: 4px solid #C83227;
+  }
+  .rml-bi-finding-card--amber {
+    border-left: 4px solid #D97706;
+  }
+  .rml-bi-finding-card--blue {
+    border-left: 4px solid #2563EB;
+  }
+  .rml-bi-finding-card--green {
+    border-left: 4px solid #16A34A;
+  }
+  .rml-bi-finding-lbl {
+    color: #64748B;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .rml-bi-finding-val {
+    color: #142235;
+    font-size: 0.83rem;
+    line-height: 1.42;
+  }
+  .rml-bi-finding-list {
+    color: #26364A;
+    font-size: 0.79rem;
+    line-height: 1.45;
+    margin: 2px 0 0;
+    padding-left: 1.1rem;
+  }
+  .rml-bi-action-note {
+    color: #475569;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    margin-top: 4px;
+  }
+
+  /* Delivery Trend Compact Plot */
+  .rml-deliv-bars {
+    align-items: flex-end;
+    background-image: linear-gradient(to bottom, #E8EEF5 1px, transparent 1px);
+    background-position: 0 18px;
+    background-size: 100% 50px;
+    border-bottom: 1px solid #CBD5E1;
+    display: flex;
+    gap: 10px;
+    height: 185px;
+    justify-content: space-around;
+    padding: 18px 8px 0;
+  }
+  .rml-deliv-colgrp {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    justify-content: flex-end;
+    max-width: 72px;
+  }
+  .rml-deliv-stack {
+    align-items: flex-end;
+    display: flex;
+    gap: 5px;
+    height: 100%;
+    justify-content: center;
+    width: 100%;
+  }
+  .rml-deliv-bar {
+    border-radius: 3px 3px 0 0;
+    min-height: 2px;
+    width: 15px;
+  }
+
+  /* Progress Track Bars */
+  .rml-pbi-comp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .rml-pbi-comp-item {
+    border-bottom: 1px solid var(--adm-row-border);
+    padding-bottom: 9px;
+  }
+  .rml-pbi-comp-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .rml-pbi-comp-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+    font-size: 0.81rem;
+  }
+  .rml-pbi-comp-name {
+    color: var(--adm-navy);
+    font-weight: 600;
+    min-width: 0;
+  }
+  .rml-pbi-comp-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rml-pbi-comp-track {
+    background: #EDF1F6;
+    border-radius: 99px;
+    height: 7px;
+    overflow: hidden;
+    width: 100%;
+  }
+  .rml-pbi-comp-fill-need {
+    background: var(--adm-navy);
+    border-radius: 99px;
+    height: 100%;
+  }
+  .rml-pbi-comp-fill-need.is-short {
+    background: var(--adm-red);
+  }
+  .rml-pbi-comp-fill-stock {
+    background: #94A3B8;
+    border-radius: 99px;
+    height: 100%;
+  }
+  .rml-pbi-comp-nums {
+    color: var(--adm-muted);
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    margin-top: 3px;
+  }
+
+  /* Confidence Meta Grid & Structured Recs */
+  .rml-pbi-conf-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 10px;
+  }
+  .rml-pbi-conf-stat {
+    background: var(--adm-surface-alt);
+    border: 1px solid var(--adm-border);
+    border-radius: 6px;
+    padding: 7px 10px;
+  }
+  .rml-pbi-conf-stat-lbl {
+    color: var(--adm-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .rml-pbi-conf-stat-val {
+    color: var(--adm-navy);
+    font-size: 0.88rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .rml-pbi-srec-item {
+    border: 1px solid var(--adm-row-border);
+    background: var(--adm-surface-alt);
+    border-radius: 7px;
+    padding: 8px 11px;
+  }
+
+  @media (max-width: 1199.98px) {
+    .rml-pbi-exec-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rml-lx-ops-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rml-bi-kpi-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rml-bi-stat-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 576px) {
+    .rml-inv-head--movement {
+      flex-wrap: nowrap;
+    }
+  }
   @media (max-width: 991.98px) {
-    .rml-pbi-move-layout {
-      grid-template-columns: 1fr;
+    .rml-pbi-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rml-bi-kpi-3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rml-inv-panel {
+      padding: 20px;
+    }
+    .rml-inv-chart-body {
+      height: 270px;
+      min-height: 270px;
+    }
+    .rml-pbi-colbars {
+      background-size: 100% 62px;
     }
   }
   @media (max-width: 767.98px) {
+    .rml-inv-panel {
+      padding: 16px;
+    }
+    .rml-inv-head {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+    }
+    .rml-pbi-move-totals {
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .rml-pbi-move-box {
+      min-height: 68px;
+      padding: 11px 10px;
+    }
+    .rml-pbi-move-num {
+      font-size: 1.15rem;
+    }
+    .rml-inv-chart-frame {
+      padding: 16px 10px 12px;
+    }
+    .rml-inv-chart-body {
+      height: 225px;
+      min-height: 225px;
+    }
+    .rml-pbi-colbars {
+      gap: 8px;
+      background-size: 100% 51px;
+      padding: 20px 4px 0;
+    }
+    .rml-pbi-col-labels {
+      gap: 8px;
+      padding: 8px 4px 0;
+    }
+    .rml-pbi-col-lbl {
+      font-size: 0.72rem;
+    }
+    .rml-pbi-exec-grid {
+      grid-template-columns: 1fr;
+    }
+    .rml-bi-finding-grid {
+      grid-template-columns: 1fr;
+    }
     .rml-pbi-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+    .rml-bi-kpi-3 {
       grid-template-columns: 1fr;
     }
     .rml-pbi-select,
@@ -534,14 +1233,30 @@
       width: 100%;
     }
   }
+  @media (max-width: 575.98px) {
+    .rml-lx-ops-grid {
+      grid-template-columns: 1fr;
+    }
+    .rml-bi-stat-strip {
+      grid-template-columns: 1fr;
+    }
+    .rml-pbi-colpair {
+      gap: 4px;
+    }
+    .rml-pbi-vbar {
+      width: 12px;
+    }
+    .rml-inv-vbar-val {
+      display: none;
+    }
+  }
 </style>
 
 <div class="rml-pbi-wrap">
 
-  <!-- 1. Forecast Page Title and Period/Category Filters -->
+  <!-- Header & Compact Filters -->
   <header class="rml-adm-header rml-adm-header--compact">
     <div>
-      <div class="rml-adm-kicker">Ops Console &middot; Forecast Overview</div>
       <h1 class="rml-adm-title">Admin Dashboard</h1>
     </div>
 
@@ -557,352 +1272,812 @@
         {% endfor %}
       </select>
 
-      <div class="rml-pbi-pills" role="group" aria-label="Forecast Period">
-        {% for h in [7, 30, 90] %}
-          <a href="{{ url_for('main.admin_dashboard', horizon=h, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status) }}"
-             class="rml-pbi-pill {% if filters.horizon == h %}active{% endif %}">
-            {{ h }} Days
-          </a>
-        {% endfor %}
+      <select name="date_preset" id="dashDatePresetSelect" class="rml-pbi-select" style="min-width: 160px;" aria-label="Reporting Date Range" onchange="onDashDatePresetChange(this)">
+        <option value="auto" {% if filters.date_preset in ('auto', 'all', '') %}selected{% endif %}>Overall / All History</option>
+        <option value="today" {% if filters.date_preset in ('today', 'daily') %}selected{% endif %}>Today</option>
+        <option value="last7" {% if filters.date_preset == 'last7' %}selected{% endif %}>Last 7 Days</option>
+        <option value="last30" {% if filters.date_preset == 'last30' %}selected{% endif %}>Last 30 Days</option>
+        <option value="last90" {% if filters.date_preset == 'last90' %}selected{% endif %}>Last 90 Days</option>
+        <option value="this_month" {% if filters.date_preset == 'this_month' %}selected{% endif %}>This Month</option>
+        <option value="this_year" {% if filters.date_preset == 'this_year' %}selected{% endif %}>This Year</option>
+        <option value="custom" {% if filters.date_preset == 'custom' %}selected{% endif %}>Custom Range</option>
+      </select>
+
+      <div id="dashCustomDateWrap" class="rml-pbi-custom-dates" {% if filters.date_preset != 'custom' %}hidden{% endif %}>
+        <input type="date" name="start_date" id="dashStartDateInput" value="{{ filters.start_date }}" class="rml-pbi-date" aria-label="Start Date" onchange="onDashDateInputChange(this)">
+        <input type="date" name="end_date" id="dashEndDateInput" value="{{ filters.end_date }}" class="rml-pbi-date" aria-label="End Date" onchange="onDashDateInputChange(this)">
       </div>
 
-      <input type="date" name="start_date" value="{{ filters.start_date }}" class="rml-pbi-date" aria-label="Start Date" title="History Start Date">
-      <input type="date" name="end_date" value="{{ filters.end_date }}" class="rml-pbi-date" aria-label="End Date" title="History End Date">
       <button type="submit" class="rml-pbi-btn-apply">Apply</button>
 
-      {% if filters.category_id or filters.start_date or filters.end_date or filters.q or (filters.status and filters.status != 'all') or filters.horizon != 30 %}
+      {% if filters.category_id or filters.start_date or filters.end_date or filters.q or (filters.status and filters.status != 'all') or filters.horizon != 30 or filters.date_preset not in ('auto', '') %}
         <a href="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-btn-reset">Reset</a>
       {% endif %}
     </form>
   </header>
 
-  <!-- 2. Compact Forecast Summary Cards -->
-  <section class="rml-pbi-kpi-grid" aria-label="Forecast Summary">
-    <div class="rml-pbi-kpi-card">
-      <div class="rml-pbi-kpi-val {% if kpis.restock_needed_count > 0 %}rml-pbi-kpi-val--red{% endif %}">{{ "{:,}".format(kpis.restock_needed_count) }}</div>
-      <div class="rml-pbi-kpi-lbl">Products Needing Restock</div>
+  <!-- A. KEY METRICS -->
+  <section class="rml-bi-sec" aria-label="Key Metrics">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Key Metrics</h2>
+      <span class="rml-adm-badge rml-adm-badge-neutral" id="dashPeriodLabel">
+        {{ bi.reliability.history_scope }}
+      </span>
     </div>
-    <div class="rml-pbi-kpi-card">
-      <div class="rml-pbi-kpi-val {% if kpis.out_of_stock_count > 0 %}rml-pbi-kpi-val--red{% endif %}">{{ "{:,}".format(kpis.out_of_stock_count) }}</div>
-      <div class="rml-pbi-kpi-lbl">Out-of-Stock Products</div>
-    </div>
-    <div class="rml-pbi-kpi-card">
-      <div class="rml-pbi-kpi-val">{{ "{:,}".format(kpis.sufficient_stock_count) }}</div>
-      <div class="rml-pbi-kpi-lbl">Products with Sufficient Stock</div>
-    </div>
-  </section>
 
-  <!-- 3. Main Demand Forecast Chart and Inventory Overview -->
-  <section class="row g-3 mb-3" aria-label="Demand Forecast and Inventory Overview">
-    <!-- Demand Forecast Chart -->
-    <div class="col-lg-8">
-      <div class="rml-pbi-panel h-100">
-        <div class="rml-pbi-panel-head">
-          <div>
-            <h2 class="rml-pbi-panel-title">Demand Forecast</h2>
-            <div class="rml-pbi-panel-meta">
-              {% if chart.has_data %}
-                Past sales: {{ "{:,}".format(chart.historical_total) }} units ({{ chart.avg_daily_demand }}/day) &middot; Expected ({{ filters.horizon }} days): {{ "{:,}".format(chart.projected_total) }} units
-              {% else %}
-                No past order data for selected filters
-              {% endif %}
-            </div>
+    {% if ops_overview %}
+      <div class="rml-pbi-exec-grid">
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-top">
+            <span class="rml-pbi-exec-lbl">Total Orders</span>
           </div>
-          <div class="rml-pbi-legend">
-            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-hist"></span>Past Demand</span>
-            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-proj"></span>Expected Demand ({{ filters.horizon }} Days)</span>
-          </div>
+          <div class="rml-pbi-exec-val mb-0">{{ "{:,}".format(ops_overview.kpis.total_orders) }}</div>
         </div>
 
-        {% if chart.has_data %}
-          <div class="rml-pbi-chart-stage" id="forecastChartStage">
-            <div id="forecastChartTooltip" class="rml-pbi-tooltip" role="status"></div>
-            <svg viewBox="0 0 760 246" class="rml-pbi-svg" role="img" aria-label="Demand Forecast Line Chart">
-              {% for tick in chart.y_ticks %}
-                <line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="{{ chart.plot_right }}" y2="{{ tick.y }}" stroke="#DCE2E9" stroke-width="1"/>
-                <text x="{{ chart.plot_left - 8 }}" y="{{ tick.y + 3 }}" text-anchor="end" font-size="10" fill="#64748B">{{ tick.label }}</text>
-              {% endfor %}
-
-              <!-- Forecast Start Divider -->
-              <line x1="{{ chart.boundary_x }}" y1="{{ chart.plot_top }}" x2="{{ chart.boundary_x }}" y2="{{ chart.plot_bottom }}" stroke="#26364A" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
-              <text x="{{ chart.boundary_x }}" y="14" text-anchor="middle" font-size="10" font-weight="600" fill="#26364A">Forecast Start</text>
-
-              <!-- Historical Demand Line (#142235 Deep Navy) -->
-              <polyline points="{{ chart.hist_polyline }}" fill="none" stroke="#142235" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-              {% for pt in chart.hist_points %}
-                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" fill="#142235"
-                        tabindex="0"
-                        class="rml-fc-point"
-                        data-tip="{{ pt.label }}: {{ pt.units }} units sold"></circle>
-                {% if pt.show_label %}
-                  <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#26364A">{{ pt.label }}</text>
-                {% endif %}
-              {% endfor %}
-
-              <!-- Expected Future Demand Line (#C83227 RML Red) -->
-              <polyline points="{{ chart.proj_polyline }}" fill="none" stroke="#C83227" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
-              {% for pt in chart.proj_points %}
-                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.2" fill="#FFFFFF" stroke="#C83227" stroke-width="2.2"
-                        tabindex="0"
-                        class="rml-fc-point"
-                        data-tip="{{ pt.date_label }} ({{ pt.label }}): {{ pt.units }} units/day expected"></circle>
-                <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#C83227">{{ pt.label }}</text>
-              {% endfor %}
-
-              <text x="{{ chart.plot_left }}" y="238" font-size="10" fill="#64748B">Units per Day</text>
-            </svg>
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-top">
+            <span class="rml-pbi-exec-lbl">Active Customers</span>
           </div>
-        {% else %}
-          <div class="rml-pbi-empty">No historical demand found for the selected filters.</div>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Inventory Overview Doughnut -->
-    <div class="col-lg-4">
-      <div class="rml-pbi-panel h-100">
-        <div class="rml-pbi-panel-head mb-2">
-          <h2 class="rml-pbi-panel-title">Inventory Overview</h2>
+          <div class="rml-pbi-exec-val mb-0">{{ "{:,}".format(bi.overview.customers.registered_active_count) }}</div>
         </div>
 
-        {% if inventory_overview.total > 0 %}
-          <div class="rml-pbi-donut-wrap">
-            <svg viewBox="0 0 210 210" class="rml-pbi-donut-svg" role="img" aria-label="Inventory Overview Doughnut Chart">
-              <circle cx="105" cy="105" r="58" fill="none" stroke="#F1F3F6" stroke-width="26"/>
-              {% for sl in inventory_overview.slices %}
-                {% if sl.count > 0 %}
-                  <circle cx="105" cy="105" r="58"
-                          fill="none"
-                          stroke="{{ sl.color }}"
-                          stroke-width="26"
-                          stroke-dasharray="{{ sl.dash_length }} {{ inventory_overview.circumference - sl.dash_length }}"
-                          stroke-dashoffset="{{ 0 - sl.dash_offset }}"
-                          transform="rotate(-90 105 105)">
-                    <title>{{ sl.label }}: {{ sl.count }} ({{ sl.percentage }}%)</title>
-                  </circle>
-                {% endif %}
-              {% endfor %}
-              <text x="105" y="99" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">Active Products</text>
-              <text x="105" y="123" text-anchor="middle" font-size="24" font-weight="700" fill="#142235">{{ inventory_overview.total }}</text>
-            </svg>
-
-            <div class="rml-pbi-donut-list">
-              {% for sl in inventory_overview.slices %}
-                <div class="rml-pbi-donut-row">
-                  <span style="color: #26364A;"><i class="rml-pbi-swatch" style="background: {{ sl.color }};"></i>{{ sl.label }}</span>
-                  <span class="fw-bold text-nowrap" style="color: #142235; font-variant-numeric: tabular-nums;">{{ sl.count }} <span class="fw-normal text-muted">({{ sl.percentage }}%)</span></span>
-                </div>
-              {% endfor %}
-            </div>
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-top">
+            <span class="rml-pbi-exec-lbl">Total Billed Sales</span>
           </div>
-        {% else %}
-          <div class="rml-pbi-empty">No active products in selected category.</div>
-        {% endif %}
-      </div>
-    </div>
-  </section>
-
-  <!-- 4. Inventory Movement Chart -->
-  <section class="rml-pbi-panel mb-3" aria-label="Inventory Movement">
-    <div class="rml-pbi-panel-head">
-      <h2 class="rml-pbi-panel-title">Inventory Movement</h2>
-      <div class="rml-pbi-legend">
-        <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #142235;"></span>Stock In</span>
-        <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #C83227;"></span>Stock Out</span>
-      </div>
-    </div>
-
-    {% if movement_summary.has_data %}
-      <div class="rml-pbi-move-layout">
-        <div class="rml-pbi-move-totals">
-          <div class="rml-pbi-move-box">
-            <div class="rml-pbi-move-num">{{ "{:,}".format(movement_summary.total_stock_in) }}</div>
-            <div class="rml-pbi-move-lbl">Stock In</div>
-          </div>
-          <div class="rml-pbi-move-box">
-            <div class="rml-pbi-move-num rml-pbi-move-num--red">{{ "{:,}".format(movement_summary.total_stock_out) }}</div>
-            <div class="rml-pbi-move-lbl">Stock Out</div>
-          </div>
-          <div class="rml-pbi-move-box">
-            <div class="rml-pbi-move-num {% if movement_summary.net_change < 0 %}rml-pbi-move-num--red{% endif %}">
-              {{ "{:+,}".format(movement_summary.net_change) }}
-            </div>
-            <div class="rml-pbi-move-lbl">Net Change</div>
-          </div>
+          <div class="rml-pbi-exec-val mb-0">&#8369;{{ "{:,.2f}".format(ops_overview.kpis.total_revenue) }}</div>
         </div>
 
-        <div class="rml-pbi-chart-stage" id="movementChartStage" style="overflow: visible;">
-          <div id="movementChartTooltip" class="rml-pbi-tooltip" role="status"></div>
-          <div class="rml-pbi-colbars">
-            {% for day in movement_summary.daily_bars %}
-              <div class="rml-pbi-colgrp rml-move-day"
-                   tabindex="0"
-                   data-tip="{{ day.label }}: Stock In {{ day.stock_in }} units · Stock Out {{ day.stock_out }} units">
-                <div class="rml-pbi-colpair">
-                  <div class="rml-pbi-vbar rml-pbi-vbar--in" style="height: {{ day.in_pct }}%;"></div>
-                  <div class="rml-pbi-vbar rml-pbi-vbar--out" style="height: {{ day.out_pct }}%;"></div>
-                </div>
-              </div>
-            {% endfor %}
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-top">
+            <span class="rml-pbi-exec-lbl">Average Order Value</span>
           </div>
-          <div class="rml-pbi-col-labels">
-            {% for day in movement_summary.daily_bars %}
-              <span class="rml-pbi-col-lbl">{{ day.label }}</span>
-            {% endfor %}
-          </div>
+          <div class="rml-pbi-exec-val mb-0">&#8369;{{ "{:,.2f}".format(ops_overview.kpis.avg_order_value) }}</div>
         </div>
       </div>
-    {% else %}
-      <div class="rml-pbi-empty">No stock movement logs in selected scope.</div>
     {% endif %}
   </section>
 
-  <!-- 5. Product Stock Details Table (Single Product Inventory Table) -->
-  <section class="rml-pbi-panel mb-3"
-           id="stockDetailsSection"
-           data-endpoint="{{ url_for('main.admin_dashboard_stock_details') }}"
-           data-dashboard-url="{{ url_for('main.admin_dashboard') }}"
-           aria-label="Product Stock Details">
-    <div class="rml-pbi-panel-head">
-      <div>
-        <h2 class="rml-pbi-panel-title">Product Stock Details</h2>
-        <div class="rml-pbi-panel-meta">
-          <span id="stockDetailsCount">
-            {%- if table_pagination.total_rows > 0 -%}
-              Showing {{ table_pagination.start_num }}&ndash;{{ table_pagination.end_num }} of {{ table_pagination.total_rows }} products
-            {%- else -%}
-              0 matching products
-            {%- endif -%}
-          </span>
-          <span id="stockDetailsLoading" class="rml-pbi-loading-note" hidden>Updating...</span>
-        </div>
-      </div>
-
-      <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-table-tools m-0" id="stockDetailsFilterForm">
-        <input type="hidden" name="horizon" value="{{ filters.horizon }}">
-        <input type="hidden" name="category_id" value="{{ filters.category_id }}">
-        <input type="hidden" name="start_date" value="{{ filters.start_date }}">
-        <input type="hidden" name="end_date" value="{{ filters.end_date }}">
-        <input type="search" name="q" id="stockDetailsSearchInput" value="{{ filters.q }}" class="rml-pbi-input" placeholder="Search product..." aria-label="Search product">
-        <select name="status" id="stockDetailsStatusSelect" class="rml-pbi-select" style="min-width: 150px;" aria-label="Filter by stock status">
-          <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Statuses</option>
-          <option value="attention" {% if filters.status == 'attention' %}selected{% endif %}>Attention Required</option>
-          <option value="out_of_stock" {% if filters.status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
-          <option value="restock" {% if filters.status == 'restock' %}selected{% endif %}>Restock Soon</option>
-          <option value="overstock" {% if filters.status == 'overstock' %}selected{% endif %}>Overstock Risk</option>
-          <option value="sufficient" {% if filters.status == 'sufficient' %}selected{% endif %}>Sufficient Stock</option>
-        </select>
-        <button type="submit" class="rml-pbi-btn-apply" id="stockDetailsSearchBtn">Search</button>
-      </form>
+  {% set lo = bi.overview.live_ops %}
+  <!-- B. OPERATIONAL STATUS -->
+  <section class="rml-bi-sec" aria-label="Operational Status">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Operational Status</h2>
+      <a href="{{ url_for('main.admin_orders') }}" class="small fw-semibold text-decoration-none">Orders &rarr;</a>
     </div>
 
-    <div id="stockDetailsBody" class="rml-pbi-stock-body">
-      {% if table_pagination.rows %}
+    <div class="rml-lx-ops-grid">
+      <div class="rml-lx-ops-card rml-lx-ops-card--navy">
+        <div class="rml-lx-ops-lbl">Open Orders</div>
+        <div class="rml-lx-ops-val">{{ "{:,}".format(lo.open_orders_count) }}</div>
+      </div>
+
+      <div class="rml-lx-ops-card rml-lx-ops-card--amber">
+        <div class="rml-lx-ops-lbl">Awaiting Admin Action</div>
+        <div class="rml-lx-ops-val" {% if lo.awaiting_admin_count > 0 %}style="color: var(--adm-amber);"{% endif %}>{{ "{:,}".format(lo.awaiting_admin_count) }}</div>
+      </div>
+
+      <div class="rml-lx-ops-card rml-lx-ops-card--red">
+        <div class="rml-lx-ops-lbl">Pending QR Verification</div>
+        <div class="rml-lx-ops-val" {% if lo.pending_qr_count > 0 %}style="color: var(--adm-red);"{% endif %}>{{ "{:,}".format(lo.pending_qr_count) }} &middot; &#8369;{{ "{:,.0f}".format(lo.pending_qr_amount) }}</div>
+      </div>
+
+      <div class="rml-lx-ops-card rml-lx-ops-card--amber">
+        <div class="rml-lx-ops-lbl">COD Due on Delivery</div>
+        <div class="rml-lx-ops-val" {% if lo.cod_due_count > 0 %}style="color: var(--adm-amber);"{% endif %}>{{ "{:,}".format(lo.cod_due_count) }} &middot; &#8369;{{ "{:,.0f}".format(lo.cod_due_amount) }}</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- C. RECENT ORDERS -->
+  <section class="rml-bi-sec" aria-label="Recent Orders">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Recent Orders</h2>
+      <a href="{{ url_for('main.admin_orders') }}" class="small fw-semibold text-decoration-none">View All &rarr;</a>
+    </div>
+
+    <div class="rml-pbi-panel p-0 overflow-hidden">
+      {% if bi.operations.recent_orders %}
         <div class="table-responsive">
           <table class="table rml-pbi-table align-middle">
             <thead>
               <tr>
-                <th>Product</th>
-                <th>Category</th>
-                <th class="text-end">Available Stock</th>
-                <th class="text-end">Expected Need</th>
-                <th class="text-end">Stock Difference</th>
-                <th>Stock Status</th>
+                <th>Order</th>
+                <th>Customer</th>
+                <th class="text-end">Amount</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {% for row in table_pagination.rows %}
+              {% for ro in bi.operations.recent_orders %}
                 <tr>
-                  <td class="fw-semibold" style="color: #142235;">{{ row.name }}</td>
-                  <td class="text-muted">{{ row.category_name }}</td>
-                  <td class="text-end text-nowrap">{{ "{:,}".format(row.stock_quantity) }} {{ row.available_unit }}</td>
-                  <td class="text-end text-nowrap fw-semibold">{{ "{:,}".format(row.projected_demand) }} {{ row.expected_unit }}</td>
-                  <td class="text-end text-nowrap fw-semibold {% if row.stock_difference < 0 %}text-rml{% elif row.stock_difference == 0 %}text-muted{% endif %}">
-                    {% if row.stock_difference == 0 %}
-                      0 {{ row.diff_unit }}
-                    {% else %}
-                      {{ "{:+,}".format(row.stock_difference) }} {{ row.diff_unit }}
-                    {% endif %}
-                  </td>
-                  <td>
-                    <span class="rml-pbi-status rml-pbi-status--{{ row.display_tone }}">{{ row.display_status }}</span>
-                  </td>
+                  <td class="fw-bold" style="color: #142235;">{{ ro.order_code }}</td>
+                  <td>{{ ro.customer_name }}</td>
+                  <td class="text-end text-nowrap fw-semibold">&#8369;{{ "{:,.2f}".format(ro.total_amount) }}</td>
+                  <td><span class="rml-adm-badge rml-adm-badge-{{ ro.order_status_tone }}">{{ ro.order_status_label }}</span></td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-
-        {% if table_pagination.total_pages > 1 %}
-          <nav class="rml-pbi-pager" aria-label="Product Stock Details Pagination">
-            <span class="rml-pbi-panel-meta">Page {{ table_pagination.page }} of {{ table_pagination.total_pages }}</span>
-            <div class="rml-pbi-page-links">
-              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page - 1) }}"
-                 data-page="{{ table_pagination.page - 1 }}"
-                 class="rml-pbi-page-btn {% if not table_pagination.has_prev %}disabled{% endif %}"
-                 {% if not table_pagination.has_prev %}aria-disabled="true"{% endif %}>
-                Prev
-              </a>
-              {% for p_num in table_pagination.pages %}
-                <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=p_num) }}"
-                   data-page="{{ p_num }}"
-                   class="rml-pbi-page-btn {% if p_num == table_pagination.page %}active{% endif %}"
-                   {% if p_num == table_pagination.page %}aria-current="page"{% endif %}>
-                  {{ p_num }}
-                </a>
-              {% endfor %}
-              <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page + 1) }}"
-                 data-page="{{ table_pagination.page + 1 }}"
-                 class="rml-pbi-page-btn {% if not table_pagination.has_next %}disabled{% endif %}"
-                 {% if not table_pagination.has_next %}aria-disabled="true"{% endif %}>
-                Next
-              </a>
-            </div>
-          </nav>
-        {% endif %}
       {% else %}
-        <div class="rml-pbi-empty">No products match the selected filters.</div>
+        <div class="rml-pbi-empty">No recent orders.</div>
       {% endif %}
     </div>
   </section>
 
-  <!-- 6. Business Recommendations and Forecast Data Confidence -->
-  <section class="row g-3" aria-label="Business Recommendations and Forecast Data Confidence">
-    <div class="col-lg-7">
-      <div class="rml-pbi-panel h-100">
-        <div class="rml-pbi-panel-head mb-2">
-          <h2 class="rml-pbi-panel-title">Business Recommendations</h2>
-        </div>
-        {% if action_recommendations %}
-          <ul class="rml-pbi-rec-list">
-            {% for rec in action_recommendations %}
-              <li>{{ rec }}</li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="rml-pbi-conf-note text-muted">No urgent inventory actions needed for the selected scope.</p>
-        {% endif %}
+  {% if ops_overview %}
+  {% set dv = ops_overview.delivery_analytics %}
+  <!-- D. SALES & ORDERS -->
+  <section class="rml-bi-sec" aria-label="Sales and Orders">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Sales &amp; Orders</h2>
+      <div class="rml-bi-trend-tabs" role="group" aria-label="Activity granularity">
+        <button type="button" class="rml-bi-trend-btn active" onclick="switchDashTrend('daily', this)">Daily</button>
+        <button type="button" class="rml-bi-trend-btn" onclick="switchDashTrend('weekly', this)">Weekly</button>
+        <button type="button" class="rml-bi-trend-btn" onclick="switchDashTrend('monthly', this)">Monthly</button>
       </div>
     </div>
 
-    <div class="col-lg-5">
-      <div class="rml-pbi-panel h-100">
-        <div class="rml-pbi-panel-head mb-2">
-          <h2 class="rml-pbi-panel-title">Forecast Data Confidence</h2>
+    <div class="rml-pbi-panel mb-3">
+      <div class="rml-pbi-panel-head mb-2">
+        <div>
+          <h3 class="rml-pbi-panel-title" id="trendChartTitle">Sales &amp; Orders Trend (Daily)</h3>
+          <div class="rml-pbi-panel-meta">{{ ops_overview.daily_activity.range_label }}</div>
         </div>
-        <span class="rml-pbi-conf-badge">{{ data_quality.confidence_badge }}</span>
-        <p class="rml-pbi-conf-note">{{ data_quality.confidence_short }}</p>
+        <div class="rml-pbi-legend">
+          <span class="rml-pbi-legend-item"><span class="rml-pbi-line-hist" style="background: #142235;"></span>Sales (&#8369;)</span>
+          <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: rgba(59, 130, 246, 0.35); border: 1px solid #2563EB;"></span>Orders</span>
+        </div>
+      </div>
+
+      {% for tkey in ['daily', 'weekly', 'monthly'] %}
+        {% set cc = bi.sales.combo_charts[tkey] %}
+        <div class="rml-bi-trend-panel" data-dash-trend="{{ tkey }}" {% if tkey != 'daily' %}hidden{% endif %}>
+          {% if cc.has_data %}
+            <div class="rml-pbi-chart-stage rml-split-chart-stage">
+              <div class="rml-pbi-tooltip" role="status"></div>
+              <svg viewBox="0 0 {{ cc.width }} 236" class="rml-pbi-svg rml-pbi-svg--compact" role="img" aria-label="Unified Sales and Orders Trend Chart">
+                {% for tick in cc.rev_ticks %}
+                  <line x1="{{ cc.plot_left }}" y1="{{ tick.y }}" x2="{{ cc.plot_right }}" y2="{{ tick.y }}" stroke="#EDF2F7" stroke-width="1"/>
+                  <text x="{{ cc.plot_left - 8 }}" y="{{ tick.y + 3 }}" text-anchor="end" font-size="10" fill="#475569">{{ tick.label }}</text>
+                {% endfor %}
+                {% for tick in cc.ord_ticks %}
+                  <text x="{{ cc.plot_right + 8 }}" y="{{ tick.y + 3 }}" text-anchor="start" font-size="10" fill="#2563EB">{{ tick.label }}</text>
+                {% endfor %}
+                <text x="{{ cc.plot_left }}" y="12" font-size="9.5" font-weight="600" fill="#475569">Sales (&#8369;)</text>
+                <text x="{{ cc.plot_right }}" y="12" text-anchor="end" font-size="9.5" font-weight="600" fill="#2563EB">Orders</text>
+                <line x1="{{ cc.plot_left }}" y1="{{ cc.plot_bottom }}" x2="{{ cc.plot_right }}" y2="{{ cc.plot_bottom }}" stroke="#CBD5E1" stroke-width="1"/>
+                {% for pt in cc.points %}
+                  {% if pt.bar_height > 0 %}
+                    <rect x="{{ pt.bar_x }}" y="{{ pt.bar_y }}" width="{{ pt.bar_width }}" height="{{ pt.bar_height }}" rx="3"
+                          fill="#3B82F6" fill-opacity="0.28" stroke="#2563EB" stroke-opacity="0.45" stroke-width="1"
+                          tabindex="0"
+                          class="rml-split-pt rml-combo-bar"
+                          data-tip="{{ pt.label }}: &#8369;{{ '{:,.2f}'.format(pt.revenue) }} &middot; {{ pt.order_count }} order(s)"></rect>
+                  {% endif %}
+                {% endfor %}
+                {% if cc.area_points %}
+                  <polygon points="{{ cc.area_points }}" fill="#EFF6FF" opacity="0.55"/>
+                {% endif %}
+                <polyline points="{{ cc.line_points }}" fill="none" stroke="#142235" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+                {% for pt in cc.points %}
+                  <circle cx="{{ pt.center }}" cy="{{ pt.revenue_y }}" r="4.2" fill="#142235" stroke="#FFFFFF" stroke-width="1.5"
+                          tabindex="0"
+                          class="rml-split-pt"
+                          data-tip="{{ pt.label }}: &#8369;{{ '{:,.2f}'.format(pt.revenue) }} &middot; {{ pt.order_count }} order(s)"></circle>
+                  {% if pt.show_label %}
+                    <text x="{{ pt.center }}" y="216" text-anchor="middle" font-size="10" fill="#475569">{{ pt.label }}</text>
+                  {% endif %}
+                {% endfor %}
+              </svg>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No orders or realized sales in selected period.</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6 d-flex">
+        <div class="rml-pbi-panel w-100 d-flex flex-column">
+          <div class="rml-pbi-panel-head mb-2">
+            <h3 class="rml-pbi-panel-title">Order Status Distribution</h3>
+            <a href="{{ url_for('main.admin_orders') }}" class="small fw-semibold text-decoration-none">Orders &rarr;</a>
+          </div>
+
+          {% if bi.sales.order_status_donut.total > 0 %}
+            <div class="row g-3 align-items-center my-auto">
+              <div class="col-sm-5">
+                <svg viewBox="0 0 210 185" class="rml-pbi-donut-svg" style="max-width: 165px;" role="img" aria-label="Order Status Distribution Doughnut Chart">
+                  <circle cx="105" cy="92" r="58" fill="none" stroke="#F1F3F6" stroke-width="24"/>
+                  {% for sl in bi.sales.order_status_donut.slices %}
+                    {% if sl.count > 0 %}
+                      <circle cx="105" cy="92" r="58"
+                              fill="none"
+                              stroke="{{ sl.color }}"
+                              stroke-width="24"
+                              stroke-dasharray="{{ sl.dash_length }} {{ bi.sales.order_status_donut.circumference - sl.dash_length }}"
+                              stroke-dashoffset="{{ 0 - sl.dash_offset }}"
+                              transform="rotate(-90 105 92)">
+                        <title>{{ sl.label }}: {{ sl.count }} ({{ sl.pct }}%)</title>
+                      </circle>
+                    {% endif %}
+                  {% endfor %}
+                  <text x="105" y="87" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">Orders</text>
+                  <text x="105" y="109" text-anchor="middle" font-size="22" font-weight="700" fill="#142235">{{ bi.sales.order_status_donut.total }}</text>
+                </svg>
+              </div>
+              <div class="col-sm-7">
+                <div class="rml-pbi-donut-list">
+                  {% for sl in bi.sales.order_status_donut.slices %}
+                    <div class="rml-pbi-donut-row py-1">
+                      <span style="color: #26364A;"><i class="rml-pbi-swatch" style="background: {{ sl.color }};"></i>{{ sl.label }}</span>
+                      <span class="fw-bold text-nowrap" style="color: #142235;">{{ sl.count }} <span class="fw-normal text-muted">({{ sl.pct }}%)</span></span>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No order records found.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-6 d-flex">
+        <div class="rml-pbi-panel w-100 d-flex flex-column">
+          <div class="rml-pbi-panel-head mb-2">
+            <h3 class="rml-pbi-panel-title">Top-Selling Products</h3>
+          </div>
+          {% if bi.sales.top_selling %}
+            <div class="d-flex flex-column gap-2">
+              {% for prod in bi.sales.top_selling %}
+                <div>
+                  <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <span class="fw-semibold text-dark text-truncate pe-2">{{ prod.name }}</span>
+                    <span class="fw-bold text-nowrap rml-adm-num" style="color: var(--adm-navy);">{{ "{:,}".format(prod.qty_sold) }} {{ prod.unit_label or prod.unit }}</span>
+                  </div>
+                  <div class="rml-pbi-comp-track mb-1">
+                    <div class="rml-pbi-comp-fill-need" style="width: {{ (prod.qty_sold / ops_overview.max_selling_qty * 100) if ops_overview.max_selling_qty else 0 }}%; background: var(--adm-blue);"></div>
+                  </div>
+                  <div class="d-flex justify-content-between text-muted" style="font-size: 0.72rem;">
+                    <span>&#8369;{{ "{:,.2f}".format(prod.revenue) }}</span>
+                    <span>{{ prod.share_pct }}% of sales</span>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No product sales in selected range.</div>
+          {% endif %}
+        </div>
       </div>
     </div>
+  </section>
+  {% endif %}
+
+  <!-- E. INVENTORY -->
+  <section class="rml-bi-sec" aria-label="Inventory">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Inventory</h2>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <span class="rml-adm-badge rml-adm-badge-neutral">{{ filters.horizon }}d Forecast</span>
+        {% if bi.inventory.mixed_unit_count %}
+          <span class="rml-adm-badge rml-adm-badge-neutral">{{ bi.inventory.mixed_unit_count }} mixed-unit</span>
+        {% endif %}
+        <a href="{{ url_for('main.admin_inventory') }}" class="small fw-semibold text-decoration-none">View Inventory &rarr;</a>
+      </div>
+    </div>
+
+    <div class="rml-bi-kpi-3" aria-label="Forecast Classification">
+      <div class="rml-pbi-kpi-card">
+        <div class="rml-pbi-kpi-val">{{ "{:,}".format(kpis.active_products_evaluated) }}</div>
+        <div class="rml-pbi-kpi-lbl">Total Active Products</div>
+        <div class="rml-pbi-kpi-sub">{{ kpis.products_in_stock_count }} in stock</div>
+      </div>
+      <div class="rml-pbi-kpi-card">
+        <div class="rml-pbi-kpi-val {% if kpis.restock_needed_count > 0 %}rml-pbi-kpi-val--red{% endif %}">{{ "{:,}".format(kpis.restock_needed_count) }}</div>
+        <div class="rml-pbi-kpi-lbl">Products Needing Restock</div>
+        <div class="rml-pbi-kpi-sub">Threshold or {{ filters.horizon }}d demand</div>
+      </div>
+      <div class="rml-pbi-kpi-card">
+        <div class="rml-pbi-kpi-val" {% if kpis.overstock_risk_count > 0 %}style="color: var(--adm-amber);"{% endif %}>{{ "{:,}".format(kpis.overstock_risk_count) }}</div>
+        <div class="rml-pbi-kpi-lbl">Overstock Risk</div>
+        <div class="rml-pbi-kpi-sub">Above 90d projection</div>
+      </div>
+    </div>
+
+    <!-- Demand Forecast + Inventory Overview -->
+    <div class="row g-3 mb-3 align-items-stretch">
+      <div class="col-lg-7 d-flex">
+        <div class="rml-pbi-panel w-100 d-flex flex-column">
+          <div class="rml-pbi-panel-head mb-2">
+            <div>
+              <h3 class="rml-pbi-panel-title">Demand Forecast</h3>
+              <div class="rml-pbi-panel-meta">
+                {% if chart.has_data %}
+                  Past: {{ "{:,}".format(chart.historical_total) }} ({{ chart.avg_daily_demand }}/day) &middot; {{ filters.horizon }}d: {{ "{:,}".format(chart.projected_total) }} {{ chart.unit_label }}{% if data_quality.is_preliminary %} &middot; Preliminary avg{% endif %}{% if chart.inactive_historical_units %} &middot; +{{ "{:,}".format(chart.inactive_historical_units) }} archived{% endif %}
+                {% else %}
+                  No demand history
+                {% endif %}
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="rml-pbi-conf-badge mb-0" title="{{ data_quality.confidence_short }}">{{ data_quality.confidence_badge }} &middot; History Span: {{ data_quality.observed_calendar_days }}d ({{ data_quality.active_order_days }} active)</span>
+            </div>
+          </div>
+          <div class="rml-pbi-legend mb-2">
+            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-hist"></span>Past Demand</span>
+            <span class="rml-pbi-legend-item"><span class="rml-pbi-line-proj"></span>Expected ({{ filters.horizon }}d)</span>
+          </div>
+
+          {% if chart.has_data %}
+            <div class="rml-pbi-chart-stage mt-auto mb-auto" id="forecastChartStage">
+              <div id="forecastChartTooltip" class="rml-pbi-tooltip" role="status"></div>
+              <svg viewBox="0 0 760 246" class="rml-pbi-svg rml-pbi-svg--compact" role="img" aria-label="Demand Forecast Line Chart">
+                {% for tick in chart.y_ticks %}
+                  <line x1="{{ chart.plot_left }}" y1="{{ tick.y }}" x2="{{ chart.plot_right }}" y2="{{ tick.y }}" stroke="#DCE2E9" stroke-width="1"/>
+                  <text x="{{ chart.plot_left - 8 }}" y="{{ tick.y + 3 }}" text-anchor="end" font-size="10" fill="#64748B">{{ tick.label }}</text>
+                {% endfor %}
+
+                <line x1="{{ chart.boundary_x }}" y1="{{ chart.plot_top }}" x2="{{ chart.boundary_x }}" y2="{{ chart.plot_bottom }}" stroke="#26364A" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+                <text x="{{ chart.boundary_x }}" y="14" text-anchor="middle" font-size="10" font-weight="600" fill="#26364A">Forecast Start</text>
+
+                <polyline points="{{ chart.hist_polyline }}" fill="none" stroke="#142235" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+                {% for pt in chart.hist_points %}
+                  <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" fill="#142235"
+                          tabindex="0"
+                          class="rml-fc-point"
+                          data-tip="{{ pt.label }}: {{ pt.units }} units sold"></circle>
+                  {% if pt.show_label %}
+                    <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#26364A">{{ pt.label }}</text>
+                  {% endif %}
+                {% endfor %}
+
+                <polyline points="{{ chart.proj_polyline }}" fill="none" stroke="#C83227" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
+                {% for pt in chart.proj_points %}
+                  <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.2" fill="#FFFFFF" stroke="#C83227" stroke-width="2.2"
+                          tabindex="0"
+                          class="rml-fc-point"
+                          data-tip="{{ pt.date_label }} ({{ pt.label }}): {{ pt.units }} units/day expected"></circle>
+                  <text x="{{ pt.x }}" y="218" text-anchor="middle" font-size="10" fill="#C83227">{{ pt.label }}</text>
+                {% endfor %}
+
+                <text x="{{ chart.plot_left }}" y="238" font-size="10" fill="#64748B">Units per Day</text>
+              </svg>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No historical demand found for the selected filters.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-5 d-flex">
+        <div class="rml-pbi-panel w-100">
+          <div class="rml-pbi-panel-head mb-2">
+            <h3 class="rml-pbi-panel-title">Inventory Overview</h3>
+          </div>
+
+          {% if inventory_overview.total > 0 %}
+            <div class="rml-pbi-donut-wrap">
+              <svg viewBox="0 0 210 210" class="rml-pbi-donut-svg" role="img" aria-label="Inventory Overview Doughnut Chart">
+                <circle cx="105" cy="105" r="58" fill="none" stroke="#F1F3F6" stroke-width="26"/>
+                {% for sl in inventory_overview.slices %}
+                  {% if sl.count > 0 %}
+                    <circle cx="105" cy="105" r="58"
+                            fill="none"
+                            stroke="{{ sl.color }}"
+                            stroke-width="26"
+                            stroke-dasharray="{{ sl.dash_length }} {{ inventory_overview.circumference - sl.dash_length }}"
+                            stroke-dashoffset="{{ 0 - sl.dash_offset }}"
+                            transform="rotate(-90 105 105)">
+                      <title>{{ sl.label }}: {{ sl.count }} ({{ sl.percentage }}%)</title>
+                    </circle>
+                  {% endif %}
+                {% endfor %}
+                <text x="105" y="99" text-anchor="middle" font-size="10" font-weight="600" fill="#64748B">Active Products</text>
+                <text x="105" y="123" text-anchor="middle" font-size="24" font-weight="700" fill="#142235">{{ inventory_overview.total }}</text>
+              </svg>
+
+              <div class="rml-pbi-donut-list">
+                {% for sl in inventory_overview.slices %}
+                  <div class="rml-pbi-donut-row">
+                    <span style="color: #26364A;"><i class="rml-pbi-swatch" style="background: {{ sl.color }};"></i>{{ sl.label }}</span>
+                    <span class="fw-bold text-nowrap" style="color: #142235; font-variant-numeric: tabular-nums;">{{ sl.count }} <span class="fw-normal text-muted">({{ sl.percentage }}%)</span></span>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No active products in selected category.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Inventory Movement -->
+    <div class="rml-pbi-panel rml-inv-panel mb-3" aria-label="Inventory Movement">
+      <div class="rml-inv-head rml-inv-head--movement">
+        <div>
+          <h3 class="rml-inv-title">Inventory Movement</h3>
+          {% if movement_summary.has_data %}
+            <div class="rml-inv-sub">
+              {% if movement_summary.has_mixed_units %}Aggregated across {{ movement_summary.unit_count }} mixed units{% else %}Unit: {{ movement_summary.unit_label }}{% endif %}
+              {% if movement_summary.cancellation_restored_in or movement_summary.cancelled_order_out %} &middot; Excl. cancelled (+{{ "{:,}".format(movement_summary.cancellation_restored_in) }} / -{{ "{:,}".format(movement_summary.cancelled_order_out) }}){% endif %}
+              {% if movement_summary.adjustment_net %} &middot; Adj: {{ "{:+,}".format(movement_summary.adjustment_net) }}{% endif %}
+            </div>
+          {% endif %}
+        </div>
+        <div class="rml-inv-legend">
+          <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #142235;"></span>Stock In</span>
+          <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #C83227;"></span>Stock Out</span>
+        </div>
+      </div>
+
+      {% if movement_summary.has_data %}
+        <div class="rml-pbi-move-totals mb-2">
+          <div class="rml-pbi-move-box">
+            <div class="rml-pbi-move-num">{{ "{:,}".format(movement_summary.total_stock_in) }}</div>
+            <div class="rml-pbi-move-lbl">Stock In</div>
+          </div>
+          <div class="rml-pbi-move-box rml-pbi-move-box--out">
+            <div class="rml-pbi-move-num rml-pbi-move-num--red">{{ "{:,}".format(movement_summary.total_stock_out) }}</div>
+            <div class="rml-pbi-move-lbl">Stock Out</div>
+          </div>
+        </div>
+
+        <div class="rml-inv-chart-frame">
+          <div class="rml-inv-chart-stage" id="movementChartStage">
+            <div id="movementChartTooltip" class="rml-pbi-tooltip" role="status"></div>
+            <div class="rml-inv-chart-body" style="min-height: 210px; height: 210px;">
+              <div class="rml-pbi-colbars">
+                {% for day in movement_summary.daily_bars %}
+                  <div class="rml-pbi-colgrp rml-move-day"
+                       tabindex="0"
+                       data-tip="{{ day.label }}: Stock In {{ day.stock_in }} units · Stock Out {{ day.stock_out }} units">
+                    <div class="rml-pbi-colpair">
+                      <div class="rml-pbi-vbar rml-pbi-vbar--in" style="height: {{ day.in_pct }}%;">
+                        {% if day.stock_in %}<span class="rml-inv-vbar-val">{{ "{:,}".format(day.stock_in) }}</span>{% endif %}
+                      </div>
+                      <div class="rml-pbi-vbar rml-pbi-vbar--out" style="height: {{ day.out_pct }}%;">
+                        {% if day.stock_out %}<span class="rml-inv-vbar-val rml-inv-vbar-val--out">{{ "{:,}".format(day.stock_out) }}</span>{% endif %}
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="rml-pbi-col-labels">
+              {% for day in movement_summary.daily_bars %}
+                <span class="rml-pbi-col-lbl">{{ day.label }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <div class="rml-pbi-empty">No stock movement logs in selected scope.</div>
+      {% endif %}
+    </div>
+
+    <!-- Full Product Stock Details Table (Preserved Async Search, Filter & Pagination) -->
+    <div class="rml-pbi-panel"
+         id="stockDetailsSection"
+         data-endpoint="{{ url_for('main.admin_dashboard_stock_details') }}"
+         data-dashboard-url="{{ url_for('main.admin_dashboard') }}"
+         aria-label="Product Stock Details">
+      <div class="rml-pbi-panel-head">
+        <div>
+          <h3 class="rml-pbi-panel-title">Product Stock Details</h3>
+          <div class="rml-pbi-panel-meta">
+            <span id="stockDetailsCount">
+              {%- if table_pagination.total_rows > 0 -%}
+                {{ table_pagination.start_num }}&ndash;{{ table_pagination.end_num }} of {{ table_pagination.total_rows }} products
+              {%- else -%}
+                0 products
+              {%- endif -%}
+            </span>
+            <span id="stockDetailsLoading" class="rml-pbi-loading-note" hidden>Updating...</span>
+          </div>
+        </div>
+
+        <form method="GET" action="{{ url_for('main.admin_dashboard') }}" class="rml-pbi-table-tools m-0" id="stockDetailsFilterForm">
+          <input type="hidden" name="horizon" value="{{ filters.horizon }}">
+          <input type="hidden" name="date_preset" value="{{ filters.date_preset }}">
+          <input type="hidden" name="category_id" value="{{ filters.category_id }}">
+          <input type="hidden" name="start_date" value="{{ filters.start_date }}">
+          <input type="hidden" name="end_date" value="{{ filters.end_date }}">
+          <input type="search" name="q" id="stockDetailsSearchInput" value="{{ filters.q }}" class="rml-pbi-input" placeholder="Search product..." aria-label="Search product">
+          <select name="status" id="stockDetailsStatusSelect" class="rml-pbi-select" style="min-width: 150px;" aria-label="Filter by stock status">
+            <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Statuses</option>
+            <option value="attention" {% if filters.status == 'attention' %}selected{% endif %}>Attention Required</option>
+            <option value="out_of_stock" {% if filters.status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
+            <option value="restock" {% if filters.status == 'restock' %}selected{% endif %}>Restock Soon</option>
+            <option value="overstock" {% if filters.status == 'overstock' %}selected{% endif %}>Overstock Risk</option>
+            <option value="sufficient" {% if filters.status == 'sufficient' %}selected{% endif %}>Sufficient Stock</option>
+          </select>
+          <button type="submit" class="rml-pbi-btn-apply" id="stockDetailsSearchBtn">Search</button>
+        </form>
+      </div>
+
+      <div id="stockDetailsBody" class="rml-pbi-stock-body">
+        {% if table_pagination.rows %}
+          <div class="table-responsive">
+            <table class="table rml-pbi-table rml-pbi-stock-table align-middle">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th class="text-end">Available Stock</th>
+                  <th>Stock Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in table_pagination.rows %}
+                  <tr>
+                    <td class="fw-semibold" style="color: #142235;">
+                      {{ row.name }}
+                      {% if row.has_mixed_units %}
+                        <div class="text-muted fw-normal" style="font-size: 0.7rem;">Mixed variation units</div>
+                      {% endif %}
+                    </td>
+                    <td class="text-muted">{{ row.category_name }}</td>
+                    <td class="text-end text-nowrap fw-semibold">{{ "{:,}".format(row.stock_quantity) }} {{ row.available_unit }}</td>
+                    <td>
+                      <span class="rml-pbi-status rml-pbi-status--{{ row.display_tone }}">{{ row.display_status }}</span>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          {% if table_pagination.total_pages > 1 %}
+            <nav class="rml-pbi-pager" aria-label="Product Stock Details Pagination">
+              <span class="rml-pbi-panel-meta">Page {{ table_pagination.page }} of {{ table_pagination.total_pages }}</span>
+              <div class="rml-pbi-page-links">
+                <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, date_preset=filters.date_preset if filters.date_preset != 'auto' else '', category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page - 1) }}"
+                   data-page="{{ table_pagination.page - 1 }}"
+                   class="rml-pbi-page-btn {% if not table_pagination.has_prev %}disabled{% endif %}"
+                   {% if not table_pagination.has_prev %}aria-disabled="true"{% endif %}>
+                  Prev
+                </a>
+                {% for p_num in table_pagination.pages %}
+                  <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, date_preset=filters.date_preset if filters.date_preset != 'auto' else '', category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=p_num) }}"
+                     data-page="{{ p_num }}"
+                     class="rml-pbi-page-btn {% if p_num == table_pagination.page %}active{% endif %}"
+                     {% if p_num == table_pagination.page %}aria-current="page"{% endif %}>
+                    {{ p_num }}
+                  </a>
+                {% endfor %}
+                <a href="{{ url_for('main.admin_dashboard', horizon=filters.horizon, date_preset=filters.date_preset if filters.date_preset != 'auto' else '', category_id=filters.category_id, start_date=filters.start_date, end_date=filters.end_date, q=filters.q, status=filters.status, page=table_pagination.page + 1) }}"
+                   data-page="{{ table_pagination.page + 1 }}"
+                   class="rml-pbi-page-btn {% if not table_pagination.has_next %}disabled{% endif %}"
+                   {% if not table_pagination.has_next %}aria-disabled="true"{% endif %}>
+                  Next
+                </a>
+              </div>
+            </nav>
+          {% endif %}
+        {% else %}
+          <div class="rml-pbi-empty">No products match the selected filters.</div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <!-- F. DELIVERY PERFORMANCE -->
+  {% set dv = ops_overview.delivery_analytics if ops_overview else none %}
+  <section class="rml-bi-sec" aria-label="Deliveries">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Deliveries</h2>
+      <a href="{{ url_for('main.admin_deliveries') }}" class="small fw-semibold text-decoration-none">Open Fleet &rarr;</a>
+    </div>
+
+    {% if dv %}
+      <div class="rml-bi-kpi-3 mb-3">
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-lbl">Completed Deliveries</div>
+          <div class="rml-pbi-exec-val" style="color: var(--adm-green);">{{ "{:,}".format(dv.completed_deliveries) }}</div>
+          <div class="rml-pbi-exec-sub">{{ dv.completion_rate_pct }}% of {{ "{:,}".format(dv.total_deliveries) }}{% if dv.on_time_rate_pct is not none %} &middot; {{ dv.on_time_rate_pct }}% on-time{% endif %}</div>
+        </div>
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-lbl">Pending Deliveries</div>
+          <div class="rml-pbi-exec-val" {% if dv.pending_deliveries > 0 %}style="color: var(--adm-amber);"{% endif %}>{{ "{:,}".format(dv.pending_deliveries) }}</div>
+          <div class="rml-pbi-exec-sub">{{ dv.in_transit_deliveries }} in transit</div>
+        </div>
+        <div class="rml-pbi-exec-card">
+          <div class="rml-pbi-exec-lbl">Cancelled Deliveries</div>
+          <div class="rml-pbi-exec-val" {% if dv.cancelled_deliveries > 0 %}style="color: var(--adm-red);"{% endif %}>{{ "{:,}".format(dv.cancelled_deliveries) }}</div>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="row g-3">
+      <div class="col-lg-7 d-flex">
+        <div class="rml-pbi-panel p-0 overflow-hidden w-100">
+          <div class="px-3 pt-3 pb-2 border-bottom" style="border-color: var(--adm-row-border) !important;">
+            <h3 class="rml-pbi-panel-title">Recently Completed</h3>
+          </div>
+          {% if bi.operations.recent_completed_deliveries %}
+            <div class="table-responsive">
+              <table class="table rml-pbi-table rml-pbi-table--compact align-middle">
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Customer</th>
+                    <th>Driver / Vehicle</th>
+                    <th>Delivered</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for cd in bi.operations.recent_completed_deliveries %}
+                    <tr>
+                      <td class="fw-semibold" style="color: #142235;">{{ cd.order_code }}</td>
+                      <td>{{ cd.customer_name }}</td>
+                      <td class="text-muted">{{ cd.driver_name }} &middot; {{ cd.truck_code }}</td>
+                      <td class="text-muted text-nowrap">{{ cd.delivered_label }}</td>
+                      <td><span class="rml-adm-badge rml-adm-badge-{{ cd.adherence_tone }}">{{ cd.adherence_label }}</span></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No completed deliveries.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-5 d-flex">
+        <div class="rml-pbi-panel w-100 d-flex flex-column">
+          <div class="rml-pbi-panel-head mb-2">
+            <h3 class="rml-pbi-panel-title">Delivery Performance</h3>
+            <div class="rml-pbi-legend">
+              <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #142235;"></span>Completed</span>
+              <span class="rml-pbi-legend-item"><span class="rml-pbi-dot" style="background: #D97706;"></span>Pending</span>
+            </div>
+          </div>
+          {% if bi.delivery.trend.has_data %}
+            <div class="rml-pbi-chart-stage mt-auto" id="deliveryTrendStage" style="overflow: visible;">
+              <div id="deliveryTrendTooltip" class="rml-pbi-tooltip" role="status"></div>
+              <div class="rml-deliv-bars">
+                {% for dd in bi.delivery.trend.days %}
+                  <div class="rml-deliv-colgrp rml-deliv-day"
+                       tabindex="0"
+                       data-tip="{{ dd.label }}: {{ dd.completed }} completed · {{ dd.active_pending }} pending">
+                    <div class="rml-deliv-stack">
+                      <div class="rml-deliv-bar" style="height: {{ dd.comp_pct }}%; background: #142235;"></div>
+                      <div class="rml-deliv-bar" style="height: {{ dd.pend_pct }}%; background: #D97706;"></div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+              <div class="rml-pbi-col-labels">
+                {% for dd in bi.delivery.trend.days %}
+                  <span class="rml-pbi-col-lbl">{{ dd.label }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          {% else %}
+            <div class="rml-pbi-empty">No deliveries in range.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- G. BUSINESS INSIGHTS -->
+  <section class="rml-bi-sec mb-0" aria-label="Business Insights">
+    <div class="rml-bi-sec-head">
+      <h2 class="rml-bi-sec-title">Business Insights</h2>
+    </div>
+
+    {% if bi.findings %}
+      <div class="rml-bi-finding-grid">
+        {% for fnd in bi.findings[:4] %}
+          <article class="rml-bi-finding-card rml-bi-finding-card--{{ fnd.tone }}">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <span class="rml-adm-badge rml-adm-badge-{{ fnd.tone }}">{{ fnd.category }}</span>
+              <span class="rml-adm-badge rml-adm-badge-neutral">{{ fnd.priority }}</span>
+            </div>
+            <div class="rml-bi-finding-val fw-semibold">{{ fnd.finding }}</div>
+            <div class="rml-bi-action-note m-0" style="color: #142235;">{{ fnd.recommended_action }}</div>
+          </article>
+        {% endfor %}
+      </div>
+    {% elif action_recommendations %}
+      <div class="rml-pbi-panel">
+        <ul class="rml-pbi-rec-list mb-0">
+          {% for rec in action_recommendations[:4] %}
+            <li>{{ rec }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <div class="rml-pbi-panel">
+        <div class="rml-pbi-empty py-2">No urgent exceptions detected for the selected scope.</div>
+      </div>
+    {% endif %}
   </section>
 
 </div>
 
 <script>
+function switchDashTrend(targetKey, btnEl) {
+  document.querySelectorAll('[data-dash-trend]').forEach(function (panel) {
+    panel.hidden = panel.getAttribute('data-dash-trend') !== targetKey;
+  });
+  var label = targetKey === 'weekly' ? 'Weekly' : (targetKey === 'monthly' ? 'Monthly' : 'Daily');
+  var tt = document.getElementById('trendChartTitle');
+  if (tt) tt.textContent = 'Sales & Orders Trend (' + label + ')';
+  if (btnEl && btnEl.parentNode) {
+    btnEl.parentNode.querySelectorAll('.rml-bi-trend-btn').forEach(function (btn) {
+      btn.classList.toggle('active', btn === btnEl);
+    });
+  }
+}
+
+function onDashDatePresetChange(sel) {
+  if (!sel || !sel.form) return;
+  var customWrap = document.getElementById('dashCustomDateWrap');
+  var sd = sel.form.querySelector('input[name="start_date"]');
+  var ed = sel.form.querySelector('input[name="end_date"]');
+  if (sel.value === 'custom') {
+    if (customWrap) customWrap.hidden = false;
+    if (sd && !sd.value) sd.focus();
+    return;
+  }
+  if (customWrap) customWrap.hidden = true;
+  if (sd) sd.value = '';
+  if (ed) ed.value = '';
+  sel.form.submit();
+}
+
+function onDashDateInputChange(inp) {
+  if (!inp || !inp.form) return;
+  var sel = inp.form.querySelector('select[name="date_preset"]');
+  var customWrap = document.getElementById('dashCustomDateWrap');
+  var sd = inp.form.querySelector('input[name="start_date"]');
+  var ed = inp.form.querySelector('input[name="end_date"]');
+  var hasDates = Boolean((sd && sd.value) || (ed && ed.value));
+  if (sel) {
+    sel.value = hasDates ? 'custom' : 'auto';
+  }
+  if (customWrap) {
+    customWrap.hidden = !hasDates;
+  }
+}
+
 (function () {
-  function bindStageTooltips(stageId, tipId, selector) {
-    var stage = document.getElementById(stageId);
-    var tip = document.getElementById(tipId);
+  var topForm = document.getElementById('dashboardFilterForm');
+  if (topForm) {
+    topForm.addEventListener('submit', function () {
+      var sd = topForm.querySelector('input[name="start_date"]');
+      var ed = topForm.querySelector('input[name="end_date"]');
+      var sel = topForm.querySelector('select[name="date_preset"]');
+      if (sel && sel.value !== 'custom') {
+        if (sd) sd.value = '';
+        if (ed) ed.value = '';
+        return;
+      }
+      if (sd && ed && sd.value && ed.value && sd.value > ed.value) {
+        var tmp = sd.value;
+        sd.value = ed.value;
+        ed.value = tmp;
+        if (sel) sel.value = 'custom';
+      }
+      if (sel && sel.value === 'custom' && !(sd && sd.value) && !(ed && ed.value)) {
+        sel.value = 'auto';
+      }
+    });
+  }
+})();
+
+(function () {
+  function bindStageEl(stage, tip, selector) {
     if (!stage || !tip) return;
     var activeEl = null;
 
@@ -921,7 +2096,9 @@
       if (left + tip.offsetWidth > stage.clientWidth - 4) {
         left = Math.max(4, stage.clientWidth - tip.offsetWidth - 4);
       }
-      if (top < 2) top = elRect.bottom - stageRect.top + 8;
+      if (top < 2) {
+        top = (elRect.height > stageRect.height * 0.65) ? 4 : (elRect.bottom - stageRect.top + 8);
+      }
       tip.style.left = left + 'px';
       tip.style.top = top + 'px';
     }
@@ -952,8 +2129,16 @@
     });
   }
 
+  function bindStageTooltips(stageId, tipId, selector) {
+    bindStageEl(document.getElementById(stageId), document.getElementById(tipId), selector);
+  }
+
+  document.querySelectorAll('.rml-split-chart-stage').forEach(function (stage) {
+    bindStageEl(stage, stage.querySelector('.rml-pbi-tooltip'), '.rml-split-pt');
+  });
   bindStageTooltips('forecastChartStage', 'forecastChartTooltip', '.rml-fc-point');
   bindStageTooltips('movementChartStage', 'movementChartTooltip', '.rml-move-day');
+  bindStageTooltips('deliveryTrendStage', 'deliveryTrendTooltip', '.rml-deliv-day');
 
   // Async Fetch Pagination, Search & Status Filter for Product Stock Details
   var stockSection = document.getElementById('stockDetailsSection');
@@ -978,12 +2163,12 @@
     function buildQueryParams(overrides) {
       var fd = new FormData(stockFilterForm);
       var params = new URLSearchParams();
-      ['horizon', 'category_id', 'start_date', 'end_date', 'q', 'status'].forEach(function (key) {
+      ['horizon', 'date_preset', 'category_id', 'start_date', 'end_date', 'q', 'status'].forEach(function (key) {
         var v = (overrides && Object.prototype.hasOwnProperty.call(overrides, key))
           ? overrides[key]
           : (fd.get(key) || '');
         v = String(v).trim();
-        if (v !== '' && !(key === 'status' && v === 'all')) {
+        if (v !== '' && !(key === 'status' && v === 'all') && !(key === 'date_preset' && v === 'auto')) {
           params.set(key, v);
         }
       });
@@ -995,11 +2180,10 @@
 
     function buildDashboardUrl(filtersObj, pageNum) {
       var p = new URLSearchParams();
-      if (filtersObj.horizon && Number(filtersObj.horizon) !== 30) {
-        p.set('horizon', String(filtersObj.horizon));
-      } else if (filtersObj.horizon) {
+      if (filtersObj.horizon) {
         p.set('horizon', String(filtersObj.horizon));
       }
+      if (filtersObj.date_preset && filtersObj.date_preset !== 'auto') p.set('date_preset', String(filtersObj.date_preset));
       if (filtersObj.category_id) p.set('category_id', String(filtersObj.category_id));
       if (filtersObj.start_date) p.set('start_date', String(filtersObj.start_date));
       if (filtersObj.end_date) p.set('end_date', String(filtersObj.end_date));
@@ -1029,18 +2213,6 @@
           }
         });
       }
-      document.querySelectorAll('.rml-pbi-pill').forEach(function (pill) {
-        try {
-          var u = new URL(pill.href, window.location.origin);
-          if (filtersObj.q) u.searchParams.set('q', filtersObj.q);
-          else u.searchParams.delete('q');
-          if (filtersObj.status && filtersObj.status !== 'all') u.searchParams.set('status', filtersObj.status);
-          else u.searchParams.delete('status');
-          pill.href = u.pathname + u.search;
-        } catch (err) {
-          // Keep original link if URL parsing fails
-        }
-      });
     }
 
     function renderStockDetails(data) {
@@ -1049,9 +2221,9 @@
       var rows = data.rows || [];
 
       if (pg.total_rows > 0) {
-        stockCountEl.textContent = 'Showing ' + pg.start_num + '\u2013' + pg.end_num + ' of ' + pg.total_rows + ' products';
+        stockCountEl.textContent = pg.start_num + '\u2013' + pg.end_num + ' of ' + pg.total_rows + ' products';
       } else {
-        stockCountEl.textContent = '0 matching products';
+        stockCountEl.textContent = '0 products';
       }
 
       if (stockSearchInput && typeof filtersObj.q === 'string') {
@@ -1076,7 +2248,7 @@
       wrap.className = 'table-responsive';
 
       var table = document.createElement('table');
-      table.className = 'table rml-pbi-table align-middle';
+      table.className = 'table rml-pbi-table rml-pbi-stock-table align-middle';
 
       var thead = document.createElement('thead');
       var headRow = document.createElement('tr');
@@ -1084,8 +2256,6 @@
         { label: 'Product', cls: '' },
         { label: 'Category', cls: '' },
         { label: 'Available Stock', cls: 'text-end' },
-        { label: 'Expected Need', cls: 'text-end' },
-        { label: 'Stock Difference', cls: 'text-end' },
         { label: 'Stock Status', cls: '' }
       ].forEach(function (col) {
         var th = document.createElement('th');
@@ -1103,7 +2273,14 @@
         var tdName = document.createElement('td');
         tdName.className = 'fw-semibold';
         tdName.style.color = '#142235';
-        tdName.textContent = row.name;
+        tdName.appendChild(document.createTextNode(row.name));
+        if (row.has_mixed_units) {
+          var unitSub = document.createElement('div');
+          unitSub.className = 'text-muted fw-normal';
+          unitSub.style.fontSize = '0.7rem';
+          unitSub.textContent = 'Mixed variation units';
+          tdName.appendChild(unitSub);
+        }
         tr.appendChild(tdName);
 
         var tdCat = document.createElement('td');
@@ -1112,25 +2289,9 @@
         tr.appendChild(tdCat);
 
         var tdAvail = document.createElement('td');
-        tdAvail.className = 'text-end text-nowrap';
+        tdAvail.className = 'text-end text-nowrap fw-semibold';
         tdAvail.textContent = fmtNum(row.stock_quantity) + ' ' + row.available_unit;
         tr.appendChild(tdAvail);
-
-        var tdExp = document.createElement('td');
-        tdExp.className = 'text-end text-nowrap fw-semibold';
-        tdExp.textContent = fmtNum(row.projected_demand) + ' ' + row.expected_unit;
-        tr.appendChild(tdExp);
-
-        var tdDiff = document.createElement('td');
-        var diff = Number(row.stock_difference || 0);
-        tdDiff.className = 'text-end text-nowrap fw-semibold' +
-          (diff < 0 ? ' text-rml' : (diff === 0 ? ' text-muted' : ''));
-        if (diff === 0) {
-          tdDiff.textContent = '0 ' + row.diff_unit;
-        } else {
-          tdDiff.textContent = (diff > 0 ? '+' : '-') + fmtNum(Math.abs(diff)) + ' ' + row.diff_unit;
-        }
-        tr.appendChild(tdDiff);
 
         var tdStatus = document.createElement('td');
         var badge = document.createElement('span');
@@ -1265,6 +2426,7 @@
       var urlParams = new URLSearchParams(window.location.search);
       var synced = buildQueryParams({
         horizon: urlParams.get('horizon') || stockFilterForm.querySelector('input[name="horizon"]').value || '30',
+        date_preset: urlParams.get('date_preset') || 'auto',
         category_id: urlParams.get('category_id') || '',
         start_date: urlParams.get('start_date') || '',
         end_date: urlParams.get('end_date') || '',

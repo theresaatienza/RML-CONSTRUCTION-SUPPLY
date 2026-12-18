@@ -7,6 +7,9 @@ from datetime import datetime, timedelta
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
 
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db, init_db
 from app.services import find_and_reserve_delivery_slot, expire_stale_reservations, get_delivery_setting

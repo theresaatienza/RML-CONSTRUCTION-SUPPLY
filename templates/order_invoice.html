@@ -57,7 +57,10 @@
         <div class="small">Schedule Status: <span class="badge text-uppercase bg-secondary">{{ order.schedule_status or 'Pending' }}</span></div>
         <div class="small">Order Status: <span class="badge text-uppercase bg-secondary">{{ order.order_status }}</span></div>
         {% if delivery %}
-          <div class="small mt-1 text-muted">Truck: {{ delivery.truck_code }} ({{ delivery.plate_number }}) &middot; Driver: {{ delivery.driver_name }}</div>
+          <div class="small mt-1 text-muted">
+            Truck: {{ delivery.truck_code }}{% if current_user and current_user.role in ('admin', 'staff') and delivery.plate_number %} ({{ delivery.plate_number }}){% endif %}
+            &middot; Driver: {{ delivery.driver_name }}
+          </div>
         {% endif %}
       </div>
     </div>

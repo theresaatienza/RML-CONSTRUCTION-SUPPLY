@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
 

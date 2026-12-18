@@ -42,6 +42,7 @@ from app.utils import (
     normalize_image_url,
     validate_email_format,
     validate_image_url_input,
+    validate_password_strength,
     validate_ph_phone,
 )
 
@@ -137,12 +138,48 @@ def admin_delivery_live_tracking(delivery_id):
 @main_bp.route("/admin/dashboard")
 @login_required("admin")
 def admin_dashboard():
-    from app.services.forecast_service import build_forecast_report
+    from app.services.forecast_service import (
+        build_dashboard_intelligence,
+        build_forecast_report,
+    )
+    from app.services.reports_service import build_operational_reports
 
     conn = get_db()
     try:
         expire_stale_reservations(conn)
         forecast = build_forecast_report(conn, request.args)
+        f = forecast["filters"]
+        preset_map = {
+            "today": "daily",
+            "daily": "daily",
+            "last7": "last7",
+            "last30": "last30",
+            "last90": "last90",
+            "this_month": "month",
+            "this_year": "year",
+            "custom": "custom",
+            "all": "all",
+            "auto": "all",
+        }
+        ops_filters = {
+            "preset": preset_map.get(f.get("date_preset") or "auto", "all"),
+            "start_date": f.get("start_date") or "",
+            "end_date": f.get("end_date") or "",
+            "category_id": f.get("category_id") or "",
+            "product_id": f.get("product_id") or "",
+        }
+        ops_overview = None
+        try:
+            ops_overview = build_operational_reports(conn, ops_filters)
+        except Exception:
+            ops_overview = None
+        bi = build_dashboard_intelligence(conn, forecast, ops_overview)
+        if ops_overview is not None:
+            ops_overview = dict(ops_overview)
+            ops_overview["pending_orders"] = bi["overview"]["open_orders_count"]
+            ops_overview["kpis"] = dict(ops_overview.get("kpis") or {})
+            ops_overview["kpis"]["completed_deliveries"] = bi["delivery"]["analytics"]["completed_deliveries"]
+            ops_overview["delivery_analytics"] = bi["delivery"]["analytics"]
     finally:
         conn.close()
 
@@ -157,6 +194,8 @@ def admin_dashboard():
         movement_summary=forecast["movement_summary"],
         table_pagination=forecast["table_pagination"],
         action_recommendations=forecast["action_recommendations"],
+        ops_overview=ops_overview,
+        bi=bi,
     )
 
 
@@ -186,6 +225,7 @@ def admin_dashboard_stock_details():
             "diff_unit": r["diff_unit"],
             "display_status": r["display_status"],
             "display_tone": r["display_tone"],
+            "has_mixed_units": bool(r.get("has_mixed_units")),
         }
         for r in tp["rows"]
     ]
@@ -194,6 +234,7 @@ def admin_dashboard_stock_details():
         "ok": True,
         "filters": {
             "horizon": f["horizon"],
+            "date_preset": f["date_preset"],
             "category_id": f["category_id"],
             "start_date": f["start_date"],
             "end_date": f["end_date"],
@@ -1171,8 +1212,9 @@ def admin_inventory():
 
             variation_name = request.form.get("variation_name", "").strip()
             unit = request.form.get("unit", "").strip()
-            if not product_id or not variation_name:
-                flash("Variation name is required.", "warning")
+            parent_prod = conn.execute("SELECT id FROM products WHERE id = ?", (product_id,)).fetchone() if product_id else None
+            if not parent_prod or not variation_name:
+                flash("Valid parent product and variation name are required.", "warning")
             elif price <= 0 or stock_quantity < 0:
                 flash("Variation price must be greater than ₱0.00 and stock cannot be negative.", "danger")
             else:
@@ -1268,13 +1310,24 @@ def admin_inventory():
                     (product_id,),
                 ).fetchall()
                 target_var = None
-                if variation_id:
-                    target_var = conn.execute(
-                        "SELECT * FROM product_variations WHERE id = ? AND product_id = ? AND is_available = 1",
-                        (variation_id, product_id),
-                    ).fetchone()
-                elif active_vars:
+                var_invalid = False
+                if raw_var_id:
+                    if variation_id:
+                        target_var = conn.execute(
+                            "SELECT * FROM product_variations WHERE id = ? AND product_id = ? AND is_available = 1",
+                            (variation_id, product_id),
+                        ).fetchone()
+                    if not target_var:
+                        var_invalid = True
+                elif len(active_vars) == 1:
                     target_var = active_vars[0]
+                elif len(active_vars) > 1:
+                    var_invalid = True
+
+                if var_invalid:
+                    flash("Please select a valid active product variation for this stock movement.", "warning")
+                    conn.close()
+                    return redirect(url_for("main.admin_inventory"))
 
                 cur_stock = int(target_var["stock_quantity"] if target_var else prod_row["stock_quantity"])
                 if movement_type == "stock_out" and quantity > cur_stock:
@@ -2788,11 +2841,13 @@ def admin_reports_export():
         "Retention Basis",
         "Repeat customers with at least two non-cancelled orders divided by unique purchasing customers in the selected filters.",
     ])
+    from app.services.reports_service import order_net_total
+
     writer.writerow([])
     writer.writerow([
         "Order Code", "Customer", "Recipient", "Date Placed",
         "Order Status", "Payment Method", "Payment Status",
-        "Subtotal (PHP)", "Delivery Fee (PHP)", "VAT (PHP)", "Total Amount (PHP)",
+        "Subtotal (PHP)", "Delivery Fee (PHP)", "Total Amount (PHP)",
     ])
     for r in report["orders"]:
         writer.writerow([
@@ -2805,8 +2860,7 @@ def admin_reports_export():
             r["payment_status"] or "unpaid",
             f"{float(r['subtotal'] or 0):.2f}",
             f"{float(r['delivery_fee'] or 0):.2f}",
-            f"{float(r['vat_amount'] or 0):.2f}",
-            f"{float(r['total_amount'] or 0):.2f}",
+            f"{order_net_total(r):.2f}",
         ])
 
     filename = f"rml_operations_report_{ts_tag}.csv"
@@ -2818,7 +2872,7 @@ def admin_reports_export():
 
 
 @main_bp.route("/admin/access", methods=["GET", "POST"])
-@login_required("admin")
+@login_required("strict_admin")
 def admin_access():
     conn = get_db()
     current_admin_id = session.get("user_id")
@@ -2839,8 +2893,11 @@ def admin_access():
             if role not in ("admin", "driver", "staff"):
                 role = "driver"
 
-            if not name or not email or not password or len(password) < 6:
-                flash("Full name, email address, and a password of at least 6 characters are required.", "warning")
+            is_pwd_ok, pwd_err = validate_password_strength(password)
+            if not name or not email or not password:
+                flash("Full name, email address, and a strong password are required.", "warning")
+            elif not is_pwd_ok:
+                flash(pwd_err, "danger")
             elif not validate_email_format(email):
                 flash("Please enter a valid email address.", "danger")
             else:
@@ -2914,12 +2971,13 @@ def admin_access():
                     conn.execute("SELECT id FROM users WHERE staff_id = ? AND id != ?", (staff_id, uid)).fetchone()
                     if staff_id else None
                 )
+                pwd_valid, pwd_err = validate_password_strength(new_password) if new_password else (True, None)
                 if dup_email:
                     flash(f"Email '{email}' is already assigned to another account.", "danger")
                 elif dup_staff:
                     flash(f"Staff ID '{staff_id}' is already assigned to another account.", "danger")
-                elif new_password and len(new_password) < 6:
-                    flash("New password must be at least 6 characters.", "warning")
+                elif new_password and not pwd_valid:
+                    flash(pwd_err, "danger")
                 else:
                     effective_staff_id = staff_id if u["role"] in ("admin", "driver", "staff") and staff_id else u["staff_id"]
                     if new_password:

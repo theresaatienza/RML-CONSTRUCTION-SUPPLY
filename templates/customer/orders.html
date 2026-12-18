@@ -58,7 +58,7 @@
                 {% if o.truck_code or o.driver_name %}
                 <div class="col-12 border-top pt-2 mt-2">
                   <span class="text-muted smaller text-uppercase fw-bold">Assigned Logistics:</span>
-                  {% if o.truck_code %}<span class="fw-semibold text-dark">{{ o.truck_code }}{% if o.plate_number %} ({{ o.plate_number }}){% endif %}</span>{% endif %}
+                  {% if o.truck_code %}<span class="fw-semibold text-dark">{{ o.truck_code }}</span>{% endif %}
                   {% if o.driver_name %}&middot; Driver: <strong>{{ o.driver_name }}</strong>{% endif %}
                 </div>
                 {% endif %}

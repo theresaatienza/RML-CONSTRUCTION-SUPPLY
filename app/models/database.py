@@ -329,6 +329,8 @@ def _get_pg_pool():
 def get_db():
     """Return a database connection (Supabase PostgreSQL when DATABASE_URL is set, else SQLite3)."""
     global _PG_FALLBACK_SQLITE
+    if getattr(Config, "IS_TESTING", False) and _is_postgres():
+        raise RuntimeError("Test mode refuses remote PostgreSQL connections.")
     if _is_postgres():
         try:
             pool_obj = _get_pg_pool()
@@ -1114,7 +1116,7 @@ def init_db(seed_demo=None):
         cur.execute(
             """
             INSERT INTO orders (order_code, customer_id, recipient_name, phone, delivery_address, preferred_date, delivery_slot, subtotal, delivery_fee, vat_amount, total_amount, order_status)
-            VALUES ('#RML-9042', 4, 'John Doe', '09123456789', '123 Construction Ave, Lipa City, Batangas', '2026-11-14', 'Morning (08:00 - 12:00)', 16210.00, 1500.00, 1945.20, 19655.20, 'in_transit')
+            VALUES ('#RML-9042', 4, 'John Doe', '09123456789', '123 Construction Ave, Lipa City, Batangas', '2026-11-14', 'Morning (08:00 - 12:00)', 16210.00, 1500.00, 0.00, 17710.00, 'in_transit')
             """
         )
         o1 = cur.lastrowid
@@ -1123,7 +1125,7 @@ def init_db(seed_demo=None):
             [(o1, 1, 50, 285.00, 14250.00), (o1, 3, 2, 980.00, 1960.00)],
         )
         cur.execute(
-            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'cash', 'COD-9042', 19655.20, 'pending')",
+            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'cash', 'COD-9042', 17710.00, 'pending')",
             (o1,),
         )
         cur.execute(
@@ -1137,7 +1139,7 @@ def init_db(seed_demo=None):
         cur.execute(
             """
             INSERT INTO orders (order_code, customer_id, recipient_name, phone, delivery_address, preferred_date, delivery_slot, subtotal, delivery_fee, vat_amount, total_amount, order_status)
-            VALUES ('#1051', 5, 'Engr. Paolo Santos', '09175550128', 'Lot 12, Purok 3, Brgy. Tambo, Lipa City, Batangas', '2026-11-15', 'Morning (08:00 - 12:00)', 22800.00, 1500.00, 2736.00, 27036.00, 'approved')
+            VALUES ('#1051', 5, 'Engr. Paolo Santos', '09175550128', 'Lot 12, Purok 3, Brgy. Tambo, Lipa City, Batangas', '2026-11-15', 'Morning (08:00 - 12:00)', 22800.00, 1500.00, 0.00, 24300.00, 'approved')
             """
         )
         o2 = cur.lastrowid
@@ -1146,14 +1148,14 @@ def init_db(seed_demo=None):
             (o2,),
         )
         cur.execute(
-            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'qr', 'GCASH-88342190', 27036.00, 'pending')",
+            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'qr', 'GCASH-88342190', 24300.00, 'pending')",
             (o2,),
         )
 
         cur.execute(
             """
             INSERT INTO orders (order_code, customer_id, recipient_name, phone, delivery_address, preferred_date, delivery_slot, subtotal, delivery_fee, vat_amount, total_amount, order_status)
-            VALUES ('#1052', 6, 'Mendoza Builders', '09185550199', 'Brgy. Marawoy, Lipa City, Batangas', '2026-11-14', 'Afternoon (13:00 - 17:00)', 9360.00, 1500.00, 1123.20, 11983.20, 'approved')
+            VALUES ('#1052', 6, 'Mendoza Builders', '09185550199', 'Brgy. Marawoy, Lipa City, Batangas', '2026-11-14', 'Afternoon (13:00 - 17:00)', 9360.00, 1500.00, 0.00, 10860.00, 'approved')
             """
         )
         o3 = cur.lastrowid
@@ -1162,7 +1164,7 @@ def init_db(seed_demo=None):
             (o3,),
         )
         cur.execute(
-            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'qr', 'MAYA-901234', 11983.20, 'verified')",
+            "INSERT INTO payments (order_id, method, reference_number, amount, payment_status) VALUES (?, 'qr', 'MAYA-901234', 10860.00, 'verified')",
             (o3,),
         )
         cur.execute(
@@ -1595,76 +1597,110 @@ def deduct_order_inventory(conn, order_id, actor_id=None, reason_prefix="Order")
     Raises ValueError if any item has insufficient stock.
     Returns True if stock was newly deducted, False if already deducted.
     """
-    order = conn.execute("SELECT id, order_code, stock_deducted FROM orders WHERE id = ?", (order_id,)).fetchone()
-    if not order:
-        raise ValueError("Order not found.")
-    if order["stock_deducted"]:
-        return False
+    owns_transaction = False
+    savepoint = f"deduct_order_inventory_{id(conn)}"
+    if isinstance(conn, sqlite3.Connection) and not conn.in_transaction:
+        # Reserve SQLite's writer slot before reading/claiming so another connection
+        # cannot pass the same order claim while this deduction is in progress.
+        conn.execute("BEGIN IMMEDIATE")
+        owns_transaction = True
 
-    code_str = order["order_code"] if str(order["order_code"]).startswith("#") else f"#{order['order_code']}"
-    items = conn.execute(
-        """
-        SELECT oi.*, p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
-               pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
-        FROM order_items oi
-        JOIN products p ON oi.product_id = p.id
-        LEFT JOIN product_variations pv ON oi.variation_id = pv.id
-        WHERE oi.order_id = ?
-        """,
-        (order_id,),
-    ).fetchall()
+    conn.execute(f"SAVEPOINT {savepoint}")
+    try:
+        order = conn.execute(
+            "SELECT id, order_code FROM orders WHERE id = ?",
+            (order_id,),
+        ).fetchone()
+        if not order:
+            raise ValueError("Order not found.")
 
-    # Validate availability for all items before mutating anything
-    for item in items:
-        qty = int(item["quantity"] or 0)
-        if qty <= 0:
-            raise ValueError(f"Invalid quantity for {item['product_name']}.")
-        if not item["is_active"]:
-            raise ValueError(f"{item['product_name']} is no longer active.")
-        if item["variation_id"]:
-            if not item["variation_available"]:
-                raise ValueError(f"{item['product_name']} ({item['variation_name']}) is no longer available.")
-            avail = int(item["variation_stock"] or 0)
-            label = f"{item['product_name']} ({item['variation_name']})"
-        else:
-            avail = int(item["product_stock"] or 0)
-            label = item["product_name"]
-        if avail < qty:
-            raise ValueError(f"Insufficient stock for {label}: requested {qty}, available {avail}.")
-
-    # Apply deductions and log each movement
-    for item in items:
-        qty = int(item["quantity"])
-        pid = item["product_id"]
-        vid = item["variation_id"]
-        if vid:
-            upd = conn.execute(
-                "UPDATE product_variations SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
-                (qty, vid, qty),
-            )
-            if getattr(upd, "rowcount", 1) == 0:
-                raise ValueError(f"Insufficient stock for {item['product_name']} ({item['variation_name']}).")
-            sync_product_from_variations(conn, pid)
-            var_note = f" ({item['variation_name']})" if item["variation_name"] else ""
-        else:
-            upd = conn.execute(
-                "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
-                (qty, pid, qty),
-            )
-            if getattr(upd, "rowcount", 1) == 0:
-                raise ValueError(f"Insufficient stock for {item['product_name']}.")
-            var_note = ""
-
-        conn.execute(
-            """
-            INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by)
-            VALUES (?, 'stock_out', ?, ?, ?)
-            """,
-            (pid, qty, f"{reason_prefix} Order {code_str}{var_note}", actor_id),
+        claim = conn.execute(
+            "UPDATE orders SET stock_deducted = 1, stock_restored = 0 "
+            "WHERE id = ? AND COALESCE(stock_deducted, 0) = 0",
+            (order_id,),
         )
+        claimed_rows = getattr(claim, "rowcount", -1)
+        if claimed_rows == 0:
+            conn.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+            if owns_transaction:
+                conn.rollback()
+            return False
+        if claimed_rows != 1:
+            raise RuntimeError("Could not claim inventory deduction for this order.")
 
-    conn.execute("UPDATE orders SET stock_deducted = 1, stock_restored = 0 WHERE id = ?", (order_id,))
-    return True
+        code_str = order["order_code"] if str(order["order_code"]).startswith("#") else f"#{order['order_code']}"
+        items = conn.execute(
+            """
+            SELECT oi.*, p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
+                   pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
+            FROM order_items oi
+            JOIN products p ON oi.product_id = p.id
+            LEFT JOIN product_variations pv ON oi.variation_id = pv.id
+            WHERE oi.order_id = ?
+            """,
+            (order_id,),
+        ).fetchall()
+
+        # Validate availability for all items before mutating stock.
+        for item in items:
+            qty = int(item["quantity"] or 0)
+            if qty <= 0:
+                raise ValueError(f"Invalid quantity for {item['product_name']}.")
+            if not item["is_active"]:
+                raise ValueError(f"{item['product_name']} is no longer active.")
+            if item["variation_id"]:
+                if not item["variation_available"]:
+                    raise ValueError(f"{item['product_name']} ({item['variation_name']}) is no longer available.")
+                avail = int(item["variation_stock"] or 0)
+                label = f"{item['product_name']} ({item['variation_name']})"
+            else:
+                avail = int(item["product_stock"] or 0)
+                label = item["product_name"]
+            if avail < qty:
+                raise ValueError(f"Insufficient stock for {label}: requested {qty}, available {avail}.")
+
+        # Apply deductions and log each movement under the same claim savepoint.
+        for item in items:
+            qty = int(item["quantity"])
+            pid = item["product_id"]
+            vid = item["variation_id"]
+            if vid:
+                upd = conn.execute(
+                    "UPDATE product_variations SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
+                    (qty, vid, qty),
+                )
+                if getattr(upd, "rowcount", 1) == 0:
+                    raise ValueError(f"Insufficient stock for {item['product_name']} ({item['variation_name']}).")
+                sync_product_from_variations(conn, pid)
+                var_note = f" ({item['variation_name']})" if item["variation_name"] else ""
+            else:
+                upd = conn.execute(
+                    "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
+                    (qty, pid, qty),
+                )
+                if getattr(upd, "rowcount", 1) == 0:
+                    raise ValueError(f"Insufficient stock for {item['product_name']}.")
+                var_note = ""
+
+            conn.execute(
+                """
+                INSERT INTO inventory_logs (product_id, movement_type, quantity, remarks, created_by)
+                VALUES (?, 'stock_out', ?, ?, ?)
+                """,
+                (pid, qty, f"{reason_prefix} Order {code_str}{var_note}", actor_id),
+            )
+
+        conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+        return True
+    except BaseException:
+        try:
+            conn.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+        finally:
+            if owns_transaction:
+                conn.rollback()
+        raise
 
 
 def restore_order_inventory(conn, order_id, actor_id=None, reason="Cancelled Order"):

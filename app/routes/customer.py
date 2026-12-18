@@ -228,7 +228,6 @@ def customer_cart():
         cart_items=cart_data["items"],
         subtotal=cart_data["subtotal"],
         delivery_fee=cart_data["delivery_fee"],
-        vat_amount=cart_data["vat_amount"],
         total_amount=cart_data["total_amount"],
         total_items_count=cart_data["total_items_count"],
         has_out_of_stock=cart_data.get("has_out_of_stock", False),
@@ -291,7 +290,6 @@ def customer_catalog():
         ORDER BY c.name
         """
     ).fetchall()
-
     query = """
         SELECT p.*, c.name AS category_name
         FROM products p
@@ -310,17 +308,20 @@ def customer_catalog():
         except (ValueError, TypeError):
             query += " AND 1 = 0"
     if collection == "materials":
-        query += " AND p.category_id IN (1, 2, 3, 4)"
+        names = ("Cement & Aggregates", "Masonry", "Steel & Rebar", "Boards & Lumber")
+        query += " AND c.name IN (?, ?, ?, ?)"
+        params.extend(names)
     elif collection == "tools":
-        query += " AND p.category_id IN (13, 16)"
+        query += " AND (c.name = ? OR p.name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush', 'Wire Mesh Sand Sifter', 'Bistayan'))"
+        params.append("Tools, Hardware & Safety")
     elif collection == "roofing":
         query += " AND p.name IN ('Corrugated GI Roofing Sheet', 'Yero', 'Plain Sheet', 'ElastoSeal', 'Vulcaseal')"
     elif collection == "electrical":
-        query += " AND (p.category_id IN (5, 14) OR p.name = 'E Tape')"
+        query += " AND (c.name IN ('Pipes & Electrical', 'Lighting & Fixtures', 'Tapes, Wires & Fasteners') OR p.name = 'E Tape')"
     elif collection == "construction-tools":
         query += " AND p.name IN ('Cut off Blade', 'Steel Brush', 'Roller Brush', 'Wire Mesh Sand Sifter', 'Bistayan')"
     elif collection == "hardware":
-        query += " AND (p.category_id IN (12, 13) OR p.name IN ('Door & Cabinet Hinge', 'Bisagra'))"
+        query += " AND (c.name = 'Tools, Hardware & Safety' OR p.name IN ('Door & Cabinet Hinge', 'Bisagra'))"
     elif collection == "safety":
         query += " AND p.name IN ('Helmet', 'Rubber Gloves')"
     if stock_filter == "instock":
@@ -439,18 +440,22 @@ def cart_add():
         try:
             var_id_int = int(variation_id)
         except (ValueError, TypeError):
-            var_id_int = None
+            var_id_int = -1
 
-    if var_id_int:
-        var_row = conn.execute(
-            "SELECT id, variation_name, price, unit, stock_quantity FROM product_variations WHERE id = ? AND product_id = ? AND is_available = 1",
-            (var_id_int, product_id)
-        ).fetchone()
-        if var_row:
-            display_name = f"{prod['name']} ({var_row['variation_name']})"
-            max_stock = var_row["stock_quantity"]
-        else:
-            var_id_int = None
+        var_row = (
+            conn.execute(
+                "SELECT id, variation_name, price, unit, stock_quantity FROM product_variations WHERE id = ? AND product_id = ? AND is_available = 1",
+                (var_id_int, product_id),
+            ).fetchone()
+            if var_id_int and var_id_int > 0
+            else None
+        )
+        if not var_row:
+            conn.close()
+            flash("Selected product variation is invalid or currently unavailable.", "danger")
+            return redirect(request.referrer or url_for("main.customer_catalog"))
+        display_name = f"{prod['name']} ({var_row['variation_name']})"
+        max_stock = var_row["stock_quantity"]
 
     if max_stock <= 0:
         conn.close()
@@ -519,7 +524,7 @@ def cart_update():
             """
             SELECT ci.id, ci.user_id, ci.product_id, ci.variation_id, ci.quantity,
                    p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
-                   pv.variation_name, pv.stock_quantity AS variation_stock
+                   pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
             FROM cart_items ci
             JOIN products p ON ci.product_id = p.id
             LEFT JOIN product_variations pv ON ci.variation_id = pv.id
@@ -539,7 +544,7 @@ def cart_update():
                 """
                 SELECT ci.id, ci.user_id, ci.product_id, ci.variation_id, ci.quantity,
                        p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
-                       pv.variation_name, pv.stock_quantity AS variation_stock
+                       pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
                 FROM cart_items ci
                 JOIN products p ON ci.product_id = p.id
                 LEFT JOIN product_variations pv ON ci.variation_id = pv.id
@@ -552,7 +557,7 @@ def cart_update():
                 """
                 SELECT ci.id, ci.user_id, ci.product_id, ci.variation_id, ci.quantity,
                        p.name AS product_name, p.stock_quantity AS product_stock, p.is_active,
-                       pv.variation_name, pv.stock_quantity AS variation_stock
+                       pv.variation_name, pv.stock_quantity AS variation_stock, pv.is_available AS variation_available
                 FROM cart_items ci
                 JOIN products p ON ci.product_id = p.id
                 LEFT JOIN product_variations pv ON ci.variation_id = pv.id
@@ -578,7 +583,17 @@ def cart_update():
         flash(f"Removed {item_name} from your cart.", "info")
         return redirect(url_for("main.customer_cart"))
 
-    if available_stock > 0 and qty > available_stock:
+    if not item["is_active"] or (item["variation_id"] and not item["variation_available"]):
+        conn.close()
+        flash(f"{item_name} is no longer active or available.", "danger")
+        return redirect(url_for("main.customer_cart"))
+
+    if available_stock <= 0:
+        conn.close()
+        flash(f"Sorry, {item_name} is currently out of stock.", "danger")
+        return redirect(url_for("main.customer_cart"))
+
+    if qty > available_stock:
         qty = available_stock
         flash(f"Quantity for {item_name} adjusted to maximum available stock ({available_stock}).", "warning")
     else:
@@ -654,7 +669,6 @@ def api_shipping_quote():
         "suitable_methods": cart_data["suitable_methods"],
         "selected_method": cart_data["selected_method"],
         "delivery_fee": cart_data["delivery_fee"],
-        "vat_amount": cart_data["vat_amount"],
         "total_amount": cart_data["total_amount"],
     })
 
@@ -678,18 +692,24 @@ def customer_checkout():
     requested_addr = request.form.get("delivery_address", "").strip() if request.method == "POST" else default_addr
     requested_cat = request.form.get("vehicle_category", "").strip().lower() if request.method == "POST" else None
 
+    is_post = request.method == "POST"
     cart_data = get_customer_cart_details(
         conn,
         user_id,
         address_override=requested_addr or default_addr,
         preferred_vehicle_category=requested_cat or None,
+        auto_adjust=not is_post,
     )
     cart_items = cart_data["items"]
     subtotal = cart_data["subtotal"]
     delivery_fee = cart_data["delivery_fee"]
-    vat_amount = cart_data["vat_amount"]
     total_amount = cart_data["total_amount"]
     min_order_amount = cart_data["min_order_amount"]
+
+    if cart_data.get("validation_errors"):
+        conn.close()
+        flash(cart_data["validation_errors"][0], "danger")
+        return redirect(url_for("main.customer_cart"))
 
     if not cart_items:
         conn.close()
@@ -718,7 +738,6 @@ def customer_checkout():
             cart_items=cart_items,
             subtotal=subtotal,
             delivery_fee=delivery_fee,
-            vat_amount=vat_amount,
             total_amount=total_amount,
             user=user,
             min_order_amount=min_order_amount,
@@ -750,35 +769,70 @@ def customer_checkout():
             return _render_checkout()
         phone = clean_phone
 
-        # Validate vehicle eligibility & capacity for this order and destination
+        # Expire any stale reservations BEFORE acquiring the checkout lock so no mid-lock commit releases it
+        expire_stale_reservations(conn, force=True)
+
+        # Serialize concurrent checkout reservations & inventory deductions, then revalidate live stock inside the lock
+        acquire_scheduling_lock(conn)
+
+        cart_data = get_customer_cart_details(
+            conn,
+            user_id,
+            address_override=delivery_address,
+            preferred_vehicle_category=requested_cat or None,
+            auto_adjust=False,
+        )
+        cart_items = cart_data["items"]
+        subtotal = cart_data["subtotal"]
+        min_order_amount = cart_data["min_order_amount"]
+
+        if cart_data.get("validation_errors"):
+            conn.rollback()
+            conn.close()
+            flash(cart_data["validation_errors"][0], "danger")
+            return redirect(url_for("main.customer_cart"))
+
+        if not cart_items or cart_data.get("has_out_of_stock"):
+            conn.rollback()
+            conn.close()
+            flash("One or more items in your cart are no longer available in the requested quantity.", "danger")
+            return redirect(url_for("main.customer_cart"))
+
+        if not cart_data["meets_min_order"]:
+            conn.rollback()
+            conn.close()
+            flash(
+                f"Minimum online order is ₱{min_order_amount:,.2f} (product subtotal before shipping fees). Your current subtotal is ₱{subtotal:,.2f}.",
+                "warning",
+            )
+            return redirect(url_for("main.customer_cart"))
+
         suitable_keys = {m["category_key"] for m in cart_data["suitable_methods"]}
         if requested_cat and requested_cat not in suitable_keys:
             reject_why = cart_data["delivery_eval"]["ineligible_reasons"].get(
                 requested_cat,
                 "Selected vehicle category cannot accommodate this order.",
             )
-            flash(f"Delivery Vehicle Restriction: {reject_why}", "danger")
+            conn.rollback()
             conn.close()
+            flash(f"Delivery Vehicle Restriction: {reject_why}", "danger")
             return _render_checkout()
 
         if not cart_data["can_schedule"] or not cart_data["selected_method"]:
+            conn.rollback()
+            conn.close()
             flash(
                 cart_data["unschedulable_reason"]
                 or "This order cannot currently be scheduled for delivery because no suitable vehicle is available.",
                 "danger",
             )
-            conn.close()
             return _render_checkout()
 
         chosen_method = cart_data["selected_method"]
         chosen_category = chosen_method["category_key"]
         distance_info = cart_data["delivery_eval"]["distance_info"]
         delivery_fee = round(float(chosen_method["shipping_fee"]), 2)
-        vat_amount = 0.00
         total_amount = round(subtotal + delivery_fee, 2)
-
-        # Serialize concurrent checkout reservations & inventory deductions
-        acquire_scheduling_lock(conn)
 
         # Automatic Delivery Availability & Suitable Vehicle Proposal
         proposed_slot = find_and_reserve_delivery_slot(
@@ -786,6 +840,7 @@ def customer_checkout():
             required_category=chosen_category,
             allowed_vehicle_ids=chosen_method["fitting_unit_ids"],
             load_profile=cart_data["load_profile"],
+            skip_expire=True,
         )
 
         if proposed_slot:
@@ -824,11 +879,11 @@ def customer_checkout():
                 """
                 INSERT INTO orders (
                     order_code, customer_id, recipient_name, phone, delivery_address,
-                    special_instructions, subtotal, delivery_fee, vat_amount, total_amount,
+                    special_instructions, subtotal, delivery_fee, total_amount,
                     order_status, schedule_status, assigned_date, assigned_time_slot,
                     reservation_expires_at, stock_deducted, stock_restored,
                     vehicle_category, delivery_distance_km, total_weight_kg, dest_lat, dest_lng
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
                 """,
                 (
                     order_code,
@@ -839,7 +894,6 @@ def customer_checkout():
                     special_instructions,
                     subtotal,
                     delivery_fee,
-                    vat_amount,
                     total_amount,
                     order_status,
                     schedule_status,
@@ -957,7 +1011,7 @@ def customer_order_confirmation(order_id):
 
     delivery = conn.execute(
         """
-        SELECT d.*, u.name AS driver_name, t.truck_code, t.plate_number, t.vehicle_category AS fleet_category, t.vehicle_name
+        SELECT d.*, u.name AS driver_name, t.truck_code, t.vehicle_category AS fleet_category, t.vehicle_name
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
@@ -1158,8 +1212,8 @@ def customer_orders():
         SELECT o.*, p.method AS payment_method, p.payment_status, p.reference_number,
                p.rejection_reason AS payment_rejection_reason,
                d.delivery_status, d.delivery_code,
-               t.truck_code, t.plate_number, t.capacity AS truck_capacity,
-               u_drv.name AS driver_name, u_drv.phone AS driver_phone
+               t.truck_code, t.capacity AS truck_capacity,
+               u_drv.name AS driver_name
         FROM orders o
         LEFT JOIN payments p ON o.id = p.order_id
         LEFT JOIN deliveries d ON o.id = d.order_id
@@ -1239,10 +1293,10 @@ def customer_accept_schedule(order_id):
 
 
 @main_bp.route("/customer/order/<int:order_id>/cancel", methods=["POST"])
-@login_required()
+@login_required(("customer", "admin", "staff"))
 def customer_cancel_order(order_id):
     conn = get_db()
-    is_admin = session.get("role") == "admin"
+    is_admin = session.get("role") in ("admin", "staff")
     if is_admin:
         order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     else:
@@ -1351,8 +1405,8 @@ def customer_order_tracking(order_id):
     payment = conn.execute("SELECT * FROM payments WHERE order_id = ?", (order_id,)).fetchone()
     delivery = conn.execute(
         """
-        SELECT d.*, u.name AS driver_name, u.phone AS driver_phone,
-               t.truck_code, t.plate_number
+        SELECT d.*, u.name AS driver_name,
+               t.truck_code
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
@@ -1440,7 +1494,10 @@ def _fetch_invoice_context(order_id):
         conn.close()
         return None, redirect(url_for("main.customer_orders")), "Unauthorized access to this invoice."
 
-    customer = conn.execute("SELECT * FROM users WHERE id = ?", (order["customer_id"],)).fetchone()
+    customer = conn.execute(
+        "SELECT id, name, email, phone, address, role FROM users WHERE id = ?",
+        (order["customer_id"],),
+    ).fetchone()
     items = conn.execute(
         """
         SELECT oi.*, p.name, p.unit, pv.variation_name
@@ -1454,13 +1511,15 @@ def _fetch_invoice_context(order_id):
     payment = conn.execute("SELECT * FROM payments WHERE order_id = ?", (order_id,)).fetchone()
     delivery = conn.execute(
         """
-        SELECT d.*, u.name AS driver_name, t.truck_code, t.plate_number
+        SELECT d.id, d.delivery_code, d.delivery_status, d.delivery_window, d.delivered_at,
+               u.name AS driver_name, t.truck_code,
+               CASE WHEN ? IN ('admin', 'staff') THEN t.plate_number ELSE NULL END AS plate_number
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
         WHERE d.order_id = ?
         """,
-        (order_id,),
+        (user_role or "", order_id),
     ).fetchone()
     payment_settings = get_payment_settings(conn)
     conn.close()
@@ -1482,9 +1541,9 @@ def _fetch_invoice_context(order_id):
 
 
 @main_bp.route("/order/<int:order_id>/invoice")
-@login_required()
+@login_required(("customer", "admin", "staff"))
 def order_invoice(order_id):
-    """Generate and display clean printable tax invoice for an order."""
+    """Generate and display clean printable invoice for an order."""
     ctx, err_resp, err_msg = _fetch_invoice_context(order_id)
     if err_resp:
         flash(err_msg, "danger")
@@ -1494,9 +1553,9 @@ def order_invoice(order_id):
 
 
 @main_bp.route("/order/<int:order_id>/invoice/pdf")
-@login_required()
+@login_required(("customer", "admin", "staff"))
 def order_invoice_pdf(order_id):
-    """Generate and download a real PDF tax invoice / official receipt for an order."""
+    """Generate and download a real PDF invoice / official receipt for an order."""
     ctx, err_resp, err_msg = _fetch_invoice_context(order_id)
     if err_resp:
         flash(err_msg, "danger")
@@ -1521,7 +1580,7 @@ def order_invoice_pdf(order_id):
     pdf.set_font("Helvetica", "B", 16)
     pdf.cell(110, 8, "RML Construction Supply", ln=0)
     pdf.set_font("Helvetica", "B", 15)
-    pdf.cell(0, 8, "TAX INVOICE / RECEIPT", ln=1, align="R")
+    pdf.cell(0, 8, "INVOICE / RECEIPT", ln=1, align="R")
 
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(90, 95, 105)
@@ -1565,7 +1624,10 @@ def order_invoice_pdf(order_id):
     pdf.cell(90, 5, f"Order Status: {safe_txt(order['order_status']).upper()}", ln=1, align="R")
     if delivery and delivery["truck_code"]:
         pdf.set_x(110)
-        pdf.cell(90, 5, f"Truck: {safe_txt(delivery['truck_code'])} ({safe_txt(delivery['plate_number'])})", ln=1, align="R")
+        truck_lbl = safe_txt(delivery["truck_code"])
+        if delivery["plate_number"]:
+            truck_lbl = f"{truck_lbl} ({safe_txt(delivery['plate_number'])})"
+        pdf.cell(90, 5, f"Truck: {truck_lbl}", ln=1, align="R")
     y_right_end = pdf.get_y()
 
     pdf.set_y(max(y_left_end, y_right_end) + 5)

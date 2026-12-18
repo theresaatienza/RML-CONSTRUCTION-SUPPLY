@@ -54,6 +54,8 @@ def _start_reservation_expiry_worker(flask_app):
 
 def create_app(config_class=Config):
     """Application factory creating and configuring the RML Construction Supply Flask instance."""
+    if getattr(config_class, "IS_TESTING", False) and getattr(config_class, "AUTO_INIT_DB", False):
+        raise RuntimeError("Test mode requires AUTO_INIT_DB=0; initialize only the isolated test database explicitly.")
     base_dir = config_class.BASE_DIR
     flask_app = Flask(
         __name__,
@@ -75,6 +77,10 @@ def create_app(config_class=Config):
 
     if getattr(config_class, "AUTO_INIT_DB", False):
         _db_url = (getattr(config_class, "DATABASE_URL", "") or "").strip()
+        if _db_url.startswith(("postgres://", "postgresql://")):
+            raise RuntimeError(
+                "Refusing automatic initialization of a PostgreSQL database. Set AUTO_INIT_DB=0 and run schema changes explicitly."
+            )
         if not (_db_url.startswith("postgres://") or _db_url.startswith("postgresql://")):
             os.makedirs(os.path.dirname(config_class.DATABASE_PATH), exist_ok=True)
         init_db(seed_demo=not getattr(config_class, "IS_PRODUCTION", False))
@@ -85,7 +91,7 @@ def create_app(config_class=Config):
     if "main.google_auth" in flask_app.view_functions:
         csrf.exempt(flask_app.view_functions["main.google_auth"])
 
-    if not flask_app.config.get("TESTING"):
+    if not flask_app.config.get("TESTING") and not getattr(config_class, "IS_TESTING", False):
         _start_reservation_expiry_worker(flask_app)
 
     @flask_app.context_processor

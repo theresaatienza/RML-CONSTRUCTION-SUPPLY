@@ -1,11 +1,19 @@
-import unittest
-import sys
+"""Customer notification route tests with isolated database fixtures."""
 import os
-import re
+import sys
+import unittest
+import uuid
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
+
 
 class TestCustomerNotificationsAndDashboard(unittest.TestCase):
     def setUp(self):
@@ -13,99 +21,136 @@ class TestCustomerNotificationsAndDashboard(unittest.TestCase):
         self.app.config["TESTING"] = True
         self.app.config["WTF_CSRF_ENABLED"] = False
         self.client = self.app.test_client()
+        self.email = f"notification-test-{uuid.uuid4().hex}@example.com"
+        conn = get_db()
+        cur = conn.execute(
+            """
+            INSERT INTO users (name, email, phone, address, password_hash, role, is_active, is_verified)
+            VALUES ('Notification Test', ?, '09170000000', 'Lipa City', 'test-hash', 'customer', 1, 1)
+            """,
+            (self.email,),
+        )
+        self.user_id = cur.lastrowid
+        cur = conn.execute(
+            """
+            INSERT INTO orders (
+                order_code, customer_id, recipient_name, phone, delivery_address,
+                subtotal, delivery_fee, vat_amount, total_amount, order_status
+            ) VALUES (?, ?, 'Notification Test', '09170000000', 'Lipa City', 2000, 0, 0, 2000, 'pending')
+            """,
+            (f"#NT-{uuid.uuid4().hex[:12]}", self.user_id),
+        )
+        self.order_id = cur.lastrowid
+        self.notification_ids = []
+        fixtures = [
+            ("Order Submitted Successfully", "order"),
+            ("Delivery Schedule Assigned", "schedule"),
+            ("Delivery Schedule Proposed", "schedule"),
+            ("Schedule Confirmed", "schedule"),
+            ("Payment Submitted", "payment"),
+            ("Payment Verified", "payment"),
+            ("Ready for Dispatch", "delivery"),
+            ("Order Delivered", "delivery"),
+            ("Order Cancelled", "order"),
+        ]
+        for title, kind in fixtures:
+            cur = conn.execute(
+                """
+                INSERT INTO notifications (user_id, order_id, title, message, notification_type, is_read)
+                VALUES (?, ?, ?, ?, ?, 0)
+                """,
+                (self.user_id, self.order_id, title, "Test notification", kind),
+            )
+            self.notification_ids.append(cur.lastrowid)
+        conn.commit()
+        conn.close()
+        self.set_session()
 
-    def set_session(self, user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com"):
+    def tearDown(self):
+        conn = get_db()
+        conn.execute("DELETE FROM notifications WHERE user_id = ?", (self.user_id,))
+        conn.execute("DELETE FROM orders WHERE id = ?", (self.order_id,))
+        conn.execute("DELETE FROM users WHERE id = ?", (self.user_id,))
+        conn.commit()
+        conn.close()
+
+    def set_session(self):
         with self.client.session_transaction() as sess:
-            sess["user_id"] = user_id
-            sess["role"] = role
-            sess["user_name"] = user_name
-            sess["user_email"] = user_email
+            sess["user_id"] = self.user_id
+            sess["role"] = "customer"
+            sess["user_name"] = "Notification Test"
+            sess["user_email"] = self.email
             sess["_fresh"] = True
 
     def test_dashboard_clean_layout_and_navigation(self):
-        """Verify the legacy customer dashboard redirects to the catalog."""
-        self.set_session(user_id=7, role="customer", user_name="Monica")
         resp = self.client.get("/customer/dashboard", follow_redirects=False)
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/customer/catalog", resp.headers.get("Location", ""))
 
     def test_notifications_page_renders_with_required_elements(self):
-        """Verify Notifications page displays modern e-commerce notification center with date grouping and required elements."""
-        self.set_session(user_id=7, role="customer", user_name="Monica")
         resp = self.client.get("/customer/notifications")
         self.assertEqual(resp.status_code, 200)
-        html = resp.data.decode("utf-8")
+        html = resp.get_data(as_text=True)
+        for text in (
+            "Notifications",
+            "Stay updated on your orders and deliveries.",
+            "All",
+            "Unread",
+            "Orders",
+            "Schedules",
+            "Payments",
+            "Deliveries",
+            "Order Submitted Successfully",
+            "Delivery Schedule Assigned",
+            "Payment Verified",
+            "Order Delivered",
+            "View order details",
+            f"#NT-",
+            "Need help with your delivery?",
+            "Contact RML Support",
+        ):
+            self.assertIn(text, html)
+        self.assertTrue(any(group in html for group in ("Earlier", "Today", "Yesterday")))
 
-        # Header and modern subtitle
-        self.assertIn("Notifications", html)
-        self.assertIn("Stay updated on your orders and deliveries.", html)
-
-        # Filters are present
-        self.assertIn("All", html)
-        self.assertIn("Unread", html)
-        self.assertIn("Orders", html)
-        self.assertIn("Schedules", html)
-        self.assertIn("Payments", html)
-        self.assertIn("Deliveries", html)
-
-        # Check notification types exist for customer 7
-        self.assertIn("Order Submitted Successfully", html)
-        self.assertIn("Delivery Schedule Assigned", html)
-        self.assertIn("Payment Verified", html)
-        self.assertIn("Order Delivered", html)
-
-        # Each notification must have a View order details link
-        self.assertIn("View order details", html)
-        self.assertIn("/customer/orders/", html)
-
-        # Date group heading
-        self.assertTrue("Earlier" in html or "Today" in html or "Yesterday" in html)
-
-        # Minimal support section
-        self.assertIn("Need help with your delivery?", html)
-        self.assertIn("Contact RML Support", html)
-
-    def test_notifications_for_user_38(self):
-        """Verify notifications for User 38 (which has Payment Submitted, Ready for Dispatch, Order Cancelled)."""
-        self.set_session(user_id=38, role="customer", user_name="Redena")
+    def test_notifications_for_fixture_customer_and_order_filter(self):
         resp = self.client.get("/customer/notifications")
         self.assertEqual(resp.status_code, 200)
-        html = resp.data.decode("utf-8")
+        html = resp.get_data(as_text=True)
+        for title in (
+            "Order Submitted Successfully",
+            "Delivery Schedule Proposed",
+            "Schedule Confirmed",
+            "Payment Submitted",
+            "Ready for Dispatch",
+            "Order Cancelled",
+        ):
+            self.assertIn(title, html)
 
-        self.assertIn("Order Submitted Successfully", html)
-        self.assertIn("Delivery Schedule Proposed", html)
-        self.assertIn("Schedule Confirmed", html)
-        self.assertIn("Payment Submitted", html)
-        self.assertIn("Ready for Dispatch", html)
-        self.assertIn("Order Cancelled", html)
-
-        # Check filtering
-        resp_orders = self.client.get("/customer/notifications?type=order")
-        self.assertEqual(resp_orders.status_code, 200)
-        html_orders = resp_orders.data.decode("utf-8")
-        self.assertIn("Order Submitted Successfully", html_orders)
+        orders_resp = self.client.get("/customer/notifications?type=order")
+        self.assertEqual(orders_resp.status_code, 200)
+        order_html = orders_resp.get_data(as_text=True)
+        self.assertIn("Order Submitted Successfully", order_html)
+        self.assertNotIn("Payment Submitted", order_html)
 
     def test_notification_mark_read_and_mark_all_read(self):
-        """Verify mark read and mark all read functionality."""
-        self.set_session(user_id=38, role="customer", user_name="Redena")
-        conn = get_db()
-        notifs = conn.execute("SELECT id, is_read FROM notifications WHERE user_id = 38").fetchall()
-        self.assertTrue(len(notifs) > 0)
-        first_id = notifs[0]["id"]
-        conn.close()
-
-        # Mark single
-        resp_read = self.client.post(f"/customer/notifications/{first_id}/read", follow_redirects=True)
+        first_id = self.notification_ids[0]
+        resp_read = self.client.post(
+            f"/customer/notifications/{first_id}/read", follow_redirects=True
+        )
         self.assertEqual(resp_read.status_code, 200)
-
-        # Mark all read
-        resp_all = self.client.post("/customer/notifications/mark-all-read", follow_redirects=True)
+        resp_all = self.client.post(
+            "/customer/notifications/mark-all-read", follow_redirects=True
+        )
         self.assertEqual(resp_all.status_code, 200)
 
         conn = get_db()
-        unread_count = conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id = 38 AND is_read = 0").fetchone()[0]
-        self.assertEqual(unread_count, 0)
+        unread_count = conn.execute(
+            "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
+            (self.user_id,),
+        ).fetchone()[0]
         conn.close()
+        self.assertEqual(unread_count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

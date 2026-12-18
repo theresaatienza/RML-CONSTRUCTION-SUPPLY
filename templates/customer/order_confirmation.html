@@ -84,7 +84,7 @@
           <span class="smaller text-muted text-uppercase fw-bold">Reserved Vehicle:</span>
           <span class="small fw-semibold text-dark">
             {{ vehicle_labels.get(order.vehicle_category or delivery.fleet_category, 'Delivery Vehicle') }} &middot;
-            {{ delivery.truck_code }} ({{ delivery.plate_number }})
+            {{ delivery.truck_code }}
           </span>
           {% if order.delivery_distance_km %}&middot; <span class="small text-muted">Distance:</span> <span class="small fw-semibold text-dark">{{ "{:.2f}".format(order.delivery_distance_km) }} km</span>{% endif %}
           {% if delivery.driver_name %}&middot; <span class="small text-muted">Assigned Driver:</span> <span class="small fw-semibold text-dark">{{ delivery.driver_name }}</span>{% endif %}

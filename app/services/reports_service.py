@@ -134,7 +134,9 @@ def _fetch_filtered_orders(conn, start_date, end_date, category_id, product_id):
                p.amount AS payment_amount
         FROM orders o
         JOIN users u ON o.customer_id = u.id
-        LEFT JOIN payments p ON o.id = p.order_id
+        LEFT JOIN payments p ON p.id = (
+            SELECT id FROM payments p2 WHERE p2.order_id = o.id ORDER BY p2.id DESC LIMIT 1
+        )
         WHERE u.role = 'customer'
     """
     params = []
@@ -164,13 +166,47 @@ def _fetch_filtered_orders(conn, start_date, end_date, category_id, product_id):
 
 def _is_realized_order(o):
     """Revenue rules: exclude cancelled/rejected; QR needs verified/paid; COD needs paid."""
-    if o["order_status"] in ("cancelled", "rejected"):
+    st = (o.get("order_status") or "").strip().lower()
+    pm = (o.get("payment_method") or "").strip().lower()
+    ps = (o.get("payment_status") or "").strip().lower()
+    if st in ("cancelled", "rejected", "payment_rejected"):
         return False
-    if o["payment_method"] == "qr":
-        return o["payment_status"] in ("verified", "paid")
-    if o["payment_method"] == "cash":
-        return o["payment_status"] == "paid"
-    return o["payment_status"] in ("verified", "paid")
+    if pm == "qr":
+        return ps in ("verified", "paid")
+    if pm == "cash":
+        return ps == "paid"
+    return ps in ("verified", "paid")
+
+
+def order_net_total(o):
+    """Return VAT-exclusive transaction total without double-subtracting reconciled orders."""
+    tot = float(o.get("total_amount") or 0.0)
+    vat = float(o.get("vat_amount") or 0.0) if "vat_amount" in o.keys() else 0.0
+    sub = o["subtotal"] if "subtotal" in o.keys() else None
+    dfee = o["delivery_fee"] if "delivery_fee" in o.keys() else None
+    if sub is not None and dfee is not None:
+        net = round(float(sub or 0.0) + float(dfee or 0.0), 2)
+        if net > 0 or (tot == 0.0 and float(sub or 0.0) == 0.0):
+            if vat > 0 and abs(tot - (net + vat)) < 0.02:
+                return net
+            if abs(tot - net) < 0.02:
+                return net
+    if vat > 0 and tot >= vat:
+        return round(tot - vat, 2)
+    return round(tot, 2)
+
+
+def order_net_payment_amount(o):
+    """Return VAT-exclusive payment amount aligned to the order's VAT-exclusive total."""
+    net_tot = order_net_total(o)
+    raw_pay = o["payment_amount"] if ("payment_amount" in o.keys() and o["payment_amount"] is not None) else None
+    if raw_pay is None:
+        return net_tot
+    p_amt = float(raw_pay or 0.0)
+    raw_tot = float(o.get("total_amount") or 0.0)
+    if abs(p_amt - raw_tot) < 0.02:
+        return net_tot
+    return round(p_amt, 2)
 
 
 def _compute_order_item_totals(conn, order_ids, category_id, product_id):
@@ -200,6 +236,455 @@ def _compute_order_item_totals(conn, order_ids, category_id, product_id):
     }
 
 
+def _build_activity_svg(buckets, range_label):
+    """Build deterministic SVG coordinates for daily, weekly, or monthly bar + line trend charts."""
+    if not buckets:
+        return {
+            "points": [],
+            "line_points": "",
+            "width": 600,
+            "max_orders": 0,
+            "max_revenue": 0.0,
+            "orders_ticks": [],
+            "revenue_ticks": [],
+            "range_label": range_label,
+            "label_step": 1,
+        }
+
+    count = len(buckets)
+    max_orders = max((item["order_count"] for item in buckets), default=0)
+    max_revenue = max((item["revenue"] for item in buckets), default=0.0)
+    width = max(600, count * 16 if count > 18 else 600)
+    plot_left = 48.0
+    plot_right_pad = 24.0
+    plot_width = width - plot_left - plot_right_pad
+    slot_width = plot_width / count
+    bar_width = min(22.0 if count <= 14 else 14.0, slot_width * 0.65)
+    plot_height = 160.0
+    baseline = 190.0
+    label_step = max(1, math.ceil(count / 10))
+    points = []
+    line_coordinates = []
+    for index, item in enumerate(buckets):
+        center = plot_left + (index + 0.5) * slot_width
+        order_height = round(item["order_count"] / max_orders * plot_height, 1) if max_orders else 0.0
+        revenue_y = round(baseline - item["revenue"] / max_revenue * plot_height, 1) if max_revenue else baseline
+        points.append({
+            "date": item["key"],
+            "label": item["label"],
+            "order_count": item["order_count"],
+            "revenue": round(float(item["revenue"]), 2),
+            "center": round(center, 1),
+            "bar_x": round(center - bar_width / 2, 1),
+            "bar_y": round(baseline - order_height, 1),
+            "bar_width": round(bar_width, 1),
+            "bar_height": order_height,
+            "revenue_y": revenue_y,
+            "show_label": index % label_step == 0 or index == count - 1,
+        })
+        line_coordinates.append(f"{round(center, 1)},{revenue_y}")
+
+    return {
+        "points": points,
+        "line_points": " ".join(line_coordinates),
+        "width": width,
+        "max_orders": max_orders,
+        "max_revenue": max_revenue,
+        "orders_ticks": _axis_ticks(max_orders),
+        "revenue_ticks": _axis_ticks(max_revenue, currency=True),
+        "range_label": range_label,
+        "label_step": label_step,
+    }
+
+
+def _build_grouped_activity(daily_activity):
+    """Aggregate existing daily_activity points into weekly and monthly trend series."""
+    pts = daily_activity.get("points") or []
+    range_label = daily_activity.get("range_label") or "Selected Period"
+    if not pts:
+        empty = _build_activity_svg([], range_label)
+        return empty, empty
+
+    weekly_map = {}
+    monthly_map = {}
+    for p in pts:
+        dt = _parse_dt(p["date"])
+        if not dt:
+            continue
+        d = dt.date()
+        # Week bucket starts Monday
+        w_start = d - timedelta(days=d.weekday())
+        w_end = w_start + timedelta(days=6)
+        w_key = w_start.strftime("%Y-%m-%d")
+        if w_key not in weekly_map:
+            w_label = (
+                f"{w_start.strftime('%b %d')}–{w_end.strftime('%d')}"
+                if w_start.month == w_end.month
+                else f"{w_start.strftime('%b %d')}–{w_end.strftime('%b %d')}"
+            )
+            weekly_map[w_key] = {"key": w_key, "label": w_label, "order_count": 0, "revenue": 0.0}
+        weekly_map[w_key]["order_count"] += int(p["order_count"] or 0)
+        weekly_map[w_key]["revenue"] += float(p["revenue"] or 0.0)
+
+        m_key = d.strftime("%Y-%m")
+        if m_key not in monthly_map:
+            monthly_map[m_key] = {"key": m_key, "label": d.strftime("%b %Y"), "order_count": 0, "revenue": 0.0}
+        monthly_map[m_key]["order_count"] += int(p["order_count"] or 0)
+        monthly_map[m_key]["revenue"] += float(p["revenue"] or 0.0)
+
+    weekly_series = _build_activity_svg([weekly_map[k] for k in sorted(weekly_map.keys())], range_label)
+    monthly_series = _build_activity_svg([monthly_map[k] for k in sorted(monthly_map.keys())], range_label)
+    return weekly_series, monthly_series
+
+
+def _count_low_stock_products(conn, category_id="", product_id=""):
+    """Count active products currently at or below their low-stock threshold."""
+    try:
+        sql = "SELECT COUNT(*) FROM products WHERE is_active = 1 AND stock_quantity <= low_stock_threshold"
+        params = []
+        if category_id.isdigit():
+            sql += " AND category_id = ?"
+            params.append(int(category_id))
+        if product_id.isdigit():
+            sql += " AND id = ?"
+            params.append(int(product_id))
+        return int(conn.execute(sql, params).fetchone()[0] or 0)
+    except Exception:
+        return 0
+
+
+def _build_workflow_status_distribution(conn, orders):
+    """Map orders into the 6 operational fulfillment stages used across Order Management."""
+    deliv_by_order = {}
+    try:
+        order_ids = [int(o["id"]) for o in orders if o.get("id") is not None]
+        if order_ids:
+            ph = ",".join("?" for _ in order_ids)
+            for dr in conn.execute(
+                f"SELECT order_id, delivery_status, truck_id, driver_id FROM deliveries WHERE order_id IN ({ph}) ORDER BY id ASC",
+                order_ids,
+            ).fetchall():
+                deliv_by_order[int(dr["order_id"])] = dict(dr)
+    except Exception:
+        pass
+
+    counts = {
+        "confirmed": 0,
+        "for_scheduling": 0,
+        "ready_for_dispatch": 0,
+        "in_transit": 0,
+        "completed": 0,
+        "cancelled": 0,
+    }
+    for o in orders:
+        st = (o.get("order_status") or "").strip().lower()
+        d = deliv_by_order.get(int(o["id"])) if o.get("id") is not None else None
+        dst = (d.get("delivery_status") or "").strip().lower() if d else ""
+        if st in ("cancelled", "rejected", "payment_rejected"):
+            counts["cancelled"] += 1
+        elif st == "delivered" or dst == "delivered":
+            counts["completed"] += 1
+        elif st in ("out_for_delivery", "in_transit") or dst in ("en_route", "out_for_delivery", "loading"):
+            counts["in_transit"] += 1
+        elif st in ("ready_for_dispatch", "scheduled") or (
+            st in ("payment_verified", "approved", "preparing") and o.get("assigned_date") and d and d.get("truck_id") and d.get("driver_id")
+        ):
+            counts["ready_for_dispatch"] += 1
+        elif st in ("pending_scheduling", "for_scheduling", "awaiting_confirmation", "payment_verified", "approved", "preparing"):
+            counts["for_scheduling"] += 1
+        else:
+            counts["confirmed"] += 1
+
+    total = len(orders)
+    meta = [
+        ("confirmed", "Confirmed", "blue"),
+        ("for_scheduling", "For Scheduling", "amber"),
+        ("ready_for_dispatch", "Ready for Dispatch", "blue"),
+        ("in_transit", "In Transit", "blue"),
+        ("completed", "Completed", "green"),
+        ("cancelled", "Cancelled", "red"),
+    ]
+    return [
+        {
+            "key": k,
+            "label": label,
+            "count": counts[k],
+            "pct": round((counts[k] / total) * 100, 1) if total else 0.0,
+            "tone": tone,
+        }
+        for k, label, tone in meta
+    ]
+
+
+def _build_payment_method_distribution(orders):
+    """Aggregate Online QR vs Cash on Delivery from actual payment records attached to filtered orders."""
+    buckets = {
+        "qr": {"key": "qr", "label": "Online QR", "count": 0, "verified_count": 0, "pending_count": 0, "rejected_count": 0, "realized_amount": 0.0, "pending_amount": 0.0},
+        "cash": {"key": "cash", "label": "Cash on Delivery", "count": 0, "verified_count": 0, "pending_count": 0, "rejected_count": 0, "realized_amount": 0.0, "pending_amount": 0.0},
+    }
+    unselected_count = 0
+    for o in orders:
+        if (o.get("order_status") or "").strip().lower() in ("cancelled", "rejected"):
+            continue
+        method = (o.get("payment_method") or "").strip().lower()
+        pstat = (o.get("payment_status") or "").strip().lower()
+        amt = order_net_payment_amount(o)
+        if method not in buckets:
+            unselected_count += 1
+            continue
+        b = buckets[method]
+        b["count"] += 1
+        if _is_realized_order(o):
+            b["verified_count"] += 1
+            b["realized_amount"] = round(b["realized_amount"] + amt, 2)
+        elif pstat in ("rejected", "failed", "payment_rejected"):
+            b["rejected_count"] += 1
+        else:
+            b["pending_count"] += 1
+            b["pending_amount"] = round(b["pending_amount"] + amt, 2)
+
+    total_with_method = buckets["qr"]["count"] + buckets["cash"]["count"]
+    methods = []
+    for k in ("qr", "cash"):
+        b = buckets[k]
+        b["pct"] = round((b["count"] / total_with_method) * 100, 1) if total_with_method else 0.0
+        methods.append(b)
+    return {
+        "methods": methods,
+        "qr": buckets["qr"],
+        "cash": buckets["cash"],
+        "total_orders": total_with_method,
+        "unselected_count": unselected_count,
+        "has_data": total_with_method > 0,
+    }
+
+
+def _build_delivery_analytics(conn, start_date, end_date, category_id, product_id):
+    """Build factual delivery overview, status, vehicle method, performance, and driver/fleet activity."""
+    empty_state = {
+        "has_data": False,
+        "total_deliveries": 0,
+        "completed_deliveries": 0,
+        "pending_deliveries": 0,
+        "in_transit_deliveries": 0,
+        "cancelled_deliveries": 0,
+        "completion_rate_pct": 0.0,
+        "avg_completion_hours": None,
+        "avg_completion_samples": 0,
+        "avg_completion_note": "No deliveries with both authorization and completion timestamps in this period.",
+        "on_time_count": 0,
+        "delayed_count": 0,
+        "scheduled_evaluated_count": 0,
+        "on_time_rate_pct": None,
+        "status_distribution": [],
+        "vehicle_breakdown": [],
+        "carrier_breakdown": {
+            "rml_owned_count": 0,
+            "lalamove_count": 0,
+            "lalamove_supported": False,
+            "note": "All recorded deliveries use RML-owned fleet vehicles; no Lalamove third-party delivery records exist in the database.",
+        },
+        "driver_activity": [],
+        "vehicle_activity": [],
+    }
+    try:
+        sql = """
+            SELECT d.*,
+                   o.order_status,
+                   o.assigned_date,
+                   o.authorized_at AS order_authorized_at,
+                   o.created_at AS order_created_at,
+                   o.vehicle_category AS order_vehicle_category,
+                   drv.name AS driver_name,
+                   t.truck_code,
+                   t.vehicle_category AS truck_vehicle_category,
+                   t.vehicle_name
+            FROM deliveries d
+            JOIN orders o ON d.order_id = o.id
+            JOIN users cust ON o.customer_id = cust.id
+            LEFT JOIN users drv ON d.driver_id = drv.id
+            LEFT JOIN trucks t ON d.truck_id = t.id
+            WHERE cust.role = 'customer'
+        """
+        params = []
+        if product_id.isdigit() or category_id.isdigit():
+            sql += """
+                AND EXISTS (
+                    SELECT 1 FROM order_items oi_d
+                    JOIN products p_d ON oi_d.product_id = p_d.id
+                    WHERE oi_d.order_id = o.id
+            """
+            if product_id.isdigit():
+                sql += " AND oi_d.product_id = ?"
+                params.append(int(product_id))
+            if category_id.isdigit():
+                sql += " AND p_d.category_id = ?"
+                params.append(int(category_id))
+            sql += ")"
+        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    except Exception:
+        return empty_state
+
+    sd_dt = _parse_dt(start_date).date() if start_date else None
+    ed_dt = _parse_dt(end_date).date() if end_date else None
+
+    scoped = []
+    for r in rows:
+        ref_dt = _parse_dt(r.get("delivered_at")) or _parse_dt(r.get("assigned_date")) or _parse_dt(r.get("order_created_at"))
+        if ref_dt:
+            d_only = ref_dt.date()
+            if sd_dt and d_only < sd_dt:
+                continue
+            if ed_dt and d_only > ed_dt:
+                continue
+        scoped.append(r)
+
+    if not scoped:
+        return empty_state
+
+    completed_cnt = 0
+    in_transit_cnt = 0
+    pending_cnt = 0
+    cancelled_cnt = 0
+
+    completion_hours = []
+    on_time_cnt = 0
+    delayed_cnt = 0
+
+    vehicle_labels = {
+        "motorcycle": "Motorcycle",
+        "pickup": "Pickup Truck",
+        "l300": "L300 / Van",
+        "heavy_truck": "Heavy Truck",
+        "unassigned": "Unassigned",
+    }
+    veh_counts = {}
+    drv_stats = {}
+    trk_stats = {}
+
+    for r in scoped:
+        dst = (r.get("delivery_status") or "").strip().lower()
+        ost = (r.get("order_status") or "").strip().lower()
+        is_completed = dst == "delivered" or ost == "delivered"
+        is_cancelled = dst == "cancelled" or ost in ("cancelled", "rejected", "payment_rejected")
+        is_transit = (not is_completed and not is_cancelled) and (dst in ("en_route", "loading", "out_for_delivery") or ost in ("out_for_delivery", "in_transit"))
+
+        if is_cancelled:
+            cancelled_cnt += 1
+        elif is_completed:
+            completed_cnt += 1
+        elif is_transit:
+            in_transit_cnt += 1
+        else:
+            pending_cnt += 1
+
+        # Delivery method / vehicle type
+        vcat = (r.get("vehicle_category") or r.get("truck_vehicle_category") or r.get("order_vehicle_category") or "unassigned").strip().lower()
+        if vcat not in vehicle_labels:
+            vehicle_labels[vcat] = vcat.replace("_", " ").title()
+        if vcat not in veh_counts:
+            veh_counts[vcat] = {"key": vcat, "label": vehicle_labels[vcat], "total": 0, "completed": 0}
+        veh_counts[vcat]["total"] += 1
+        if is_completed:
+            veh_counts[vcat]["completed"] += 1
+
+        # Reliable delivery completion duration & schedule adherence
+        del_dt = _parse_dt(r.get("delivered_at"))
+        auth_dt = _parse_dt(r.get("authorized_at")) or _parse_dt(r.get("order_authorized_at"))
+        sched_dt = _parse_dt(r.get("assigned_date"))
+        if is_completed and del_dt and auth_dt and del_dt >= auth_dt:
+            hrs = (del_dt - auth_dt).total_seconds() / 3600.0
+            completion_hours.append(hrs)
+        if is_completed and del_dt and sched_dt:
+            if del_dt.date() <= sched_dt.date():
+                on_time_cnt += 1
+            else:
+                delayed_cnt += 1
+
+        # Driver activity
+        dname = (r.get("driver_name") or "").strip() or "Unassigned"
+        if dname not in drv_stats:
+            drv_stats[dname] = {"name": dname, "assigned_count": 0, "completed_count": 0, "in_transit_count": 0}
+        if not is_cancelled:
+            drv_stats[dname]["assigned_count"] += 1
+        if is_completed:
+            drv_stats[dname]["completed_count"] += 1
+        elif is_transit:
+            drv_stats[dname]["in_transit_count"] += 1
+
+        # Vehicle activity
+        tcode = (r.get("truck_code") or "").strip() or "Unassigned"
+        if tcode not in trk_stats:
+            trk_stats[tcode] = {
+                "truck_code": tcode,
+                "vehicle_label": vehicle_labels.get(vcat, "Fleet Vehicle"),
+                "assigned_count": 0,
+                "completed_count": 0,
+            }
+        if not is_cancelled:
+            trk_stats[tcode]["assigned_count"] += 1
+        if is_completed:
+            trk_stats[tcode]["completed_count"] += 1
+
+    total_d = len(scoped)
+    active_base = total_d - cancelled_cnt
+    completion_rate = round((completed_cnt / active_base) * 100, 1) if active_base > 0 else 0.0
+    avg_hours = round(sum(completion_hours) / len(completion_hours), 1) if completion_hours else None
+    sched_eval = on_time_cnt + delayed_cnt
+    on_time_rate = round((on_time_cnt / sched_eval) * 100, 1) if sched_eval > 0 else None
+
+    status_dist = [
+        {"key": "delivered", "label": "Completed", "count": completed_cnt, "pct": round(completed_cnt / total_d * 100, 1), "tone": "green"},
+        {"key": "in_transit", "label": "In Transit", "count": in_transit_cnt, "pct": round(in_transit_cnt / total_d * 100, 1), "tone": "blue"},
+        {"key": "pending", "label": "Pending / Scheduled", "count": pending_cnt, "pct": round(pending_cnt / total_d * 100, 1), "tone": "amber"},
+        {"key": "cancelled", "label": "Cancelled", "count": cancelled_cnt, "pct": round(cancelled_cnt / total_d * 100, 1), "tone": "red"},
+    ]
+
+    veh_list = sorted(veh_counts.values(), key=lambda x: (-x["total"], x["label"]))
+    for v in veh_list:
+        v["pct"] = round(v["total"] / total_d * 100, 1) if total_d else 0.0
+
+    driver_list = sorted(
+        [d for d in drv_stats.values() if d["name"] != "Unassigned" or d["assigned_count"] > 0],
+        key=lambda x: (-x["assigned_count"], -x["completed_count"], x["name"]),
+    )
+    vehicle_list = sorted(
+        [t for t in trk_stats.values() if t["truck_code"] != "Unassigned" or t["assigned_count"] > 0],
+        key=lambda x: (-x["assigned_count"], -x["completed_count"], x["truck_code"]),
+    )
+
+    return {
+        "has_data": True,
+        "total_deliveries": total_d,
+        "completed_deliveries": completed_cnt,
+        "pending_deliveries": pending_cnt,
+        "in_transit_deliveries": in_transit_cnt,
+        "cancelled_deliveries": cancelled_cnt,
+        "completion_rate_pct": completion_rate,
+        "avg_completion_hours": avg_hours,
+        "avg_completion_samples": len(completion_hours),
+        "avg_completion_note": (
+            f"Based on {len(completion_hours)} completed deliver{'y' if len(completion_hours) == 1 else 'ies'} with authorization and completion timestamps."
+            if completion_hours
+            else "Requires both dispatch authorization and delivery completion timestamps."
+        ),
+        "on_time_count": on_time_cnt,
+        "delayed_count": delayed_cnt,
+        "scheduled_evaluated_count": sched_eval,
+        "on_time_rate_pct": on_time_rate,
+        "status_distribution": status_dist,
+        "vehicle_breakdown": veh_list,
+        "carrier_breakdown": {
+            "rml_owned_count": total_d,
+            "lalamove_count": 0,
+            "lalamove_supported": False,
+            "note": "All recorded deliveries use RML-owned fleet vehicles; no Lalamove third-party delivery records exist in the database.",
+        },
+        "driver_activity": driver_list,
+        "vehicle_activity": vehicle_list,
+    }
+
+
 def _summarize_period(conn, orders, category_id, product_id):
     item_filtered = category_id.isdigit() or product_id.isdigit()
     realized = [o for o in orders if _is_realized_order(o)]
@@ -209,23 +694,23 @@ def _summarize_period(conn, orders, category_id, product_id):
     if item_filtered:
         total_revenue = round(sum(item_map.get(oid, (0.0, 0))[0] for oid in realized_ids), 2)
     else:
-        total_revenue = round(sum(float(o["total_amount"] or 0) for o in realized), 2)
+        total_revenue = round(sum(order_net_total(o) for o in realized), 2)
 
     qualifying_units = sum(item_map.get(oid, (0.0, 0))[1] for oid in realized_ids)
     realized_count = len(realized)
     avg_order_value = round(total_revenue / realized_count, 2) if realized_count else 0.0
     avg_units_per_tx = round(qualifying_units / realized_count, 2) if realized_count else 0.0
 
-    completed_orders = [o for o in orders if o["order_status"] == "delivered"]
-    cancelled_orders = [o for o in orders if o["order_status"] in ("cancelled", "rejected")]
-    non_cancelled_orders = [o for o in orders if o["order_status"] not in ("cancelled", "rejected")]
+    completed_orders = [o for o in orders if (o.get("order_status") or "").strip().lower() == "delivered"]
+    cancelled_orders = [o for o in orders if (o.get("order_status") or "").strip().lower() in ("cancelled", "rejected")]
+    non_cancelled_orders = [o for o in orders if (o.get("order_status") or "").strip().lower() not in ("cancelled", "rejected", "payment_rejected")]
 
     cust_counts = {}
     cust_completed = {}
     for o in non_cancelled_orders:
         cid = o["customer_id"]
         cust_counts[cid] = cust_counts.get(cid, 0) + 1
-        if o["order_status"] == "delivered":
+        if (o.get("order_status") or "").strip().lower() == "delivered":
             cust_completed[cid] = cust_completed.get(cid, 0) + 1
 
     purchasing_customers = len(cust_counts)
@@ -236,7 +721,7 @@ def _summarize_period(conn, orders, category_id, product_id):
 
     cod_awaiting = round(
         sum(
-            float(o["total_amount"] or 0)
+            order_net_total(o)
             for o in non_cancelled_orders
             if o["payment_method"] == "cash" and o["payment_status"] in ("payment_due", "pending")
         ),
@@ -441,7 +926,7 @@ def _build_daily_series(
             revenue = (
                 item_totals.get(order["id"], (0.0, 0))[0]
                 if item_filtered
-                else float(order["total_amount"] or 0)
+                else order_net_total(order)
             )
             daily[key]["revenue"] = round(daily[key]["revenue"] + revenue, 2)
 
@@ -499,7 +984,7 @@ def _build_daily_series(
 def _build_customer_mix(conn, orders, start_date):
     selected_counts = {}
     for order in orders:
-        if order["order_status"] in ("cancelled", "rejected"):
+        if (order.get("order_status") or "").strip().lower() in ("cancelled", "rejected", "payment_rejected"):
             continue
         customer_id = order["customer_id"]
         selected_counts[customer_id] = selected_counts.get(customer_id, 0) + 1
@@ -515,7 +1000,7 @@ def _build_customer_mix(conn, orders, start_date):
             SELECT customer_id, COUNT(*) AS order_count
             FROM orders
             WHERE customer_id IN ({placeholders})
-              AND order_status NOT IN ('cancelled', 'rejected')
+              AND LOWER(COALESCE(order_status, '')) NOT IN ('cancelled', 'rejected', 'payment_rejected')
               AND date(created_at) < date(?)
             GROUP BY customer_id
             """,
@@ -561,6 +1046,12 @@ def build_operational_reports(conn, filters):
     daily_activity = _build_daily_series(
         conn, orders, start_date, end_date, category_id, product_id, order_item_totals
     )
+    weekly_activity, monthly_activity = _build_grouped_activity(daily_activity)
+    workflow_status_distribution = _build_workflow_status_distribution(conn, orders)
+    payment_method_distribution = _build_payment_method_distribution(orders)
+    delivery_analytics = _build_delivery_analytics(conn, start_date, end_date, category_id, product_id)
+    kpis["low_stock_products"] = _count_low_stock_products(conn, category_id, product_id)
+    kpis["completed_deliveries"] = delivery_analytics["completed_deliveries"]
     customer_mix = _build_customer_mix(conn, orders, start_date)
 
     prev_kpis = None
@@ -689,7 +1180,7 @@ def build_operational_reports(conn, filters):
             continue
         b = monthly_buckets[ym]
         b["order_count"] += 1
-        val = rolling_item_map.get(o["id"], (0.0, 0))[0] if item_filtered else float(o["total_amount"] or 0)
+        val = rolling_item_map.get(o["id"], (0.0, 0))[0] if item_filtered else order_net_total(o)
         qty = rolling_item_map.get(o["id"], (0.0, 0))[1]
         if _is_realized_order(o):
             b["realized"] = round(b["realized"] + val, 2)
@@ -847,8 +1338,13 @@ def build_operational_reports(conn, filters):
         "kpis": kpis,
         "pending_orders": pending_orders,
         "status_distribution": status_distribution,
+        "workflow_status_distribution": workflow_status_distribution,
+        "payment_method_distribution": payment_method_distribution,
+        "delivery_analytics": delivery_analytics,
         "customer_mix": customer_mix,
         "daily_activity": daily_activity,
+        "weekly_activity": weekly_activity,
+        "monthly_activity": monthly_activity,
         "revenue_delta_pct": revenue_delta_pct,
         "completed_delta_pct": completed_delta_pct,
         "insights": insights,
@@ -916,6 +1412,8 @@ def build_excel_workbook_xml(report_data):
         _xml_row([_xml_cell("Repeat Customers"), _xml_cell(k["repeat_customers"], True)]),
         _xml_row([_xml_cell("Purchasing Customers"), _xml_cell(k["purchasing_customers"], True)]),
         _xml_row([_xml_cell("Total Completed Orders"), _xml_cell(k["completed_orders"], True)]),
+        _xml_row([_xml_cell("Low-Stock Products (Active)"), _xml_cell(k.get("low_stock_products", 0), True)]),
+        _xml_row([_xml_cell("Completed Deliveries"), _xml_cell(k.get("completed_deliveries", 0), True)]),
         _xml_row([_xml_cell("Cancelled / Rejected Orders"), _xml_cell(k["cancelled_orders"], True)]),
         _xml_row([_xml_cell("Qualifying Units Sold"), _xml_cell(k["total_units_sold"], True)]),
         _xml_row([_xml_cell("COD Awaiting Collection (PHP)"), _xml_cell(k["cod_awaiting_collection"], True, "Currency")]),
@@ -1031,8 +1529,38 @@ def build_excel_workbook_xml(report_data):
             _xml_cell(o["order_status"]),
             _xml_cell((o["payment_method"] or "unselected").upper()),
             _xml_cell(o["payment_status"] or "unpaid"),
-            _xml_cell(round(float(o["total_amount"] or 0), 2), True, "Currency"),
+            _xml_cell(order_net_total(o), True, "Currency"),
         ]))
+
+    pay_dist = report_data.get("payment_method_distribution") or {}
+    payment_rows = [
+        _xml_row([
+            _xml_cell("Payment Method"), _xml_cell("Order Count"),
+            _xml_cell("Share"), _xml_cell("Verified / Paid (PHP)"),
+            _xml_cell("Pending / COD Due (PHP)"),
+        ])
+    ]
+    for pm in pay_dist.get("methods", []):
+        payment_rows.append(_xml_row([
+            _xml_cell(pm["label"]),
+            _xml_cell(pm["count"], True),
+            _xml_cell(pm["pct"] / 100, True, "Percent"),
+            _xml_cell(pm["realized_amount"], True, "Currency"),
+            _xml_cell(pm["pending_amount"], True, "Currency"),
+        ]))
+
+    deliv = report_data.get("delivery_analytics") or {}
+    delivery_rows = [
+        _xml_row([_xml_cell("Delivery Metric"), _xml_cell("Value")]),
+        _xml_row([_xml_cell("Total Deliveries"), _xml_cell(deliv.get("total_deliveries", 0), True)]),
+        _xml_row([_xml_cell("Completed Deliveries"), _xml_cell(deliv.get("completed_deliveries", 0), True)]),
+        _xml_row([_xml_cell("Pending / Scheduled Deliveries"), _xml_cell(deliv.get("pending_deliveries", 0), True)]),
+        _xml_row([_xml_cell("In-Transit Deliveries"), _xml_cell(deliv.get("in_transit_deliveries", 0), True)]),
+        _xml_row([_xml_cell("Cancelled Deliveries"), _xml_cell(deliv.get("cancelled_deliveries", 0), True)]),
+        _xml_row([_xml_cell("Completion Rate (%)"), _xml_cell((deliv.get("completion_rate_pct", 0) or 0) / 100, True, "Percent")]),
+        _xml_row([_xml_cell("On-Time Rate (%)"), _xml_cell(((deliv.get("on_time_rate_pct") or 0) / 100) if deliv.get("on_time_rate_pct") is not None else 0, True, "Percent")]),
+        _xml_row([_xml_cell("Fleet Carrier Scope"), _xml_cell((deliv.get("carrier_breakdown") or {}).get("note", "RML-Owned Fleet Vehicles"))]),
+    ]
 
     sheets = [
         ("Executive KPIs", sum_rows),
@@ -1040,6 +1568,8 @@ def build_excel_workbook_xml(report_data):
         ("Top Selling", selling_rows),
         ("Categories", category_rows),
         ("Order Status", status_rows),
+        ("Payment Methods", payment_rows),
+        ("Delivery Analytics", delivery_rows),
         ("Daily Activity", daily_rows),
         ("Customer Insights", customer_rows),
         ("Monthly Sales", monthly_rows),

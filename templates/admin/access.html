@@ -304,14 +304,22 @@
                     {% if u.is_active == 1 %}
                       <button type="button"
                               class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-danger"
-                              onclick="promptStatusToggle({{ u.id }}, '{{ u.name }}', '{{ u.email }}', 'suspend')"
+                              data-uid="{{ u.id }}"
+                              data-uname="{{ u.name }}"
+                              data-uemail="{{ u.email }}"
+                              data-uaction="suspend"
+                              onclick="promptStatusToggleFromBtn(this)"
                               title="Suspend this user account">
                         <i class="bi bi-pause-circle"></i> Suspend
                       </button>
                     {% else %}
                       <button type="button"
                               class="rml-adm-btn rml-adm-btn--xs rml-adm-btn-outline-success"
-                              onclick="promptStatusToggle({{ u.id }}, '{{ u.name }}', '{{ u.email }}', 'activate')"
+                              data-uid="{{ u.id }}"
+                              data-uname="{{ u.name }}"
+                              data-uemail="{{ u.email }}"
+                              data-uaction="activate"
+                              onclick="promptStatusToggleFromBtn(this)"
                               title="Activate this user account">
                         <i class="bi bi-play-circle"></i> Activate
                       </button>
@@ -743,14 +751,14 @@
         <!-- Account Header Card -->
         <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-3 mb-3 border">
           <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white fs-4" id="detailAvatar" style="width: 52px; height: 52px; background: #142235;">
-            JD
+            --
           </div>
           <div>
-            <h5 class="fw-bold mb-0 text-dark" id="detailName">Juan Dela Cruz</h5>
+            <h5 class="fw-bold mb-0 text-dark" id="detailName">&mdash;</h5>
             <div class="d-flex align-items-center gap-2 mt-1">
-              <span class="badge bg-dark" id="detailRoleBadge">Driver</span>
-              <span class="badge bg-success-subtle text-success border border-success-subtle" id="detailStatusBadge">Active</span>
-              <span class="small text-muted font-monospace" id="detailStaffId">RML-DRV-014</span>
+              <span class="badge bg-dark" id="detailRoleBadge">&mdash;</span>
+              <span class="badge bg-success-subtle text-success border border-success-subtle" id="detailStatusBadge">&mdash;</span>
+              <span class="small text-muted font-monospace" id="detailStaffId">&mdash;</span>
             </div>
           </div>
         </div>
@@ -759,23 +767,23 @@
         <div class="row g-3 small">
           <div class="col-6">
             <span class="text-muted d-block">Email Address</span>
-            <strong class="text-dark" id="detailEmail">driver@rml.com</strong>
+            <strong class="text-dark" id="detailEmail">&mdash;</strong>
           </div>
           <div class="col-6">
             <span class="text-muted d-block">Phone Number</span>
-            <strong class="text-dark" id="detailPhone">0917 555 0140</strong>
+            <strong class="text-dark" id="detailPhone">&mdash;</strong>
           </div>
           <div class="col-12">
             <span class="text-muted d-block">Registered Address</span>
-            <span class="text-dark" id="detailAddress">Lipa City Central Depot</span>
+            <span class="text-dark" id="detailAddress">&mdash;</span>
           </div>
           <div class="col-6">
             <span class="text-muted d-block">Member Since</span>
-            <span class="text-dark" id="detailCreated">2026-11-13</span>
+            <span class="text-dark" id="detailCreated">&mdash;</span>
           </div>
           <div class="col-6">
             <span class="text-muted d-block">Operational Metric</span>
-            <strong class="text-dark" id="detailMetric">4 Deliveries Assigned</strong>
+            <strong class="text-dark" id="detailMetric">&mdash;</strong>
           </div>
         </div>
       </div>
@@ -1167,6 +1175,25 @@
   // -------------------------------------------------------------
   // Confirmation Dialog for Status Toggle
   // -------------------------------------------------------------
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function promptStatusToggleFromBtn(btn) {
+    if (!btn) return;
+    promptStatusToggle(
+      btn.getAttribute('data-uid'),
+      btn.getAttribute('data-uname') || '',
+      btn.getAttribute('data-uemail') || '',
+      btn.getAttribute('data-uaction') || 'suspend'
+    );
+  }
+
   function promptStatusToggle(userId, name, email, actionType) {
     document.getElementById('confirmUserId').value = userId;
     document.getElementById('confirmTargetStatus').value = actionType === 'suspend' ? 'suspended' : 'active';
@@ -1177,11 +1204,13 @@
     const submitBtn = document.getElementById('confirmSubmitBtn');
     const iconWrapper = document.getElementById('confirmIconWrapper');
     const icon = document.getElementById('confirmIcon');
+    const safeName = escapeHtml(name);
+    const safeEmail = escapeHtml(email);
 
     if (actionType === 'suspend') {
       title.textContent = 'Confirm Account Suspension';
       headline.textContent = `Suspend account for ${name}?`;
-      message.innerHTML = `Are you sure you want to suspend <strong>${name}</strong> (${email})?<br>This user will be immediately blocked from signing in across all portals.`;
+      message.innerHTML = `Are you sure you want to suspend <strong>${safeName}</strong> (${safeEmail})?<br>This user will be immediately blocked from signing in across all portals.`;
       submitBtn.className = 'btn btn-danger btn-sm px-4';
       submitBtn.innerHTML = '<i class="bi bi-pause-circle me-1"></i>Yes, Suspend Account';
       iconWrapper.style.background = 'rgba(220, 38, 38, 0.1)';
@@ -1190,7 +1219,7 @@
     } else {
       title.textContent = 'Confirm Account Activation';
       headline.textContent = `Activate account for ${name}?`;
-      message.innerHTML = `Are you sure you want to activate <strong>${name}</strong> (${email})?<br>This user will regain access to sign in to their authorized portal.`;
+      message.innerHTML = `Are you sure you want to activate <strong>${safeName}</strong> (${safeEmail})?<br>This user will regain access to sign in to their authorized portal.`;
       submitBtn.className = 'btn btn-success btn-sm px-4';
       submitBtn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Yes, Activate Account';
       iconWrapper.style.background = 'rgba(16, 185, 129, 0.1)';

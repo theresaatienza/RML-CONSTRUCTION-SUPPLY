@@ -1,7 +1,41 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
-from flask import flash, redirect, request, session, url_for
+import math
+from flask import flash, jsonify, redirect, request, session, url_for
 from app.models.database import get_db
+
+MANILA_TZ = timezone(timedelta(hours=8))
+LOCKOUT_THRESHOLD = 5
+LOCKOUT_MINUTES = 15
+
+
+def now_manila():
+    """Return current Asia/Manila (UTC+8) naive datetime aligned with database timestamps."""
+    return datetime.now(MANILA_TZ).replace(tzinfo=None)
+
+
+def _parse_lockout_timestamp(val):
+    """Parse stored lockout timestamp (string or datetime, naive Manila or tz-aware) into naive Manila datetime."""
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        if val.tzinfo is not None:
+            return val.astimezone(MANILA_TZ).replace(tzinfo=None)
+        return val
+    raw = str(val).strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is not None:
+            return parsed.astimezone(MANILA_TZ).replace(tzinfo=None)
+        return parsed
+    except ValueError:
+        pass
+    try:
+        return datetime.strptime(raw[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
 
 
 def _verify_live_session_user():
@@ -30,14 +64,22 @@ def login_required(role=None):
     def decorator(f):
         @wraps(f)
         def wrapped(*args, **kwargs):
+            is_api = request.path.startswith("/api/")
             had_session = "user_id" in session
             live_user = _verify_live_session_user()
             if not live_user:
+                if is_api:
+                    msg = (
+                        "Your session ended because this account is inactive or suspended."
+                        if had_session
+                        else "Authentication required."
+                    )
+                    return jsonify({"ok": False, "error": msg}), 401
                 if had_session:
                     flash("Your session ended because this account is inactive or suspended.", "danger")
                 else:
                     flash("Please sign in to continue.", "warning")
-                if role in ("admin", "staff"):
+                if role in ("admin", "staff", "strict_admin"):
                     return redirect(url_for("main.admin_login"))
                 elif role == "driver":
                     return redirect(url_for("main.driver_login"))
@@ -49,12 +91,19 @@ def login_required(role=None):
 
             user_role = live_user["role"]
             if role:
-                allowed_roles = (
-                    set(role) if isinstance(role, (list, tuple, set)) else
-                    ({"admin", "staff"} if role in ("admin", "staff") else {role})
-                )
+                if isinstance(role, (list, tuple, set)):
+                    allowed_roles = set(role)
+                elif role == "strict_admin":
+                    allowed_roles = {"admin"}
+                elif role in ("admin", "staff"):
+                    allowed_roles = {"admin", "staff"}
+                else:
+                    allowed_roles = {role}
+
                 if user_role not in allowed_roles:
-                    if allowed_roles == {"admin", "staff"}:
+                    if is_api:
+                        return jsonify({"ok": False, "error": "Access denied. Insufficient permissions."}), 403
+                    if allowed_roles in ({"admin", "staff"}, {"admin"}):
                         flash("Access denied. Restricted to authorized administrators.", "danger")
                         target = url_for("main.admin_login")
                     elif allowed_roles == {"driver"}:
@@ -75,39 +124,88 @@ def login_required(role=None):
     return decorator
 
 
-def check_login_rate_limit(conn, user_row):
-    """Checks if account is temporarily locked (5 failed attempts -> 15 min lock)."""
+def check_login_rate_limit(conn, user_row, now=None):
+    """Checks if account is temporarily locked (5 failed attempts -> 15 min lock) and auto-clears expired locks."""
     if not user_row:
         return False, 0
-    locked_until_str = user_row["locked_until"] if "locked_until" in user_row.keys() else None
-    if locked_until_str:
+
+    row_keys = user_row.keys() if hasattr(user_row, "keys") else ()
+    user_id = user_row["id"] if "id" in row_keys else None
+    locked_until_val = user_row["locked_until"] if "locked_until" in row_keys else None
+    attempts_val = user_row["failed_login_attempts"] if "failed_login_attempts" in row_keys else 0
+
+    if conn is not None and user_id is not None:
         try:
-            locked_until = datetime.strptime(locked_until_str, "%Y-%m-%d %H:%M:%S")
-            now = datetime.now()
-            if now < locked_until:
-                diff_sec = (locked_until - now).total_seconds()
-                rem_min = max(1, int(diff_sec // 60) + 1)
-                return True, rem_min
+            fresh = conn.execute(
+                "SELECT failed_login_attempts, locked_until FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            if fresh is not None:
+                attempts_val = fresh["failed_login_attempts"]
+                locked_until_val = fresh["locked_until"]
         except Exception:
             pass
+
+    ref_now = now if now is not None else now_manila()
+
+    if locked_until_val:
+        locked_until = _parse_lockout_timestamp(locked_until_val)
+        if locked_until is not None and ref_now < locked_until:
+            diff_sec = (locked_until - ref_now).total_seconds()
+            rem_min = max(1, int(math.ceil(diff_sec / 60.0)))
+            return True, rem_min
+        # Lockout has expired (or was malformed) -> clear lock and reset counter immediately
+        if conn is not None and user_id is not None:
+            conn.execute(
+                "UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
+                (user_id,),
+            )
+            conn.commit()
+        return False, 0
+
+    # Guard against stale failed_login_attempts >= threshold when no active lock exists
+    if conn is not None and user_id is not None and int(attempts_val or 0) >= LOCKOUT_THRESHOLD:
+        conn.execute(
+            "UPDATE users SET failed_login_attempts = 0 WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
     return False, 0
 
 
-def record_login_failure(conn, user_id):
-    """Increments failed_login_attempts. Locks for 15 minutes upon reaching 5 failures."""
+def record_login_failure(conn, user_id, now=None):
+    """Increments failed_login_attempts (starting fresh if prior lockout expired). Locks for 15 minutes at 5 failures."""
     if not user_id:
         return
-    row = conn.execute("SELECT failed_login_attempts FROM users WHERE id = ?", (user_id,)).fetchone()
-    current_attempts = (row["failed_login_attempts"] or 0) + 1 if row else 1
-    if current_attempts >= 5:
-        locked_until = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+    ref_now = now if now is not None else now_manila()
+    row = conn.execute(
+        "SELECT failed_login_attempts, locked_until FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+
+    base_attempts = int((row["failed_login_attempts"] if row else 0) or 0)
+    existing_lock = _parse_lockout_timestamp(row["locked_until"]) if row else None
+
+    if existing_lock is not None:
+        if ref_now < existing_lock:
+            # Already actively locked; preserve existing expiration without extending indefinitely
+            return
+        # Prior lockout expired -> start a fresh 5-attempt window
+        base_attempts = 0
+    elif base_attempts >= LOCKOUT_THRESHOLD:
+        base_attempts = 0
+
+    current_attempts = base_attempts + 1
+    if current_attempts >= LOCKOUT_THRESHOLD:
+        locked_until = (ref_now + timedelta(minutes=LOCKOUT_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute(
             "UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?",
             (current_attempts, locked_until, user_id),
         )
     else:
         conn.execute(
-            "UPDATE users SET failed_login_attempts = ? WHERE id = ?",
+            "UPDATE users SET failed_login_attempts = ?, locked_until = NULL WHERE id = ?",
             (current_attempts, user_id),
         )
     conn.commit()

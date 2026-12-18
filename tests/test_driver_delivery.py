@@ -1,12 +1,53 @@
 import os
+import shutil
 import sys
-import sqlite3
+import tempfile
+import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
+import config as config_module
+import app.models.database as db_module
 from app import app
-from app.models import get_db
+from app.models import get_db, init_db
+
+
+class DriverDeliveryTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._orig_db_url = os.environ.get("DATABASE_URL", "")
+        cls._orig_cfg_url = config_module.Config.DATABASE_URL
+        cls._orig_db_path = db_module.DB_PATH
+        cls._orig_cfg_path = config_module.Config.DATABASE_PATH
+
+        cls._tmpdir = tempfile.mkdtemp(prefix="rml_driver_deliv_test_")
+        cls._tmp_db = os.path.join(cls._tmpdir, "test_rml.db")
+        os.environ["DATABASE_URL"] = ""
+        config_module.Config.DATABASE_URL = ""
+        config_module.Config.DATABASE_PATH = cls._tmp_db
+        db_module.DB_PATH = cls._tmp_db
+        db_module._PG_POOL = None
+        init_db(seed_demo=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ["DATABASE_URL"] = cls._orig_db_url
+        config_module.Config.DATABASE_URL = cls._orig_cfg_url
+        config_module.Config.DATABASE_PATH = cls._orig_cfg_path
+        db_module.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def test_driver_delivery_suite(self):
+        app.config["TESTING"] = True
+        app.config["WTF_CSRF_ENABLED"] = False
+        run_tests()
+
 
 def run_tests():
+    app.config["TESTING"] = True
+    app.config["WTF_CSRF_ENABLED"] = False
     client = app.test_client()
 
     conn = get_db()
@@ -112,4 +153,4 @@ def run_tests():
     print("\nALL DRIVER DELIVERY CONFIRMATION TESTS PASSED!")
 
 if __name__ == "__main__":
-    run_tests()
+    unittest.main()

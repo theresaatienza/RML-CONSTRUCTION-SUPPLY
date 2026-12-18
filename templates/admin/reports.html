@@ -14,10 +14,12 @@
   .analytics-filterbar { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); margin-bottom: 16px; padding: 12px 16px; }
   .analytics-filterbar .form-select, .analytics-filterbar .form-control { border-color: var(--adm-border-strong); font-size: 0.8rem; height: 34px; }
   .analytics-filter-label { color: var(--adm-gray); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
-  .analytics-kpi { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); height: 100%; min-height: 96px; padding: 16px 18px; position: relative; }
+  .analytics-kpi { background: var(--adm-white); border: 1px solid var(--adm-border); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow-sm); height: 100%; min-height: 96px; padding: 14px 15px; position: relative; }
   .analytics-kpi-icon { align-items: center; background: var(--adm-blue-soft); border: 1px solid var(--adm-blue-border); border-radius: var(--adm-radius-md); color: var(--adm-blue); display: flex; font-size: 1rem; height: 34px; justify-content: center; position: absolute; right: 16px; top: 16px; width: 34px; }
   .analytics-kpi-label { color: var(--adm-muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; margin: 0 2.6rem .45rem 0; }
-  .analytics-kpi-value { color: var(--adm-navy); font-family: 'Poppins', 'Inter', sans-serif; font-size: 1.38rem; font-weight: 700; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
+  .analytics-kpi-value { color: var(--adm-navy); font-family: 'Poppins', 'Inter', sans-serif; font-size: 1.18rem; font-weight: 700; line-height: 1.2; margin: 0; font-variant-numeric: tabular-nums; }
+  .trend-tab-btn { background: transparent; color: var(--adm-gray); transition: background-color 0.15s ease, color 0.15s ease; }
+  .trend-tab-btn.active { background: var(--adm-blue); color: #FFFFFF; }
   .analytics-kpi-note { color: var(--adm-muted); font-size: 0.72rem; margin-top: .35rem; }
   .analytics-section-head { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; margin: 1.25rem 0 .7rem; }
   .analytics-section-title { color: var(--adm-navy); font-family: 'Poppins', 'Inter', sans-serif; font-size: 0.96rem; font-weight: 700; margin: 0; }
@@ -150,7 +152,7 @@
   </form>
 
   <section aria-label="KPI overview">
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 analytics-kpi-grid">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-6 g-3 analytics-kpi-grid">
       <div class="col"><article class="analytics-kpi">
         <span class="analytics-kpi-icon"><i class="bi bi-bag-check"></i></span>
         <p class="analytics-kpi-label">Total Orders</p>
@@ -175,6 +177,18 @@
         <p class="analytics-kpi-value">{{ "{:,}".format(report.pending_orders) }}</p>
         <div class="analytics-kpi-note">Awaiting next order step</div>
       </article></div>
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon" style="background: var(--adm-amber-soft); border-color: var(--adm-amber-border); color: var(--adm-amber);"><i class="bi bi-exclamation-triangle"></i></span>
+        <p class="analytics-kpi-label">Low-Stock Products</p>
+        <p class="analytics-kpi-value">{{ "{:,}".format(kpis.low_stock_products or 0) }}</p>
+        <div class="analytics-kpi-note">Active items under threshold</div>
+      </article></div>
+      <div class="col"><article class="analytics-kpi">
+        <span class="analytics-kpi-icon" style="background: var(--adm-green-soft); border-color: var(--adm-green-border); color: var(--adm-green);"><i class="bi bi-truck"></i></span>
+        <p class="analytics-kpi-label">Completed Deliveries</p>
+        <p class="analytics-kpi-value">{{ "{:,}".format(kpis.completed_deliveries or 0) }}</p>
+        <div class="analytics-kpi-note">Delivered in range</div>
+      </article></div>
     </div>
   </section>
 
@@ -184,62 +198,76 @@
         <h2 class="analytics-section-title" id="business-activity-title">Business Activity</h2>
         <p class="analytics-section-subtitle">{{ filters.period_label }} &middot; {{ report.daily_activity.range_label }}</p>
       </div>
-      <span class="analytics-filter-label">Daily activity</span>
+      <div class="d-flex align-items-center gap-2">
+        <div class="analytics-quick-ranges" role="group" aria-label="Sales and order trend granularity">
+          <button type="button" class="border-0 px-2 py-1 rounded fw-semibold trend-tab-btn active" style="font-size: 0.72rem;" data-trend-target="daily" onclick="switchTrendGranularity('daily', this)">Daily</button>
+          <button type="button" class="border-0 px-2 py-1 rounded fw-semibold trend-tab-btn" style="font-size: 0.72rem;" data-trend-target="weekly" onclick="switchTrendGranularity('weekly', this)">Weekly</button>
+          <button type="button" class="border-0 px-2 py-1 rounded fw-semibold trend-tab-btn" style="font-size: 0.72rem;" data-trend-target="monthly" onclick="switchTrendGranularity('monthly', this)">Monthly</button>
+        </div>
+      </div>
     </div>
     <div class="row g-3 analytics-chart-grid">
       <div class="col-12 col-xl-6">
         <article class="analytics-chart-card">
           <h3 class="analytics-chart-title">Orders per Day</h3>
-          <p class="analytics-chart-subtitle">Order volume by transaction date</p>
-          {% if report.daily_activity.points %}
-            <div class="analytics-chart-scroll">
-              <svg width="{{ report.daily_activity.width }}" height="240" viewBox="0 0 {{ report.daily_activity.width }} 240" role="img" aria-label="Orders per day, {{ report.daily_activity.range_label }}">
-                {% for tick in report.daily_activity.orders_ticks %}
-                  <line x1="48" y1="{{ tick.y }}" x2="{{ report.daily_activity.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
-                  <text x="40" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
-                {% endfor %}
-                {% for point in report.daily_activity.points %}
-                  {% if point.order_count > 0 %}
-                    <rect x="{{ point.bar_x }}" y="{{ point.bar_y }}" width="{{ point.bar_width }}" height="{{ point.bar_height }}" rx="2" fill="#2563EB">
-                      <title>{{ point.label }}: {{ point.order_count }} order(s)</title>
-                    </rect>
-                  {% endif %}
-                  {% if point.show_label %}
-                    <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
-                  {% endif %}
-                {% endfor %}
-              </svg>
+          <p class="analytics-chart-subtitle">Order volume by transaction period</p>
+          {% for gran, series in [('daily', report.daily_activity), ('weekly', report.weekly_activity), ('monthly', report.monthly_activity)] %}
+            <div class="trend-panel {% if gran != 'daily' %}d-none{% endif %}" data-trend-panel="{{ gran }}">
+              {% if series and series.points %}
+                <div class="analytics-chart-scroll">
+                  <svg width="{{ series.width }}" height="240" viewBox="0 0 {{ series.width }} 240" role="img" aria-label="Orders trend ({{ gran }}), {{ series.range_label }}">
+                    {% for tick in series.orders_ticks %}
+                      <line x1="48" y1="{{ tick.y }}" x2="{{ series.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
+                      <text x="40" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
+                    {% endfor %}
+                    {% for point in series.points %}
+                      {% if point.order_count > 0 %}
+                        <rect x="{{ point.bar_x }}" y="{{ point.bar_y }}" width="{{ point.bar_width }}" height="{{ point.bar_height }}" rx="2" fill="#2563EB">
+                          <title>{{ point.label }}: {{ point.order_count }} order(s)</title>
+                        </rect>
+                      {% endif %}
+                      {% if point.show_label %}
+                        <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
+                      {% endif %}
+                    {% endfor %}
+                  </svg>
+                </div>
+              {% else %}
+                <div class="analytics-empty">No orders are available for the selected filters.</div>
+              {% endif %}
             </div>
-          {% else %}
-            <div class="analytics-empty">No orders are available for the selected filters.</div>
-          {% endif %}
+          {% endfor %}
         </article>
       </div>
       <div class="col-12 col-xl-6">
         <article class="analytics-chart-card">
           <h3 class="analytics-chart-title">Revenue Trend</h3>
-          <p class="analytics-chart-subtitle">Realized revenue per day in PHP</p>
-          {% if report.daily_activity.max_revenue > 0 %}
-            <div class="analytics-chart-scroll">
-              <svg width="{{ report.daily_activity.width }}" height="240" viewBox="0 0 {{ report.daily_activity.width }} 240" role="img" aria-label="Daily realized revenue, {{ report.daily_activity.range_label }}">
-                {% for tick in report.daily_activity.revenue_ticks %}
-                  <line x1="60" y1="{{ tick.y }}" x2="{{ report.daily_activity.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
-                  <text x="54" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
-                {% endfor %}
-                <polyline points="{{ report.daily_activity.line_points }}" fill="none" stroke="#4F8DF7" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-                {% for point in report.daily_activity.points %}
-                  <circle cx="{{ point.center }}" cy="{{ point.revenue_y }}" r="2.4" fill="#2563EB">
-                    <title>{{ point.label }}: &#8369;{{ "{:,.2f}".format(point.revenue) }} realized revenue; {{ point.order_count }} total order(s)</title>
-                  </circle>
-                  {% if point.show_label %}
-                    <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
-                  {% endif %}
-                {% endfor %}
-              </svg>
+          <p class="analytics-chart-subtitle">Realized sales performance in PHP</p>
+          {% for gran, series in [('daily', report.daily_activity), ('weekly', report.weekly_activity), ('monthly', report.monthly_activity)] %}
+            <div class="trend-panel {% if gran != 'daily' %}d-none{% endif %}" data-trend-panel="{{ gran }}">
+              {% if series and series.max_revenue > 0 %}
+                <div class="analytics-chart-scroll">
+                  <svg width="{{ series.width }}" height="240" viewBox="0 0 {{ series.width }} 240" role="img" aria-label="Realized revenue ({{ gran }}), {{ series.range_label }}">
+                    {% for tick in series.revenue_ticks %}
+                      <line x1="60" y1="{{ tick.y }}" x2="{{ series.width - 12 }}" y2="{{ tick.y }}" stroke="#E8EDF4" stroke-width="1"/>
+                      <text x="54" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#8792A3">{{ tick.label }}</text>
+                    {% endfor %}
+                    <polyline points="{{ series.line_points }}" fill="none" stroke="#4F8DF7" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+                    {% for point in series.points %}
+                      <circle cx="{{ point.center }}" cy="{{ point.revenue_y }}" r="2.8" fill="#2563EB">
+                        <title>{{ point.label }}: &#8369;{{ "{:,.2f}".format(point.revenue) }} realized revenue; {{ point.order_count }} total order(s)</title>
+                      </circle>
+                      {% if point.show_label %}
+                        <text x="{{ point.center }}" y="216" text-anchor="middle" font-size="9" fill="#788498">{{ point.label }}</text>
+                      {% endif %}
+                    {% endfor %}
+                  </svg>
+                </div>
+              {% else %}
+                <div class="analytics-empty">No qualifying realized revenue in this date range.</div>
+              {% endif %}
             </div>
-          {% else %}
-            <div class="analytics-empty">No qualifying realized revenue in this date range.</div>
-          {% endif %}
+          {% endfor %}
         </article>
       </div>
     </div>
@@ -280,6 +308,13 @@
                 {% endfor %}
               </div>
             </div>
+            {% if report.workflow_status_distribution %}
+              <div class="border-top mt-3 pt-2 d-flex flex-wrap gap-2">
+                {% for ws in report.workflow_status_distribution %}
+                  <span class="rml-adm-badge rml-adm-badge-{{ ws.tone }}">{{ ws.label }}: {{ ws.count }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
           {% else %}
             <div class="analytics-empty">No order statuses to display.</div>
           {% endif %}
@@ -396,9 +431,177 @@
       </div>
     </details>
   </section>
+
+  <!-- Payment Method Distribution & Delivery Analytics -->
+  <section aria-labelledby="delivery-analytics-title">
+    <div class="analytics-section-head">
+      <div>
+        <h2 class="analytics-section-title" id="delivery-analytics-title">Payment Methods &amp; Delivery Analytics</h2>
+        <p class="analytics-section-subtitle">Payment breakdown, delivery performance, vehicle usage, and fleet/driver activity</p>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <!-- Payment Method Distribution -->
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Payment Method Distribution</h3>
+          <p class="analytics-chart-subtitle">Online QR vs Cash on Delivery (non-cancelled orders)</p>
+          {% set pm_data = report.payment_method_distribution %}
+          {% if pm_data and pm_data.has_data %}
+            {% for pm in pm_data.methods %}
+              <div class="analytics-product-row">
+                <span class="analytics-product-name">{{ pm.label }}</span>
+                <span class="analytics-product-value">{{ pm.count }} ({{ pm.pct }}%)</span>
+                <div class="analytics-bar-track">
+                  <div class="analytics-bar-fill" style="width: {{ pm.pct }}%; background: {% if pm.key == 'qr' %}#2563EB{% else %}#D97706{% endif %};"></div>
+                </div>
+                <span class="analytics-product-meta">
+                  Paid/Verified: &#8369;{{ "{:,.2f}".format(pm.realized_amount) }}
+                  {% if pm.pending_amount > 0 %}&middot; Pending/Due: &#8369;{{ "{:,.2f}".format(pm.pending_amount) }}{% endif %}
+                </span>
+              </div>
+            {% endfor %}
+            <div class="border-top mt-2 pt-2 analytics-product-meta">
+              COD Awaiting Collection: <strong>&#8369;{{ "{:,.2f}".format(kpis.cod_awaiting_collection) }}</strong>
+            </div>
+          {% else %}
+            <div class="analytics-empty">No payment records in selected filters.</div>
+          {% endif %}
+        </article>
+      </div>
+
+      <!-- Delivery Overview & Status Distribution -->
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Delivery Overview &amp; Status</h3>
+          <p class="analytics-chart-subtitle">Deliveries recorded in the selected date window</p>
+          {% set dlv = report.delivery_analytics %}
+          {% if dlv and dlv.has_data %}
+            <div class="d-flex justify-content-between small mb-2 pb-2 border-bottom">
+              <span>Total: <strong>{{ dlv.total_deliveries }}</strong></span>
+              <span class="text-success">Completed: <strong>{{ dlv.completed_deliveries }}</strong></span>
+              <span class="text-primary">In Transit: <strong>{{ dlv.in_transit_deliveries }}</strong></span>
+              <span class="text-warning-emphasis">Pending: <strong>{{ dlv.pending_deliveries }}</strong></span>
+            </div>
+            {% for ds in dlv.status_distribution %}
+              <div class="analytics-product-row">
+                <span class="analytics-product-name">{{ ds.label }}</span>
+                <span class="analytics-product-value">{{ ds.count }} ({{ ds.pct }}%)</span>
+                <div class="analytics-bar-track">
+                  <div class="analytics-bar-fill" style="width: {{ ds.pct }}%; background: {% if ds.tone == 'green' %}#10A875{% elif ds.tone == 'blue' %}#2563EB{% elif ds.tone == 'amber' %}#F59E0B{% else %}#EF4444{% endif %};"></div>
+                </div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="analytics-empty">No delivery records in selected filters.</div>
+          {% endif %}
+        </article>
+      </div>
+
+      <!-- Delivery Method & Performance -->
+      <div class="col-12 col-xl-4">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Delivery Performance &amp; Fleet Mix</h3>
+          <p class="analytics-chart-subtitle">Completion rate, schedule adherence, and vehicle types</p>
+          {% if dlv and dlv.has_data %}
+            <div class="row g-2 mb-3">
+              <div class="col-4">
+                <div class="p-2 rounded border bg-light text-center">
+                  <div class="analytics-product-meta">Completion</div>
+                  <div class="fw-bold text-dark">{{ dlv.completion_rate_pct }}%</div>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="p-2 rounded border bg-light text-center">
+                  <div class="analytics-product-meta">On-Time</div>
+                  <div class="fw-bold text-dark">{% if dlv.on_time_rate_pct is not none %}{{ dlv.on_time_rate_pct }}%{% else %}N/A{% endif %}</div>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="p-2 rounded border bg-light text-center">
+                  <div class="analytics-product-meta">Avg Time</div>
+                  <div class="fw-bold text-dark">{% if dlv.avg_completion_hours is not none %}{{ dlv.avg_completion_hours }}h{% else %}N/A{% endif %}</div>
+                </div>
+              </div>
+            </div>
+            {% for vb in dlv.vehicle_breakdown %}
+              <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
+                <span>{{ vb.label }}</span>
+                <span class="fw-semibold rml-adm-num">{{ vb.total }} ({{ vb.completed }} delivered)</span>
+              </div>
+            {% endfor %}
+            <div class="analytics-product-meta mt-2">
+              {% if dlv.delayed_count > 0 %}Delayed: {{ dlv.delayed_count }} of {{ dlv.scheduled_evaluated_count }} scheduled. {% endif %}
+              {{ dlv.carrier_breakdown.note }}
+            </div>
+          {% else %}
+            <div class="analytics-empty">No delivery performance records available.</div>
+          {% endif %}
+        </article>
+      </div>
+    </div>
+
+    {% if dlv and dlv.has_data and (dlv.driver_activity or dlv.vehicle_activity) %}
+    <div class="row g-3">
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Driver Delivery Activity</h3>
+          <p class="analytics-chart-subtitle">Assigned and completed deliveries per driver</p>
+          <div class="table-responsive">
+            <table class="table rml-adm-table analytics-mini-table">
+              <thead><tr><th>Driver</th><th class="text-end">Assigned</th><th class="text-end">Completed</th><th class="text-end">In Transit</th></tr></thead>
+              <tbody>
+                {% for drv in dlv.driver_activity %}
+                  <tr><td class="fw-semibold">{{ drv.name }}</td><td class="text-end rml-adm-num">{{ drv.assigned_count }}</td><td class="text-end rml-adm-num">{{ drv.completed_count }}</td><td class="text-end rml-adm-num">{{ drv.in_transit_count }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+      <div class="col-12 col-xl-6">
+        <article class="analytics-chart-card">
+          <h3 class="analytics-chart-title">Fleet Vehicle Activity</h3>
+          <p class="analytics-chart-subtitle">Deliveries assigned and completed per RML vehicle</p>
+          <div class="table-responsive">
+            <table class="table rml-adm-table analytics-mini-table">
+              <thead><tr><th>Vehicle</th><th>Category</th><th class="text-end">Assigned</th><th class="text-end">Completed</th></tr></thead>
+              <tbody>
+                {% for trk in dlv.vehicle_activity %}
+                  <tr><td class="fw-semibold">{{ trk.truck_code }}</td><td>{{ trk.vehicle_label }}</td><td class="text-end rml-adm-num">{{ trk.assigned_count }}</td><td class="text-end rml-adm-num">{{ trk.completed_count }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </div>
+    {% endif %}
+  </section>
 </div>
 
 <script>
+  function switchTrendGranularity(granularity, btn) {
+    document.querySelectorAll(".trend-tab-btn").forEach(function (b) {
+      b.classList.remove("active");
+      b.style.background = "transparent";
+      b.style.color = "";
+    });
+    if (btn) {
+      btn.classList.add("active");
+      btn.style.background = "#2563EB";
+      btn.style.color = "#FFFFFF";
+    }
+    document.querySelectorAll(".trend-panel").forEach(function (p) {
+      p.classList.toggle("d-none", p.getAttribute("data-trend-panel") !== granularity);
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var activeTrend = document.querySelector(".trend-tab-btn.active");
+    if (activeTrend) switchTrendGranularity(activeTrend.getAttribute("data-trend-target"), activeTrend);
+  });
+
   function handlePeriodChange(select) {
     var customFields = document.getElementById("customDateFields");
     if (select.value === "custom") {

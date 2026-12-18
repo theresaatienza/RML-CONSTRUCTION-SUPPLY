@@ -4,6 +4,9 @@ import unittest
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
 
@@ -66,7 +69,7 @@ class TestDeliveryAvailabilityCards(unittest.TestCase):
         self.assertIn("rml-avail-card__schedule", html)
         self.assertIn("rml-avail-card__metrics", html)
         self.assertIn("rml-avail-card__actions", html)
-        self.assertIn("Truck Capacity", html)
+        self.assertIn("Fleet Capacity", html)
         self.assertIn("Assigned Orders", html)
         self.assertIn("Available Slots", html)
         self.assertIn("Lead Time", html)

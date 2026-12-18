@@ -159,9 +159,11 @@
         <i class="bi bi-broadcast me-2"></i> Start Delivery &amp; GPS Tracking
       </button>
 
-      <button type="button" id="btnDriverSimulate" class="btn btn-outline-secondary" {% if not is_authorized %}disabled{% endif %} title="Simulate vehicle moving on map for desktop testing">
+      {% if session.get('role') == 'admin' %}
+      <button type="button" id="btnDriverSimulate" class="btn btn-outline-secondary" {% if not is_authorized %}disabled{% endif %} title="Simulate vehicle moving on map for admin testing">
         <i class="bi bi-play-circle me-1"></i> Demo Step
       </button>
+      {% endif %}
     </div>
 
     <!-- Permission / Status Guidance Alert -->
@@ -199,7 +201,7 @@
 
       <div class="small text-muted">Recipient contact</div>
       <div class="fw-semibold mb-2">
-        {{ delivery.recipient_name }} &middot; {{ delivery.phone or delivery.recipient_phone or '0917 555 0128' }}
+        {{ delivery.recipient_name }} &middot; {{ delivery.phone or delivery.recipient_phone or 'No contact number on file' }}
       </div>
       {% if delivery.phone or delivery.recipient_phone %}
       <a href="tel:{{ delivery.phone or delivery.recipient_phone }}" class="btn btn-outline-dark btn-sm mb-3">
@@ -442,10 +444,10 @@
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   const deliveryId = {{ delivery.id }};
-  const depotCoords = [13.9411, 121.1631];
-  const destCoords = [{{ delivery.dest_lat or 13.9535 }}, {{ delivery.dest_lng or 121.1550 }}];
-  let curLat = {{ delivery.current_lat or 13.9411 }};
-  let curLng = {{ delivery.current_lng or 121.1631 }};
+  const depotCoords = [{{ depot_lat or 13.9411 }}, {{ depot_lng or 121.1631 }}];
+  const destCoords = [{{ dest_lat or depot_lat or 13.9411 }}, {{ dest_lng or depot_lng or 121.1631 }}];
+  let curLat = {{ delivery.current_lat if delivery.current_lat is not none else (depot_lat or 13.9411) }};
+  let curLng = {{ delivery.current_lng if delivery.current_lng is not none else (depot_lng or 121.1631) }};
 
   let watchId = null;
   let isTrackingActive = false;
@@ -491,9 +493,21 @@ document.addEventListener("DOMContentLoaded", function () {
     .addTo(map)
     .bindPopup('<strong>RML Lipa City Central Depot</strong><br>Starting Yard');
 
+  const recipientLabel = {{ (delivery.recipient_name or '')|tojson }};
+  const destAddressLabel = {{ (delivery.delivery_address or '')|tojson }};
+  const destPopupEl = document.createElement('div');
+  const destTitle = document.createElement('strong');
+  destTitle.textContent = 'Customer Delivery Site';
+  destPopupEl.appendChild(destTitle);
+  destPopupEl.appendChild(document.createElement('br'));
+  destPopupEl.appendChild(document.createTextNode(recipientLabel));
+  destPopupEl.appendChild(document.createElement('br'));
+  const destAddrSmall = document.createElement('small');
+  destAddrSmall.textContent = destAddressLabel;
+  destPopupEl.appendChild(destAddrSmall);
   const destMarker = L.marker(destCoords, { icon: destIcon })
     .addTo(map)
-    .bindPopup('<strong>Customer Delivery Site</strong><br>{{ delivery.recipient_name }}<br><small>{{ delivery.delivery_address }}</small>');
+    .bindPopup(destPopupEl);
 
   const truckMarker = L.marker([curLat, curLng], { icon: truckIcon, zIndexOffset: 1000 })
     .addTo(map)

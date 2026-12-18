@@ -5,6 +5,9 @@ import unittest
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
 
@@ -36,14 +39,26 @@ class TestAdminDashboardRedesign(unittest.TestCase):
             sess["user_name"] = "Admin"
             sess["_fresh"] = True
 
+    def _get_active_customer_id(self):
+        with self.app.app_context():
+            db = get_db()
+            row = db.execute(
+                "SELECT id, name FROM users WHERE role = 'customer' AND is_active = 1 ORDER BY id LIMIT 1"
+            ).fetchone()
+            db.close()
+            self.assertIsNotNone(row, "Missing active customer user in DB")
+            return row["id"], row["name"]
+
     def set_customer_session(self):
+        cid, cname = self._get_active_customer_id()
         with self.client.session_transaction() as sess:
-            sess["user_id"] = 7
+            sess["user_id"] = cid
             sess["role"] = "customer"
-            sess["user_name"] = "Monica"
+            sess["user_name"] = cname
             sess["_fresh"] = True
 
     def _insert_order_with_optional_payment(self, tag, order_status="pending_payment_verification", amount=2500.0, pay_method=None, pay_status=None, verified_by=None):
+        cid, _ = self._get_active_customer_id()
         with self.app.app_context():
             db = get_db()
             code = f"#TD{int(datetime.now().timestamp() * 1000) % 1000000}{tag}"
@@ -52,9 +67,9 @@ class TestAdminDashboardRedesign(unittest.TestCase):
                 INSERT INTO orders (
                     order_code, customer_id, recipient_name, phone, delivery_address,
                     subtotal, delivery_fee, vat_amount, total_amount, order_status, schedule_status
-                ) VALUES (?, 7, 'Monica Test', '09171234567', 'Lipa City', ?, 120.0, 0.0, ?, ?, ?)
+                ) VALUES (?, ?, 'Monica Test', '09171234567', 'Lipa City', ?, 120.0, 0.0, ?, ?, ?)
                 """,
-                (code, amount - 120.0, amount, order_status, "accepted" if order_status in ("schedule_confirmed", "pending_payment_verification", "payment_verified", "payment_rejected") else "unassigned"),
+                (code, cid, amount - 120.0, amount, order_status, "accepted" if order_status in ("schedule_confirmed", "pending_payment_verification", "payment_verified", "payment_rejected") else "unassigned"),
             )
             oid = cur.lastrowid
             self.created_order_ids.append(oid)
@@ -93,34 +108,46 @@ class TestAdminDashboardRedesign(unittest.TestCase):
         self.assertIn('name="start_date"', html)
         self.assertIn('name="end_date"', html)
 
-        # 2. Forecast Summary (3 Simplified KPI Cards)
+        # 2. Forecast Classification KPI Strip (3 cards) + Canonical Physical Stock Overview
+        self.assertIn("Total Active Products", html)
         self.assertIn("Products Needing Restock", html)
-        self.assertIn("Out-of-Stock Products", html)
-        self.assertIn("Products with Sufficient Stock", html)
+        self.assertIn("Overstock Risk", html)
+        self.assertNotIn("Out-of-Stock Products", html)
+        self.assertNotIn("Products with Sufficient Stock", html)
         self.assertNotIn("Demand Exceeding Stock", html)
         self.assertNotIn("Total Projected Demand", html)
 
-        # 3. Visual Charts, Table & Simplified Recommendations/Confidence
+        # 3. Visual Charts, Table & Minimal Insights/Confidence
+        self.assertIn("Sales &amp; Orders Trend", html)
+        self.assertNotIn("Orders Per Day", html)
+        self.assertNotIn("Sales Per Day", html)
         self.assertIn("Demand Forecast", html)
         self.assertIn("Past Demand", html)
-        self.assertIn("Expected Demand (30 Days)", html)
+        self.assertIn("Expected (30d)", html)
         self.assertIn("Inventory Overview", html)
         self.assertIn("Active Products", html)
+        self.assertIn("Out of Stock", html)
         self.assertNotIn("ACTIVE SKUS", html)
         self.assertIn("Inventory Movement", html)
         self.assertNotIn("Product Stock Needs", html)
         self.assertIn("Product Stock Details", html)
         self.assertIn("Available Stock", html)
-        self.assertIn("Expected Need", html)
-        self.assertIn("Stock Difference", html)
+        self.assertNotIn("Expected Need", html)
+        self.assertNotIn("Stock Difference", html)
         self.assertIn("Stock Status", html)
         self.assertIn("All Statuses", html)
         self.assertIn("Attention Required", html)
         self.assertIn("Page 1 of", html)
-        self.assertIn("Business Recommendations", html)
-        self.assertIn("Forecast Data Confidence", html)
-        self.assertIn("Limited data", html)
+        self.assertIn("Business Insights", html)
+        self.assertIn("History Span", html)
+        self.assertNotIn("30-Day Coverage", html)
+        self.assertNotIn("Business overview, performance, and analytics.", html)
+        self.assertTrue(
+            any(lbl in html for lbl in ("Limited data", "Moderate data", "Standard window", "No sales data")),
+            "Expected data-confidence badge in dashboard HTML",
+        )
         self.assertNotIn("<th>Recommended Action</th>", html)
+        self.assertNotIn("Active Deliveries", html)
 
         # 4. No separate /admin/forecast sidebar item or route
         self.assertNotIn("/admin/forecast", html)

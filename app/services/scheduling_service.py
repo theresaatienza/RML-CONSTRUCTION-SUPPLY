@@ -7,17 +7,15 @@ _LAST_EXPIRE_CHECK_TS = 0.0
 def acquire_scheduling_lock(conn):
     """
     Serialize concurrent checkout/assignment transactions to prevent double-booking
-    of vehicles, drivers, and delivery slot capacity.
+    of vehicles, drivers, delivery slot capacity, and remaining inventory stock.
     """
     from app.models.database import _is_postgres
 
     if _is_postgres():
         conn.execute("SELECT pg_advisory_xact_lock(90421051)")
     else:
-        try:
+        if not getattr(conn, "in_transaction", False):
             conn.execute("BEGIN IMMEDIATE")
-        except Exception:
-            pass
 
 
 def get_delivery_setting(conn, key, default=""):
@@ -170,10 +168,11 @@ def find_and_reserve_delivery_slot(
     required_category=None,
     allowed_vehicle_ids=None,
     load_profile=None,
+    skip_expire=False,
 ):
     """
     Automatic delivery schedule proposal engine:
-    1. Expires stale reservations first.
+    1. Expires stale reservations first (unless already expired before acquiring checkout lock).
     2. Reads admin availability settings (lead time, horizon, slot capacity, timeout).
     3. Filters operational fleet vehicles (motorcycles & trucks) to those matching
        required_category / allowed_vehicle_ids / load_profile capacity.
@@ -185,7 +184,8 @@ def find_and_reserve_delivery_slot(
     """
     from app.services.shipping_service import check_vehicle_fits_load, get_order_load_profile_from_db
 
-    expire_stale_reservations(conn, force=True)
+    if not skip_expire:
+        expire_stale_reservations(conn, force=True)
     if load_profile is None and order_id is not None:
         load_profile = get_order_load_profile_from_db(conn, order_id)
 

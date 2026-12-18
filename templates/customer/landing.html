@@ -511,13 +511,13 @@
           <div>
             <h3 class="rml-footer-heading">Categories</h3>
             <ul class="rml-footer-list">
-              <li><a href="{{ url_for('main.customer_catalog', category=1) }}">Cement &amp; Aggregates</a></li>
-              <li><a href="{{ url_for('main.customer_catalog', category=3) }}">Steel Products</a></li>
-              <li><a href="{{ url_for('main.customer_catalog', category=4) }}">Lumber &amp; Plywood</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=category_ids.cement) if category_ids.cement else url_for('main.customer_catalog', collection='materials') }}">Cement &amp; Aggregates</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=category_ids.steel) if category_ids.steel else url_for('main.customer_catalog', collection='materials') }}">Steel Products</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=category_ids.lumber) if category_ids.lumber else url_for('main.customer_catalog', collection='materials') }}">Lumber &amp; Plywood</a></li>
               <li><a href="{{ url_for('main.customer_catalog', collection='roofing') }}">Roofing Materials</a></li>
-              <li><a href="{{ url_for('main.customer_catalog', category=15) }}">Plumbing Supplies</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=category_ids.plumbing) if category_ids.plumbing else url_for('main.customer_catalog', collection='tools') }}">Plumbing Supplies</a></li>
               <li><a href="{{ url_for('main.customer_catalog', collection='electrical') }}">Electrical Supplies</a></li>
-              <li><a href="{{ url_for('main.customer_catalog', category=11) }}">Paint &amp; Finishing</a></li>
+              <li><a href="{{ url_for('main.customer_catalog', category=category_ids.paint) if category_ids.paint else url_for('main.customer_catalog', collection='materials') }}">Paint &amp; Finishing</a></li>
             </ul>
           </div>
 

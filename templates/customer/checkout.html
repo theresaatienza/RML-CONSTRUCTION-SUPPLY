@@ -244,8 +244,6 @@
         document.getElementById("liveDistanceLabel").textContent = Number(data.distance_km).toFixed(2) + " km";
         document.getElementById("summaryDistanceKm").textContent = Number(data.distance_km).toFixed(2) + " km";
         document.getElementById("summaryShippingFee").textContent = formatPeso(data.delivery_fee);
-        var vatEl = document.getElementById("summaryVat");
-        if (vatEl) vatEl.textContent = formatPeso(data.vat_amount || 0);
         document.getElementById("summaryTotal").textContent = formatPeso(data.total_amount);
 
         const alertEl = document.getElementById("unschedulableAlert");

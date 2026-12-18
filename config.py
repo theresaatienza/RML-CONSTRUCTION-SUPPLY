@@ -15,7 +15,7 @@ def load_dotenv_file(dotenv_path=None):
                     os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-load_dotenv_file()
+load_dotenv_file(os.environ.get("RML_ENV_FILE") or None)
 
 
 class Config:
@@ -24,6 +24,7 @@ class Config:
     BASE_DIR = BASE_DIR
     ENV_MODE = (os.environ.get("FLASK_ENV") or os.environ.get("APP_ENV") or "development").strip().lower()
     IS_PRODUCTION = ENV_MODE == "production"
+    IS_TESTING = ENV_MODE in ("test", "testing")
     _DEFAULT_DEV_SECRET = "rml-construction-supply-secret-key"
     _RAW_SECRET = (os.environ.get("FLASK_SECRET_KEY") or "").strip()
     if IS_PRODUCTION and (not _RAW_SECRET or _RAW_SECRET == _DEFAULT_DEV_SECRET or len(_RAW_SECRET) < 16):
@@ -40,7 +41,9 @@ class Config:
         SESSION_COOKIE_SECURE = False
     else:
         SESSION_COOKIE_SECURE = IS_PRODUCTION
-    AUTO_INIT_DB = os.environ.get("AUTO_INIT_DB", "0" if IS_PRODUCTION else "1").strip().lower() in ("1", "true", "yes")
+    AUTO_INIT_DB = os.environ.get(
+        "AUTO_INIT_DB", "0" if IS_PRODUCTION or IS_TESTING else "1"
+    ).strip().lower() in ("1", "true", "yes")
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH_MB", "10")) * 1024 * 1024
     TRUST_PROXY = os.environ.get("TRUST_PROXY", "").lower() in ("1", "true", "yes")
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

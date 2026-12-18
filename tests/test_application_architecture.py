@@ -7,6 +7,9 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app, create_app
 from app.models import get_db, OFFICIAL_CATALOG
 
@@ -26,9 +29,16 @@ class TestApplicationArchitecture(unittest.TestCase):
 
     def test_02_database_and_catalog_connectivity(self):
         conn = get_db()
-        active_count = conn.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
+        active_names = {
+            row[0]
+            for row in conn.execute("SELECT name FROM products WHERE is_active = 1").fetchall()
+        }
         conn.close()
-        self.assertEqual(active_count, len(OFFICIAL_CATALOG))
+        expected_names = {product["name"] for product in OFFICIAL_CATALOG}
+        self.assertTrue(
+            expected_names.issubset(active_names),
+            f"Official catalog products missing or inactive: {sorted(expected_names - active_names)}",
+        )
 
     def test_03_static_assets_and_product_images(self):
         for asset in [

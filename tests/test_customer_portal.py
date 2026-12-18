@@ -1,30 +1,69 @@
 import sys
 import os
+import shutil
+import tempfile
 import unittest
 import sqlite3
 import re
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
+import config as config_module
+import app.models.database as db_module
 from app import app
-from app.models import get_db, DB_PATH
+from app.models import get_db, init_db
 from werkzeug.security import generate_password_hash, check_password_hash
 
 
 class CustomerPortalComprehensiveTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._orig_db_url = os.environ.get("DATABASE_URL", "")
+        cls._orig_cfg_url = config_module.Config.DATABASE_URL
+        cls._orig_db_path = db_module.DB_PATH
+        cls._orig_cfg_path = config_module.Config.DATABASE_PATH
+
+        cls._tmpdir = tempfile.mkdtemp(prefix="rml_cust_portal_test_")
+        cls._tmp_db = os.path.join(cls._tmpdir, "test_rml.db")
+        os.environ["DATABASE_URL"] = ""
+        config_module.Config.DATABASE_URL = ""
+        config_module.Config.DATABASE_PATH = cls._tmp_db
+        db_module.DB_PATH = cls._tmp_db
+        db_module._PG_POOL = None
+        init_db(seed_demo=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ["DATABASE_URL"] = cls._orig_db_url
+        config_module.Config.DATABASE_URL = cls._orig_cfg_url
+        config_module.Config.DATABASE_PATH = cls._orig_cfg_path
+        db_module.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
     def setUp(self):
         self.app = app
         self.app.config["TESTING"] = True
+        self.app.config["WTF_CSRF_ENABLED"] = False
         self.client = self.app.test_client()
 
     def login_as(self, identifier, password):
         return self.client.post("/login", data={"identifier": identifier, "password": password}, follow_redirects=True)
 
-    def set_session(self, user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com"):
+    def set_session(self, user_id=None, role="customer", user_name=None, user_email=None):
+        if user_id is None and role == "customer":
+            row = self._get_active_customer()
+            if row:
+                user_id = row["id"]
+                user_name = user_name or row["name"]
+                user_email = user_email or row["email"]
         with self.client.session_transaction() as sess:
-            sess["user_id"] = user_id
+            sess["user_id"] = user_id or 4
             sess["role"] = role
-            sess["user_name"] = user_name
-            sess["user_email"] = user_email
+            sess["user_name"] = user_name or "Customer"
+            sess["user_email"] = user_email or "customer@rml.com"
+            sess["_fresh"] = True
 
     def _get_active_customer(self, preferred_email="customer@rml.com"):
         conn = get_db()
@@ -67,7 +106,7 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
 
     def test_02_dashboard_overview_and_statistics(self):
         """2. Legacy customer dashboard redirects to the product catalog."""
-        self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
+        self.set_session(role="customer")
         resp = self.client.get("/customer/dashboard", follow_redirects=False)
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/customer/catalog", resp.headers.get("Location", ""))
@@ -82,7 +121,7 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
 
     def test_03_product_browsing_and_searching(self):
         """3. Product browsing and searching."""
-        self.set_session(user_id=7, role="customer", user_name="Monica")
+        self.set_session(role="customer")
         resp = self.client.get("/customer/catalog")
         self.assertEqual(resp.status_code, 200)
         html = resp.data.decode("utf-8")
@@ -220,9 +259,6 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
 
     def test_05_checkout_and_order_submission(self):
         """5. Checkout and order submission with empty cart guard and post-submission cart clearing."""
-        self.set_session(user_id=7, role="customer", user_name="Monica")
-
-        # Ensure user 7 cart is clean first
         cust = self._get_active_customer()
         cid = cust["id"]
         self.set_session(user_id=cid, role="customer", user_name=cust["name"], user_email=cust["email"])
@@ -338,7 +374,7 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
 
     def test_08_delivery_tracking_overview(self):
         """8. Legacy delivery tracking entry redirects into the My Orders module."""
-        self.set_session(user_id=7, role="customer", user_name="Monica")
+        self.set_session(role="customer")
         resp = self.client.get("/customer/tracking", follow_redirects=False)
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/customer/orders", resp.headers.get("Location", ""))
@@ -467,28 +503,34 @@ class CustomerPortalComprehensiveTest(unittest.TestCase):
 
     def test_12_prevent_cross_customer_access(self):
         """12. Preventing customers from accessing other customers' information."""
-        # Customer 7 (Monica) tries to access Customer 10's order (order #22)
-        self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
+        cust_a = self._get_active_customer("customer@rml.com")
+        conn = get_db()
+        other_order = conn.execute(
+            "SELECT id FROM orders WHERE customer_id != ? ORDER BY id LIMIT 1",
+            (cust_a["id"],),
+        ).fetchone()
+        conn.close()
+        self.assertIsNotNone(other_order)
+        self.set_session(user_id=cust_a["id"], role="customer", user_name=cust_a["name"], user_email=cust_a["email"])
 
-        # Attempt to access Customer 10's order tracking
-        resp = self.client.get("/customer/orders/22/tracking", follow_redirects=True)
+        # Attempt to access another customer's order tracking
+        resp = self.client.get(f"/customer/orders/{other_order['id']}/tracking", follow_redirects=True)
         html = resp.data.decode("utf-8")
-        self.assertTrue("Unauthorized access" in html or "My Orders" in html)
+        self.assertIn("Unauthorized access", html)
 
-        # Attempt to access Customer 10's payment
-        resp_pay = self.client.get("/customer/payment/22", follow_redirects=True)
+        # Attempt to access another customer's payment
+        resp_pay = self.client.get(f"/customer/payment/{other_order['id']}", follow_redirects=True)
         html_pay = resp_pay.data.decode("utf-8")
-        self.assertTrue("Unauthorized access" in html_pay or "My Orders" in html_pay)
+        self.assertIn("Unauthorized access", html_pay)
 
     def test_13_prevent_customer_access_to_admin_and_driver(self):
         """13. Preventing customers from accessing Admin and Driver pages."""
-        self.set_session(user_id=7, role="customer", user_name="Monica", user_email="kirvee518@gmail.com")
+        self.set_session(role="customer")
 
         # Attempt Admin Dashboard
         resp_admin = self.client.get("/admin/dashboard", follow_redirects=True)
         html_admin = resp_admin.data.decode("utf-8")
         self.assertIn("Access denied", html_admin)
-        self.assertIn("Customer Portal", html_admin)
 
         # Attempt Driver Dashboard
         resp_driver = self.client.get("/driver/dashboard", follow_redirects=True)

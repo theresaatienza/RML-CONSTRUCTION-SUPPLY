@@ -28,6 +28,7 @@ from app.utils import (
     check_login_rate_limit,
     record_login_failure,
     reset_login_failures,
+    now_manila,
     validate_email_format,
     validate_password_strength,
     validate_ph_phone,
@@ -111,6 +112,16 @@ def home():
         ORDER BY c.id ASC
         """
     ).fetchall()
+    category_ids = {
+        str(row["name"]).strip().casefold(): row["id"]
+        for row in conn.execute("SELECT id, name FROM categories").fetchall()
+    }
+
+    def _category_href(name, collection):
+        category_id = category_ids.get(name.casefold())
+        if category_id is not None:
+            return url_for("main.customer_catalog", category=category_id)
+        return url_for("main.customer_catalog", collection=collection)
 
     # Resolve live product imagery from the database for the 10 Spotlight categories
     def _pick_product_image(where_clause, params=(), fallback="/static/images/products/cement-fortune.jpg"):
@@ -123,18 +134,18 @@ def home():
     spotlight_categories = [
         {
             "name": "Cement",
-            "image_url": _pick_product_image("name = 'Cement' OR category_id = 1", fallback="/static/images/products/cement-fortune.jpg"),
-            "href": url_for("main.customer_catalog", category=1),
+            "image_url": _pick_product_image("name = 'Cement' OR category_id = ?", (category_ids.get("cement & aggregates", -1),), fallback="/static/images/products/cement-fortune.jpg"),
+            "href": _category_href("Cement & Aggregates", "materials"),
         },
         {
             "name": "Steel Products",
-            "image_url": _pick_product_image("name IN ('Deformed Steel Rebar', 'Bakal') OR category_id = 3", fallback="/static/images/products/bakal.jpg"),
-            "href": url_for("main.customer_catalog", category=3),
+            "image_url": _pick_product_image("name IN ('Deformed Steel Rebar', 'Bakal') OR category_id = ?", (category_ids.get("steel & rebar", -1),), fallback="/static/images/products/bakal.jpg"),
+            "href": _category_href("Steel & Rebar", "materials"),
         },
         {
             "name": "Lumber and Plywood",
-            "image_url": _pick_product_image("name = 'Marine Plywood' OR category_id = 4", fallback="/static/images/products/marine-plywood.jpg"),
-            "href": url_for("main.customer_catalog", category=4),
+            "image_url": _pick_product_image("name = 'Marine Plywood' OR category_id = ?", (category_ids.get("boards & lumber", -1),), fallback="/static/images/products/marine-plywood.jpg"),
+            "href": _category_href("Boards & Lumber", "materials"),
         },
         {
             "name": "Roofing Materials",
@@ -143,18 +154,18 @@ def home():
         },
         {
             "name": "Plumbing Supplies",
-            "image_url": _pick_product_image("name LIKE 'Neltex pvc pipe%' OR category_id = 15", fallback="/static/images/products/neltex-pvc-pipe-orange.jpg"),
-            "href": url_for("main.customer_catalog", category=15),
+            "image_url": _pick_product_image("name LIKE 'Neltex pvc pipe%' OR category_id = ?", (category_ids.get("plumbing & fittings", -1),), fallback="/static/images/products/neltex-pvc-pipe-orange.jpg"),
+            "href": _category_href("Plumbing & Fittings", "tools"),
         },
         {
             "name": "Electrical Supplies",
-            "image_url": _pick_product_image("name = 'Opple LED Bulb' OR category_id = 14", fallback="/static/images/products/opple-led-bulb.jpg"),
+            "image_url": _pick_product_image("name = 'Opple LED Bulb' OR category_id = ?", (category_ids.get("lighting & fixtures", -1),), fallback="/static/images/products/opple-led-bulb.jpg"),
             "href": url_for("main.customer_catalog", collection="electrical"),
         },
         {
             "name": "Paint and Finishing",
-            "image_url": _pick_product_image("name = 'CENTRO Varnish' OR category_id = 11", fallback="/static/images/products/centro-varnish.jpg"),
-            "href": url_for("main.customer_catalog", category=11),
+            "image_url": _pick_product_image("name = 'CENTRO Varnish' OR category_id = ?", (category_ids.get("paints & thinners", -1),), fallback="/static/images/products/centro-varnish.jpg"),
+            "href": _category_href("Paints & Thinners", "materials"),
         },
         {
             "name": "Construction Tools",
@@ -181,6 +192,13 @@ def home():
         popular_products=popular_products,
         categories=categories,
         spotlight_categories=spotlight_categories,
+        category_ids={
+            "cement": category_ids.get("cement & aggregates"),
+            "steel": category_ids.get("steel & rebar"),
+            "lumber": category_ids.get("boards & lumber"),
+            "plumbing": category_ids.get("plumbing & fittings"),
+            "paint": category_ids.get("paints & thinners"),
+        },
     )
 
 
@@ -706,7 +724,7 @@ def forgot_password():
         user = conn.execute("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'customer'", (email,)).fetchone()
         if user:
             token = secrets.token_urlsafe(32)
-            expires_at = (datetime.now() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+            expires_at = (now_manila() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
             conn.execute(
                 "UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?",
                 (token, expires_at, user["id"]),
@@ -714,8 +732,10 @@ def forgot_password():
             conn.commit()
             conn.close()
 
-            reset_url = url_for("main.reset_password", token=token, _external=True)
-            flash(f"Password reset link generated for {email}! (Local link: {reset_url})", "info")
+            if current_app.debug or current_app.config.get("TESTING"):
+                reset_url = url_for("main.reset_password", token=token, _external=True)
+                current_app.logger.debug("Password reset URL generated for %s: %s", email, reset_url)
+            flash("If an account exists with that email address, password reset instructions have been generated.", "info")
             return redirect(url_for("main.login"))
         else:
             conn.close()
@@ -728,7 +748,7 @@ def forgot_password():
 @main_bp.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password(token):
     conn = get_db()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = now_manila().strftime("%Y-%m-%d %H:%M:%S")
     user = conn.execute(
         "SELECT * FROM users WHERE reset_token = ? AND reset_token_expires_at > ?",
         (token, now_str),
@@ -757,7 +777,7 @@ def reset_password(token):
             return render_template("auth/reset_password.html", token=token, user_email=email_val)
 
         conn.execute(
-            "UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires_at = NULL WHERE id = ?",
+            "UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires_at = NULL, failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
             (generate_password_hash(password), user["id"]),
         )
         conn.commit()
@@ -1263,18 +1283,46 @@ def api_face_login():
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Invalid face descriptor format."}), 400
 
+    # Session-level rate limit for unhinted biometric scans to block brute-force probing
+    now_dt = now_manila()
+    sess_lock_raw = session.get("face_locked_until")
+    if sess_lock_raw and not email_hint:
+        try:
+            sess_lock_dt = datetime.strptime(str(sess_lock_raw)[:19], "%Y-%m-%d %H:%M:%S")
+            if sess_lock_dt > now_dt:
+                rem_sec = max(1, int((sess_lock_dt - now_dt).total_seconds()))
+                rem_min = max(1, math.ceil(rem_sec / 60.0))
+                return jsonify({
+                    "ok": False,
+                    "error": f"Too many failed biometric attempts. Please try again in {rem_min} minute(s) or sign in with your password.",
+                }), 429
+            session.pop("face_locked_until", None)
+            session.pop("face_failed_attempts", None)
+        except ValueError:
+            session.pop("face_locked_until", None)
+
     conn = get_db()
+    hinted_user = None
     if email_hint:
-        candidates = conn.execute(
-            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL AND TRIM(face_descriptor) != '' AND LOWER(email) = ?",
+        hinted_user = conn.execute(
+            "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND LOWER(email) = ?",
             (email_hint,),
-        ).fetchall()
-        if not candidates:
+        ).fetchone()
+        if hinted_user:
+            is_locked, rem_min = check_login_rate_limit(conn, hinted_user)
+            if is_locked:
+                conn.close()
+                return jsonify({
+                    "ok": False,
+                    "error": f"Account temporarily locked due to too many failed attempts. Please try again in {rem_min} minute(s).",
+                }), 429
+        if not hinted_user or not hinted_user["face_descriptor"] or not str(hinted_user["face_descriptor"]).strip():
             conn.close()
             return jsonify({
                 "ok": False,
                 "error": "No enrolled Face ID found for this email address. Please enroll Face ID in Customer Verification first.",
             }), 401
+        candidates = [hinted_user]
     else:
         candidates = conn.execute(
             "SELECT * FROM users WHERE role = 'customer' AND is_active = 1 AND face_descriptor IS NOT NULL AND TRIM(face_descriptor) != ''"
@@ -1302,6 +1350,16 @@ def api_face_login():
             continue
 
     if best_user and best_dist <= 0.52:
+        is_locked, rem_min = check_login_rate_limit(conn, best_user)
+        if is_locked:
+            conn.close()
+            return jsonify({
+                "ok": False,
+                "error": f"Account temporarily locked due to too many failed attempts. Please try again in {rem_min} minute(s).",
+            }), 429
+        reset_login_failures(conn, best_user["id"])
+        session.pop("face_failed_attempts", None)
+        session.pop("face_locked_until", None)
         session["user_id"] = best_user["id"]
         session["role"] = best_user["role"]
         session["user_role"] = best_user["role"]
@@ -1314,6 +1372,16 @@ def api_face_login():
             "distance": round(best_dist, 4),
             "redirect": url_for("main.customer_catalog"),
         })
+
+    if hinted_user:
+        record_login_failure(conn, hinted_user["id"])
+    else:
+        fails = int(session.get("face_failed_attempts", 0) or 0) + 1
+        if fails >= 5:
+            session["face_locked_until"] = (now_manila() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+            session["face_failed_attempts"] = 0
+        else:
+            session["face_failed_attempts"] = fails
 
     conn.close()
     return jsonify({

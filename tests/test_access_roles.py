@@ -1,12 +1,53 @@
 import os
+import shutil
 import sys
-import sqlite3
+import tempfile
+import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
+import config as config_module
+import app.models.database as db_module
 from app import app
-from app.models import get_db
+from app.models import get_db, init_db
+
+
+class AccessRolesTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._orig_db_url = os.environ.get("DATABASE_URL", "")
+        cls._orig_cfg_url = config_module.Config.DATABASE_URL
+        cls._orig_db_path = db_module.DB_PATH
+        cls._orig_cfg_path = config_module.Config.DATABASE_PATH
+
+        cls._tmpdir = tempfile.mkdtemp(prefix="rml_access_roles_test_")
+        cls._tmp_db = os.path.join(cls._tmpdir, "test_rml.db")
+        os.environ["DATABASE_URL"] = ""
+        config_module.Config.DATABASE_URL = ""
+        config_module.Config.DATABASE_PATH = cls._tmp_db
+        db_module.DB_PATH = cls._tmp_db
+        db_module._PG_POOL = None
+        init_db(seed_demo=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ["DATABASE_URL"] = cls._orig_db_url
+        config_module.Config.DATABASE_URL = cls._orig_cfg_url
+        config_module.Config.DATABASE_PATH = cls._orig_cfg_path
+        db_module.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def test_access_roles_suite(self):
+        app.config["TESTING"] = True
+        app.config["WTF_CSRF_ENABLED"] = False
+        run_tests()
+
 
 def run_tests():
+    app.config["TESTING"] = True
+    app.config["WTF_CSRF_ENABLED"] = False
     client = app.test_client()
 
     # Reset any leftover test logs
@@ -69,9 +110,9 @@ def run_tests():
     html_drv = res_driver_filter.data.decode("utf-8")
     assert "Juan Dela Cruz" in html_drv
 
-    res_search = client.get("/admin/access?search=Monica")
+    res_search = client.get("/admin/access?search=Santos")
     assert res_search.status_code == 200
-    assert "Monica" in res_search.data.decode("utf-8")
+    assert "Santos" in res_search.data.decode("utf-8")
     print("PASS: Query parameters, tabs, and filters work correctly.")
 
     print("\n--- Test 3: Self-lockout & Self-demotion Protection ---")
@@ -162,7 +203,7 @@ def run_tests():
         "phone": "09170009999",
         "role": "driver",
         "staff_id": "RML-DRV-999",
-        "password": "testpassword123"
+        "password": "TestPassword123!"
     }, follow_redirects=True)
     assert res_add.status_code == 200
 
@@ -196,4 +237,4 @@ def run_tests():
     print("\nALL ACCESS & ROLES TESTS PASSED SUCCESSFULLY!")
 
 if __name__ == "__main__":
-    run_tests()
+    unittest.main()

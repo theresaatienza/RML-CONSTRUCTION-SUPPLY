@@ -151,7 +151,7 @@
       {% if delivery and delivery.truck_code %}
         <div class="col-12 border-top pt-2 mt-2">
           <span class="smaller text-muted text-uppercase fw-bold">Reserved Logistics:</span>
-          <span class="small fw-semibold text-dark">{{ delivery.truck_code }} ({{ delivery.plate_number }})</span>
+          <span class="small fw-semibold text-dark">{{ delivery.truck_code }}</span>
           {% if delivery.driver_name %}&middot; <span class="small text-muted">Driver:</span> <span class="small fw-semibold text-dark">{{ delivery.driver_name }}</span>{% endif %}
         </div>
       {% endif %}
@@ -307,11 +307,11 @@
               {% if delivery.delivery_code %}
                 <div class="small mb-2"><span class="text-muted">Delivery reference:</span> <strong>{{ delivery.delivery_code }}</strong></div>
               {% endif %}
-              {% if delivery.truck_code or delivery.plate_number %}
-                <div class="small mb-2"><span class="text-muted">Assigned truck:</span> <strong>{{ delivery.truck_code or '' }}{% if delivery.truck_code and delivery.plate_number %} &middot; {% endif %}{{ delivery.plate_number or '' }}</strong></div>
+              {% if delivery.truck_code %}
+                <div class="small mb-2"><span class="text-muted">Assigned vehicle:</span> <strong>{{ delivery.truck_code }}</strong></div>
               {% endif %}
               {% if delivery.driver_name %}
-                <div class="small mb-2"><span class="text-muted">Assigned driver:</span> <strong>{{ delivery.driver_name }}</strong>{% if delivery.driver_phone %} &middot; {{ delivery.driver_phone }}{% endif %}</div>
+                <div class="small mb-2"><span class="text-muted">Assigned driver:</span> <strong>{{ delivery.driver_name }}</strong></div>
               {% endif %}
               {% if delivery.last_gps_update %}
                 <div class="smaller text-muted">Last GPS update: {{ delivery.last_gps_update }}</div>
@@ -393,7 +393,8 @@
   </div>
 </div>
 
-{% if delivery and delivery.current_lat is not none and delivery.current_lng is not none %}
+{% set is_live_dispatch = order.order_status in ('out_for_delivery', 'in_transit') or (delivery and delivery.delivery_status in ('loading', 'en_route')) %}
+{% if is_live_dispatch and delivery and delivery.current_lat is not none and delivery.current_lng is not none %}
 <div class="customer-portal-card p-4 mb-4">
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 pb-2 border-bottom">
     <div>
@@ -459,8 +460,9 @@
 {% block scripts %}
 <script>
   document.addEventListener("DOMContentLoaded", function () {
-    const lat = {{ delivery.current_lat if delivery and delivery.current_lat is not none else 'null' }};
-    const lng = {{ delivery.current_lng if delivery and delivery.current_lng is not none else 'null' }};
+    {% set is_live_dispatch = order.order_status in ('out_for_delivery', 'in_transit') or (delivery and delivery.delivery_status in ('loading', 'en_route')) %}
+    const lat = {{ delivery.current_lat if is_live_dispatch and delivery and delivery.current_lat is not none else 'null' }};
+    const lng = {{ delivery.current_lng if is_live_dispatch and delivery and delivery.current_lng is not none else 'null' }};
     if (lat === null || lng === null) return;
     initTrackingMap("trackingMap", {{ order.id }}, lat, lng);
   });

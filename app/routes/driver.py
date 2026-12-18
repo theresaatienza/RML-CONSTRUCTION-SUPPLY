@@ -19,9 +19,20 @@ from app.services.scheduling_service import validate_status_transition
 from app.utils import clean_order_code, login_required
 
 
+ACTIVE_CUSTOMER_DISPATCH_DELIV_STATUSES = ("loading", "en_route")
+ACTIVE_CUSTOMER_DISPATCH_ORDER_STATUSES = ("out_for_delivery", "in_transit")
+
+
+def _is_customer_live_gps_visible(delivery_status, order_status=None):
+    """Return True only when a customer's order is actively dispatched and live vehicle tracking applies."""
+    d_st = (delivery_status or "").strip().lower()
+    o_st = (order_status or "").strip().lower()
+    return d_st in ACTIVE_CUSTOMER_DISPATCH_DELIV_STATUSES or o_st in ACTIVE_CUSTOMER_DISPATCH_ORDER_STATUSES
+
+
 @main_bp.route("/api/gps/update", methods=["POST"])
 @main_bp.route("/api/gps/update/<int:delivery_id>", methods=["POST"])
-@login_required()
+@login_required(("driver", "admin"))
 def api_gps_update(delivery_id=None):
     """Receive driver GPS coordinates and update active delivery location."""
     data = request.get_json(silent=True) or request.form or {}
@@ -97,14 +108,15 @@ def api_gps_update(delivery_id=None):
     )
 
     # Insert historical breadcrumb in delivery_locations
-    driver_id = deliv["driver_id"] or current_user_id or 1
-    conn.execute(
-        """
-        INSERT INTO delivery_locations (delivery_id, driver_id, latitude, longitude, accuracy, recorded_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (del_id, driver_id, lat_f, lng_f, acc_f, now_str),
-    )
+    driver_id = deliv["driver_id"] or current_user_id
+    if driver_id:
+        conn.execute(
+            """
+            INSERT INTO delivery_locations (delivery_id, driver_id, latitude, longitude, accuracy, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (del_id, driver_id, lat_f, lng_f, acc_f, now_str),
+        )
     conn.commit()
     conn.close()
 
@@ -120,7 +132,7 @@ def api_gps_update(delivery_id=None):
 
 
 @main_bp.route("/api/gps/stop-tracking/<int:delivery_id>", methods=["POST"])
-@login_required()
+@login_required(("driver", "admin"))
 def api_gps_stop_tracking(delivery_id):
     """Stop live GPS tracking session for a delivery."""
     conn = get_db()
@@ -140,9 +152,9 @@ def api_gps_stop_tracking(delivery_id):
 
 
 @main_bp.route("/api/gps/track/<int:delivery_id>")
-@login_required()
+@login_required(("customer", "driver", "admin", "staff"))
 def api_gps_track(delivery_id):
-    """Detailed live tracking payload for a delivery including route, metrics, and breadcrumbs."""
+    """Role-filtered live tracking payload for a delivery."""
     conn = get_db()
     row = conn.execute(
         """
@@ -165,29 +177,61 @@ def api_gps_track(delivery_id):
         conn.close()
         return jsonify({"ok": False, "error": "Delivery not found"}), 404
 
-    # Security check: Customer can only view their own order; Driver can only view assigned; Admin/Staff can view all
+    # Strict explicit RBAC & ownership enforcement
     role = session.get("role")
     user_id = session.get("user_id")
-    if role == "customer" and row["customer_id"] != user_id:
-        conn.close()
-        return jsonify({"ok": False, "error": "Unauthorized"}), 403
-    if role == "driver" and row["driver_id"] != user_id:
+    if role == "customer":
+        if row["customer_id"] != user_id:
+            conn.close()
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    elif role == "driver":
+        if row["driver_id"] != user_id:
+            conn.close()
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    elif role not in ("admin", "staff"):
         conn.close()
         return jsonify({"ok": False, "error": "Unauthorized"}), 403
 
-    # Resolve destination coordinates if not stored
+    # Resolve destination coordinates in-memory (no DB mutation on GET)
     dest_lat = row["dest_lat"]
     dest_lng = row["dest_lng"]
     if not dest_lat or not dest_lng:
         dest_lat, dest_lng = resolve_delivery_coords(row["delivery_address"])
-        conn.execute("UPDATE deliveries SET dest_lat = ?, dest_lng = ? WHERE id = ?", (dest_lat, dest_lng, delivery_id))
-        conn.execute("UPDATE orders SET dest_lat = ?, dest_lng = ? WHERE id = ?", (dest_lat, dest_lng, row["order_id"]))
-        conn.commit()
 
-    cur_lat = row["current_lat"] or RML_DEPOT_LAT
-    cur_lng = row["current_lng"] or RML_DEPOT_LNG
+    cur_lat = row["current_lat"] if row["current_lat"] is not None else RML_DEPOT_LAT
+    cur_lng = row["current_lng"] if row["current_lng"] is not None else RML_DEPOT_LNG
+    stale = is_gps_stale(row["last_gps_update"], row["delivery_status"])
 
-    # Fetch recent breadcrumbs from delivery_locations
+    if role == "customer":
+        conn.close()
+        live_visible = _is_customer_live_gps_visible(row["delivery_status"], row["order_status"])
+        return jsonify({
+            "ok": True,
+            "delivery": {
+                "id": row["id"],
+                "delivery_code": row["delivery_code"],
+                "delivery_status": row["delivery_status"],
+                "tracking_active": bool(row["tracking_active"]) if live_visible else False,
+                "current_lat": cur_lat if live_visible else None,
+                "current_lng": cur_lng if live_visible else None,
+                "last_gps_update": row["last_gps_update"] if live_visible else None,
+                "is_stale": stale if live_visible else False,
+                "dest_lat": dest_lat if live_visible else None,
+                "dest_lng": dest_lng if live_visible else None,
+                "depot_lat": RML_DEPOT_LAT,
+                "depot_lng": RML_DEPOT_LNG,
+                "depot_name": RML_DEPOT_NAME,
+                "driver_name": row["driver_name"] or None,
+                "truck_code": row["truck_code"] or None,
+                "order_id": row["order_id"],
+                "order_code": clean_order_code(row["order_code"]),
+                "order_status": row["order_status"],
+                "assigned_date": row["assigned_date"],
+                "assigned_time_slot": row["assigned_time_slot"],
+            },
+        })
+
+    # Fetch recent breadcrumbs from delivery_locations for assigned driver / admin
     breadcrumbs_rows = conn.execute(
         """
         SELECT latitude, longitude, accuracy, recorded_at
@@ -205,44 +249,48 @@ def api_gps_track(delivery_id):
         for b in reversed(breadcrumbs_rows)
     ]
 
-    stale = is_gps_stale(row["last_gps_update"], row["delivery_status"])
+    delivery_payload = {
+        "id": row["id"],
+        "delivery_code": row["delivery_code"],
+        "delivery_status": row["delivery_status"],
+        "tracking_active": bool(row["tracking_active"]),
+        "current_lat": cur_lat,
+        "current_lng": cur_lng,
+        "last_gps_update": row["last_gps_update"],
+        "is_stale": stale,
+        "dest_lat": dest_lat,
+        "dest_lng": dest_lng,
+        "depot_lat": RML_DEPOT_LAT,
+        "depot_lng": RML_DEPOT_LNG,
+        "depot_name": RML_DEPOT_NAME,
+        "depot_address": RML_DEPOT_ADDRESS,
+        "driver_name": row["driver_name"] or None,
+        "truck_code": row["truck_code"] or None,
+        "plate_number": row["plate_number"] or None,
+        "order_id": row["order_id"],
+        "order_code": clean_order_code(row["order_code"]),
+        "order_status": row["order_status"],
+        "recipient_name": row["recipient_name"],
+        "delivery_address": row["delivery_address"],
+        "assigned_date": row["assigned_date"],
+        "assigned_time_slot": row["assigned_time_slot"],
+    }
+    if role == "driver":
+        is_completed_or_cancelled = row["delivery_status"] in ("delivered", "cancelled")
+        delivery_payload["recipient_phone"] = "" if is_completed_or_cancelled else (row["recipient_phone"] or "")
+    else:
+        delivery_payload["driver_phone"] = row["driver_phone"] or None
+        delivery_payload["recipient_phone"] = row["recipient_phone"] or ""
 
     return jsonify({
         "ok": True,
-        "delivery": {
-            "id": row["id"],
-            "delivery_code": row["delivery_code"],
-            "delivery_status": row["delivery_status"],
-            "tracking_active": bool(row["tracking_active"]),
-            "current_lat": cur_lat,
-            "current_lng": cur_lng,
-            "last_gps_update": row["last_gps_update"],
-            "is_stale": stale,
-            "dest_lat": dest_lat,
-            "dest_lng": dest_lng,
-            "depot_lat": RML_DEPOT_LAT,
-            "depot_lng": RML_DEPOT_LNG,
-            "depot_name": RML_DEPOT_NAME,
-            "depot_address": RML_DEPOT_ADDRESS,
-            "driver_name": row["driver_name"] or "Unassigned Driver",
-            "driver_phone": row["driver_phone"] or "0917 555 0140",
-            "truck_code": row["truck_code"] or "RML-07",
-            "plate_number": row["plate_number"] or "DAE 4402",
-            "order_id": row["order_id"],
-            "order_code": clean_order_code(row["order_code"]),
-            "order_status": row["order_status"],
-            "recipient_name": row["recipient_name"],
-            "recipient_phone": row["recipient_phone"] or "",
-            "delivery_address": row["delivery_address"],
-            "assigned_date": row["assigned_date"],
-            "assigned_time_slot": row["assigned_time_slot"],
-        },
+        "delivery": delivery_payload,
         "breadcrumbs": breadcrumbs,
     })
 
 
 @main_bp.route("/api/gps/location/<int:order_id>")
-@login_required()
+@login_required(("customer", "driver", "admin", "staff"))
 def api_gps_order_location(order_id):
     """Customer & driver polling endpoint for an order's delivery location."""
     conn = get_db()
@@ -250,9 +298,9 @@ def api_gps_order_location(order_id):
         """
         SELECT d.id, d.delivery_code, d.delivery_status, d.current_lat, d.current_lng, d.last_gps_update,
                d.dest_lat, d.dest_lng, d.tracking_active, d.driver_id,
-               u.name AS driver_name, u.phone AS driver_phone,
+               u.name AS driver_name,
                t.truck_code, t.plate_number,
-               o.id AS order_id, o.order_code, o.delivery_address, o.customer_id
+               o.id AS order_id, o.order_code, o.order_status, o.delivery_address, o.customer_id
         FROM deliveries d
         JOIN orders o ON d.order_id = o.id
         LEFT JOIN users u ON d.driver_id = u.id
@@ -261,25 +309,46 @@ def api_gps_order_location(order_id):
         """,
         (order_id,),
     ).fetchone()
-
-    if not row:
-        conn.close()
-        return jsonify({"ok": False, "error": "No delivery registered for this order"}), 404
-
-    # Security check: Customer can only view their own order; Driver can only view assigned delivery
-    if session.get("role") == "customer" and row["customer_id"] != session.get("user_id"):
-        conn.close()
-        return jsonify({"ok": False, "error": "Unauthorized"}), 403
-    if session.get("role") == "driver" and row["driver_id"] != session.get("user_id"):
-        conn.close()
-        return jsonify({"ok": False, "error": "Unauthorized"}), 403
-
-    dest_lat = row["dest_lat"]
-    dest_lng = row["dest_lng"]
-
     conn.close()
 
+    if not row:
+        return jsonify({"ok": False, "error": "No delivery registered for this order"}), 404
+
+    role = session.get("role")
+    user_id = session.get("user_id")
+    if role == "customer":
+        if row["customer_id"] != user_id:
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    elif role == "driver":
+        if row["driver_id"] != user_id:
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+    elif role not in ("admin", "staff"):
+        return jsonify({"ok": False, "error": "Unauthorized"}), 403
+
     stale = is_gps_stale(row["last_gps_update"], row["delivery_status"])
+
+    if role == "customer":
+        live_visible = _is_customer_live_gps_visible(row["delivery_status"], row["order_status"])
+        lat_val = row["current_lat"] if live_visible else None
+        lng_val = row["current_lng"] if live_visible else None
+        return jsonify({
+            "ok": True,
+            "delivery_id": row["id"],
+            "delivery_code": row["delivery_code"],
+            "delivery_status": row["delivery_status"],
+            "lat": lat_val,
+            "lng": lng_val,
+            "has_gps_location": bool(live_visible and lat_val is not None and lng_val is not None),
+            "last_gps_update": row["last_gps_update"] if live_visible else None,
+            "is_stale": stale if live_visible else False,
+            "tracking_active": bool(row["tracking_active"]) if live_visible else False,
+            "depot_lat": RML_DEPOT_LAT,
+            "depot_lng": RML_DEPOT_LNG,
+            "dest_lat": row["dest_lat"] if live_visible else None,
+            "dest_lng": row["dest_lng"] if live_visible else None,
+            "driver_name": row["driver_name"],
+            "truck_code": row["truck_code"],
+        })
 
     return jsonify({
         "ok": True,
@@ -294,8 +363,8 @@ def api_gps_order_location(order_id):
         "tracking_active": bool(row["tracking_active"]),
         "depot_lat": RML_DEPOT_LAT,
         "depot_lng": RML_DEPOT_LNG,
-        "dest_lat": dest_lat,
-        "dest_lng": dest_lng,
+        "dest_lat": row["dest_lat"],
+        "dest_lng": row["dest_lng"],
         "driver_name": row["driver_name"],
         "truck_code": row["truck_code"],
         "plate_number": row["plate_number"],
@@ -303,14 +372,15 @@ def api_gps_order_location(order_id):
 
 
 @main_bp.route("/api/gps/delivery/<int:delivery_id>")
-@login_required()
+@login_required(("customer", "driver", "admin", "staff"))
 def api_gps_get(delivery_id):
     conn = get_db()
     row = conn.execute(
         """
         SELECT d.id, d.delivery_code, d.delivery_status, d.current_lat, d.current_lng, d.last_gps_update,
                d.dest_lat, d.dest_lng, d.tracking_active, d.driver_id,
-               u.name AS driver_name, t.truck_code, t.plate_number, o.order_code, o.delivery_address, o.customer_id
+               u.name AS driver_name, t.truck_code, t.plate_number,
+               o.order_code, o.order_status, o.delivery_address, o.customer_id
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
@@ -324,29 +394,83 @@ def api_gps_get(delivery_id):
         return jsonify({"ok": False, "error": "Not found"}), 404
     role = session.get("role")
     uid = session.get("user_id")
-    if role == "customer" and row["customer_id"] != uid:
+    if role == "customer":
+        if row["customer_id"] != uid:
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+        live_visible = _is_customer_live_gps_visible(row["delivery_status"], row["order_status"])
+        return jsonify({
+            "id": row["id"],
+            "delivery_code": row["delivery_code"],
+            "delivery_status": row["delivery_status"],
+            "current_lat": row["current_lat"] if live_visible else None,
+            "current_lng": row["current_lng"] if live_visible else None,
+            "last_gps_update": row["last_gps_update"] if live_visible else None,
+            "dest_lat": row["dest_lat"] if live_visible else None,
+            "dest_lng": row["dest_lng"] if live_visible else None,
+            "tracking_active": bool(row["tracking_active"]) if live_visible else False,
+            "driver_name": row["driver_name"],
+            "truck_code": row["truck_code"],
+            "order_code": clean_order_code(row["order_code"]),
+        })
+    elif role == "driver":
+        if row["driver_id"] != uid:
+            return jsonify({"ok": False, "error": "Unauthorized"}), 403
+        return jsonify({
+            "id": row["id"],
+            "delivery_code": row["delivery_code"],
+            "delivery_status": row["delivery_status"],
+            "current_lat": row["current_lat"],
+            "current_lng": row["current_lng"],
+            "last_gps_update": row["last_gps_update"],
+            "dest_lat": row["dest_lat"],
+            "dest_lng": row["dest_lng"],
+            "tracking_active": bool(row["tracking_active"]),
+            "driver_name": row["driver_name"],
+            "truck_code": row["truck_code"],
+            "plate_number": row["plate_number"],
+            "order_code": clean_order_code(row["order_code"]),
+            "delivery_address": row["delivery_address"],
+        })
+    elif role not in ("admin", "staff"):
         return jsonify({"ok": False, "error": "Unauthorized"}), 403
-    if role == "driver" and row["driver_id"] != uid:
-        return jsonify({"ok": False, "error": "Unauthorized"}), 403
-    return jsonify(dict(row))
+
+    return jsonify({
+        "id": row["id"],
+        "delivery_code": row["delivery_code"],
+        "delivery_status": row["delivery_status"],
+        "current_lat": row["current_lat"],
+        "current_lng": row["current_lng"],
+        "last_gps_update": row["last_gps_update"],
+        "dest_lat": row["dest_lat"],
+        "dest_lng": row["dest_lng"],
+        "tracking_active": bool(row["tracking_active"]),
+        "driver_id": row["driver_id"],
+        "driver_name": row["driver_name"],
+        "truck_code": row["truck_code"],
+        "plate_number": row["plate_number"],
+        "order_code": clean_order_code(row["order_code"]),
+        "delivery_address": row["delivery_address"],
+    })
 
 
 @main_bp.route("/api/gps/fleet")
 @login_required("admin")
 def api_gps_fleet():
-    """Admin endpoint to get live locations of all deliveries across the fleet."""
+    """Admin endpoint to get live locations of active deliveries across the fleet without exposing personal driver phones."""
     conn = get_db()
     rows = conn.execute(
         """
         SELECT d.id, d.delivery_code, d.delivery_status, d.current_lat, d.current_lng, d.last_gps_update,
                d.dest_lat, d.dest_lng, d.tracking_active,
-               u.name AS driver_name, u.phone AS driver_phone,
+               u.name AS driver_name,
                t.truck_code, t.plate_number,
                o.id AS order_id, o.order_code, o.recipient_name, o.delivery_address
         FROM deliveries d
         LEFT JOIN users u ON d.driver_id = u.id
         LEFT JOIN trucks t ON d.truck_id = t.id
         LEFT JOIN orders o ON d.order_id = o.id
+        WHERE d.delivery_status != 'cancelled'
+          AND COALESCE(o.order_status, '') NOT IN ('cancelled', 'rejected')
         ORDER BY
             CASE
                 WHEN d.delivery_status = 'en_route' THEN 1
@@ -363,42 +487,63 @@ def api_gps_fleet():
 
     result = []
     for r in rows:
-        d = dict(r)
-        d["order_code"] = clean_order_code(d.get("order_code"))
-        d["is_stale"] = is_gps_stale(d.get("last_gps_update"), d.get("delivery_status"))
-        d["depot_lat"] = RML_DEPOT_LAT
-        d["depot_lng"] = RML_DEPOT_LNG
-        if not d.get("dest_lat") or not d.get("dest_lng"):
-            clat, clng = resolve_delivery_coords(d.get("delivery_address"))
-            d["dest_lat"] = clat
-            d["dest_lng"] = clng
-        result.append(d)
+        dest_lat = r["dest_lat"]
+        dest_lng = r["dest_lng"]
+        if not dest_lat or not dest_lng:
+            dest_lat, dest_lng = resolve_delivery_coords(r["delivery_address"])
+        result.append({
+            "id": r["id"],
+            "delivery_code": r["delivery_code"],
+            "delivery_status": r["delivery_status"],
+            "current_lat": r["current_lat"],
+            "current_lng": r["current_lng"],
+            "last_gps_update": r["last_gps_update"],
+            "dest_lat": dest_lat,
+            "dest_lng": dest_lng,
+            "tracking_active": bool(r["tracking_active"]),
+            "driver_name": r["driver_name"],
+            "truck_code": r["truck_code"],
+            "plate_number": r["plate_number"],
+            "order_id": r["order_id"],
+            "order_code": clean_order_code(r["order_code"]),
+            "recipient_name": r["recipient_name"],
+            "is_stale": is_gps_stale(r["last_gps_update"], r["delivery_status"]),
+            "depot_lat": RML_DEPOT_LAT,
+            "depot_lng": RML_DEPOT_LNG,
+        })
 
     return jsonify(result)
 
 
 @main_bp.route("/api/gps/route-osrm", methods=["GET", "POST"])
-@login_required()
+@login_required(("customer", "driver", "admin", "staff"))
 def api_gps_route_osrm():
-    """Calculate driving route and road geometry between two points using OSRM."""
+    """Calculate driving route and road geometry between two points within service bounds using OSRM."""
     args = request.get_json(silent=True) or request.args or request.form or {}
+    if args.get("dest_lat") is None or args.get("dest_lng") is None:
+        return jsonify({"ok": False, "error": "Destination coordinates are required"}), 400
     try:
         start_lat = float(args.get("start_lat", RML_DEPOT_LAT))
         start_lng = float(args.get("start_lng", RML_DEPOT_LNG))
-        dest_lat = float(args.get("dest_lat", 13.9535))
-        dest_lng = float(args.get("dest_lng", 121.1550))
+        dest_lat = float(args.get("dest_lat"))
+        dest_lng = float(args.get("dest_lng"))
     except (ValueError, TypeError):
         return jsonify({"ok": False, "error": "Invalid start or destination coordinates"}), 400
+
+    if not all(math.isfinite(v) for v in (start_lat, start_lng, dest_lat, dest_lng)):
+        return jsonify({"ok": False, "error": "Coordinates must be finite numbers"}), 400
+    if not (4.0 <= start_lat <= 22.0 and 116.0 <= start_lng <= 127.0 and 4.0 <= dest_lat <= 22.0 and 116.0 <= dest_lng <= 127.0):
+        return jsonify({"ok": False, "error": "Coordinates outside Philippine service bounds"}), 400
 
     route_data = fetch_osrm_route(start_lat, start_lng, dest_lat, dest_lng)
     return jsonify(route_data)
 
 
 @main_bp.route("/api/gps/simulate/<int:delivery_id>", methods=["POST"])
-@login_required()
+@login_required("strict_admin")
 def api_gps_simulate(delivery_id):
     """
-    Simulate GPS vehicle advancement from current position towards delivery destination.
+    Admin-only GPS vehicle simulation step from current position towards delivery destination.
     Updates deliveries and records in delivery_locations history table.
     """
     conn = get_db()
@@ -415,11 +560,6 @@ def api_gps_simulate(delivery_id):
     if not deliv:
         conn.close()
         return jsonify({"ok": False, "error": "Delivery not found"}), 404
-
-    # Security check: driver or admin
-    if session.get("role") != "admin" and deliv["driver_id"] != session.get("user_id"):
-        conn.close()
-        return jsonify({"ok": False, "error": "Unauthorized"}), 403
 
     cur_lat = deliv["current_lat"] or RML_DEPOT_LAT
     cur_lng = deliv["current_lng"] or RML_DEPOT_LNG
@@ -474,14 +614,15 @@ def api_gps_simulate(delivery_id):
         (next_lat, next_lng, now_str, delivery_id),
     )
 
-    driver_id = deliv["driver_id"] or session.get("user_id") or 1
-    conn.execute(
-        """
-        INSERT INTO delivery_locations (delivery_id, driver_id, latitude, longitude, accuracy, recorded_at)
-        VALUES (?, ?, ?, ?, 8.5, ?)
-        """,
-        (delivery_id, driver_id, next_lat, next_lng, now_str),
-    )
+    driver_id = deliv["driver_id"] or session.get("user_id")
+    if driver_id:
+        conn.execute(
+            """
+            INSERT INTO delivery_locations (delivery_id, driver_id, latitude, longitude, accuracy, recorded_at)
+            VALUES (?, ?, ?, ?, 8.5, ?)
+            """,
+            (delivery_id, driver_id, next_lat, next_lng, now_str),
+        )
     conn.commit()
     conn.close()
 
@@ -841,12 +982,21 @@ def driver_delivery_task(delivery_id):
     ).fetchone()
     conn.close()
 
+    dest_lat = delivery["dest_lat"]
+    dest_lng = delivery["dest_lng"]
+    if not dest_lat or not dest_lng:
+        dest_lat, dest_lng = resolve_delivery_coords(delivery["delivery_address"])
+
     return render_template(
         "driver/delivery_task.html",
         delivery=delivery,
         items=items,
         payment=payment,
         is_authorized=is_authorized,
+        depot_lat=RML_DEPOT_LAT,
+        depot_lng=RML_DEPOT_LNG,
+        dest_lat=dest_lat,
+        dest_lng=dest_lng,
         today_date=datetime.now().strftime("%Y-%m-%d"),
         current_time=datetime.now().strftime("%I:%M %p"),
     )

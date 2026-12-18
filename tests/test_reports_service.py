@@ -6,6 +6,8 @@ import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
 
 from app.services.reports_service import (
     _clean_date,
@@ -194,6 +196,50 @@ class OperationalReportsServiceTests(unittest.TestCase):
         self.assertIn("Cement Mix", workbook)
         self.assertIn("&#8369;", workbook)
         self.assertIn("Realized non-cancelled orders", workbook)
+        self.assertIn('ss:Name="Payment Methods"', workbook)
+        self.assertIn('ss:Name="Delivery Analytics"', workbook)
+
+    def test_payment_method_weekly_monthly_and_delivery_analytics(self):
+        report = self.build_report()
+        pm = report["payment_method_distribution"]
+        self.assertTrue(pm["has_data"])
+        self.assertEqual(pm["qr"]["count"], 3)
+        self.assertEqual(pm["cash"]["count"], 2)
+        self.assertEqual(pm["qr"]["realized_amount"], 1000)
+        self.assertEqual(pm["cash"]["realized_amount"], 500)
+        self.assertTrue(len(report["weekly_activity"]["points"]) >= 1)
+        self.assertTrue(len(report["monthly_activity"]["points"]) >= 1)
+        self.assertEqual(sum(s["count"] for s in report["workflow_status_distribution"]), 6)
+
+        # Verify delivery analytics with deliveries & trucks tables populated
+        self.conn.executescript(
+            """
+            CREATE TABLE trucks (id INTEGER PRIMARY KEY, truck_code TEXT, vehicle_category TEXT, vehicle_name TEXT);
+            CREATE TABLE deliveries (
+                id INTEGER PRIMARY KEY, delivery_code TEXT, order_id INTEGER, driver_id INTEGER, truck_id INTEGER,
+                delivery_status TEXT, vehicle_category TEXT, authorized_at TEXT, delivered_at TEXT
+            );
+            INSERT INTO users VALUES (4, 'Driver One', 'driver');
+            INSERT INTO trucks VALUES (1, 'RML-MC-01', 'motorcycle', 'Honda TMX');
+            INSERT INTO deliveries VALUES
+                (1, 'DLV-01', 1, 4, 1, 'delivered', 'motorcycle', '2026-06-05 08:00:00', '2026-06-05 11:00:00'),
+                (2, 'DLV-02', 5, 4, 1, 'en_route', 'motorcycle', '2026-06-06 08:00:00', NULL);
+            """
+        )
+        # Ensure orders have created_at / assigned_date / authorized_at compatibility
+        self.conn.execute("ALTER TABLE orders ADD COLUMN assigned_date TEXT")
+        self.conn.execute("ALTER TABLE orders ADD COLUMN authorized_at TEXT")
+        self.conn.execute("ALTER TABLE orders ADD COLUMN vehicle_category TEXT")
+        self.conn.execute("UPDATE orders SET assigned_date = '2026-06-05' WHERE id = 1")
+        deliv_rep = self.build_report()["delivery_analytics"]
+        self.assertTrue(deliv_rep["has_data"])
+        self.assertEqual(deliv_rep["total_deliveries"], 2)
+        self.assertEqual(deliv_rep["completed_deliveries"], 1)
+        self.assertEqual(deliv_rep["in_transit_deliveries"], 1)
+        self.assertEqual(deliv_rep["completion_rate_pct"], 50.0)
+        self.assertEqual(deliv_rep["avg_completion_hours"], 3.0)
+        self.assertEqual(deliv_rep["on_time_rate_pct"], 100.0)
+        self.assertEqual(deliv_rep["carrier_breakdown"]["lalamove_count"], 0)
 
 
 if __name__ == "__main__":

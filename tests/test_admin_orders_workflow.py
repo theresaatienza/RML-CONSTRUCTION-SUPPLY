@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
 
@@ -133,9 +136,11 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
             pid = pcur.lastrowid
             self.created_product_ids.append(pid)
 
+            cust = db.execute("SELECT id, name FROM users WHERE role = 'customer' AND is_active = 1 ORDER BY id LIMIT 1").fetchone()
             drv = db.execute("SELECT id, name FROM users WHERE role = 'driver' AND is_active = 1 ORDER BY id LIMIT 1").fetchone()
             mc = db.execute("SELECT id FROM trucks WHERE vehicle_category = 'motorcycle' AND status != 'maintenance' LIMIT 1").fetchone()
             trk = db.execute("SELECT id FROM trucks WHERE vehicle_category = 'heavy_truck' AND status != 'maintenance' LIMIT 1").fetchone()
+            self.assertIsNotNone(cust)
             self.assertIsNotNone(drv)
             self.assertIsNotNone(mc)
             self.assertIsNotNone(trk)
@@ -148,10 +153,10 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
                     subtotal, delivery_fee, vat_amount, total_amount,
                     order_status, schedule_status, stock_deducted, stock_restored,
                     vehicle_category, delivery_distance_km, total_weight_kg
-                ) VALUES (?, 7, 'WF Buyer', '09171234567', 'Brgy. Mataas na Lupa, Lipa City', 3000.0, 950.0, 0.0, 3950.0,
+                ) VALUES (?, ?, 'WF Buyer', '09171234567', 'Brgy. Mataas na Lupa, Lipa City', 3000.0, 950.0, 0.0, 3950.0,
                           'pending', 'unassigned', 0, 0, 'heavy_truck', 5.0, 80.0)
                 """,
-                (f"#WF{ts}",),
+                (f"#WF{ts}", cust["id"]),
             )
             oid = ocur.lastrowid
             self.created_order_ids.append(oid)
@@ -163,7 +168,7 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
             db.close()
 
         admin = self._client(1, "admin", "Admin")
-        cust = self._client(7, "customer", "Monica")
+        customer_client = self._client(cust["id"], "customer", cust["name"])
         driver = self._client(drv["id"], "driver", drv["name"])
 
         # Step A: Order in Confirmed Orders; Confirm must BLOCK due to insufficient stock (qty 2 > stock 1)
@@ -210,6 +215,7 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
         # Double-booking test: second order on exact same slot & truck/driver is blocked
         with self.app.app_context():
             db = get_db()
+            cust2 = db.execute("SELECT id FROM users WHERE role = 'customer' AND is_active = 1 ORDER BY id LIMIT 1").fetchone()
             o2_cur = db.execute(
                 """
                 INSERT INTO orders (
@@ -217,10 +223,10 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
                     subtotal, delivery_fee, vat_amount, total_amount,
                     order_status, schedule_status, stock_deducted, stock_restored,
                     vehicle_category, total_weight_kg
-                ) VALUES (?, 7, 'WF Double Book', '09171234567', 'Lipa City', 2500.0, 950.0, 0.0, 3450.0,
+                ) VALUES (?, ?, 'WF Double Book', '09171234567', 'Lipa City', 2500.0, 950.0, 0.0, 3450.0,
                           'for_scheduling', 'unassigned', 1, 0, 'heavy_truck', 40.0)
                 """,
-                (f"#DB{ts}",),
+                (f"#DB{ts}", cust2["id"]),
             )
             oid2 = o2_cur.lastrowid
             self.created_order_ids.append(oid2)
@@ -244,8 +250,8 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
         self.assertIn("Scheduling Conflict", conflict_resp.data.decode("utf-8"))
 
         # Step C: Customer accepts schedule, submits QR -> rejected with reason -> resubmits -> Admin verifies
-        cust.post(f"/customer/order/{oid}/accept-schedule", follow_redirects=False)
-        cust.post(
+        customer_client.post(f"/customer/order/{oid}/accept-schedule", follow_redirects=False)
+        customer_client.post(
             f"/customer/payment/{oid}",
             data={"action": "confirm_payment", "method": "qr", "reference_number": "BAD-REF-111"},
             follow_redirects=True,
@@ -268,7 +274,7 @@ class TestAdminOrdersWorkflow(unittest.TestCase):
         self.assertNotIn(f"#WF{ts}", admin.get("/admin/orders?tab=payment_verification").data.decode("utf-8"))
 
         # Resubmit valid QR -> Approve in Payments workspace
-        cust.post(
+        customer_client.post(
             f"/customer/payment/{oid}",
             data={"action": "confirm_payment", "method": "qr", "reference_number": "GCASH-GOOD-999"},
             follow_redirects=True,

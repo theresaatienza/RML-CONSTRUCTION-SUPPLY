@@ -1,153 +1,92 @@
-import sys
+"""Registration password policy and password helper rendering tests."""
 import os
+import sys
+import unittest
+import uuid
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from tests._bootstrap import ensure_test_database
+ensure_test_database()
+
 from app import app
 from app.models import get_db
 
-with app.test_client() as c:
-    print("--- 1. Testing Registration HTML Elements ---")
-    res = c.get("/register")
-    assert res.status_code == 200
-    html = res.get_data(as_text=True)
 
-    # 1. No permanent checklist or gray container
-    assert "strengthBar" not in html, "ERROR: strengthBar still in HTML"
-    assert "strengthLabel" not in html, "ERROR: strengthLabel still in HTML"
-    assert 'id="ruleLength"' not in html, "ERROR: ruleLength still in HTML"
-    assert 'id="ruleUpper"' not in html, "ERROR: ruleUpper still in HTML"
-    assert 'id="ruleSpecial"' not in html, "ERROR: ruleSpecial still in HTML"
-    assert '<div class="card bg-light border p-2 mb-2 rounded-2">' not in html, "ERROR: old requirements card still in HTML"
-    print("PASS: Permanently visible checklist and gray container completely removed.")
+class TestPasswordValidation(unittest.TestCase):
+    def setUp(self):
+        app.config["TESTING"] = True
+        app.config["WTF_CSRF_ENABLED"] = False
+        self.client = app.test_client()
 
-    # 2. Contains subtle helper container
-    assert 'id="passwordHelper"' in html
-    assert "Use at least 8 characters with uppercase, lowercase, a number, and a special character." in html
-    print("PASS: Subtle passwordHelper exists with single helper sentence initially.")
+    def _registration_data(self, password, email="password-policy-test@example.com", confirm=None):
+        return {
+            "name": "Password Policy Test",
+            "email": email,
+            "phone": "09171112233",
+            "address": "Lipa City",
+            "password": password,
+            "confirm_password": password if confirm is None else confirm,
+        }
 
-    # 3. Contains show/hide toggle buttons
-    assert "togglePassword('regPassword', this)" in html
-    assert "togglePassword('regConfirmPassword', this)" in html
-    print("PASS: Show/Hide eye buttons present for both password fields.")
+    def test_registration_password_rules_and_successful_signup(self):
+        res = self.client.get("/register")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for removed in ('strengthBar', 'strengthLabel', 'id="ruleLength"', 'id="ruleUpper"', 'id="ruleSpecial"'):
+            self.assertNotIn(removed, html)
+        self.assertNotIn('<div class="card bg-light border p-2 mb-2 rounded-2">', html)
+        self.assertIn('id="passwordHelper"', html)
+        self.assertIn("Use at least 8 characters with uppercase, lowercase, a number, and a special character.", html)
+        self.assertIn("togglePassword('regPassword', this)", html)
+        self.assertIn("togglePassword('regConfirmPassword', this)", html)
+        self.assertIn("Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.", html)
+        self.assertIn("Password meets all requirements.", html)
 
-    # 4. Helper message text present in JS logic
-    assert "Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character." in html
-    assert "Password meets all requirements." in html
-    print("PASS: Exact prompt helper messages present in real-time validation script.")
+        invalid_cases = (
+            ("password123!", "uppercase letter"),
+            ("PASSWORD123!", "lowercase letter"),
+            ("Password!Special", "number (0-9)"),
+            ("Password12345", "special character"),
+            ("Sh0rt!", "at least 8 characters"),
+            ("Space in@Password123", "must not contain spaces"),
+        )
+        for password, expected_error in invalid_cases:
+            with self.subTest(password=password):
+                response = self.client.post(
+                    "/register",
+                    data=self._registration_data(password),
+                    follow_redirects=True,
+                )
+                self.assertIn(expected_error, response.get_data(as_text=True))
 
-    print("\n--- 2. Testing Strict Backend Password Validation (All 6 Rules) ---")
-    
-    # Missing uppercase
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "password123!",
-        "confirm_password": "password123!"
-    }, follow_redirects=True)
-    assert "uppercase letter" in r.get_data(as_text=True)
-    print("PASS: Rejects password missing uppercase.")
+        mismatch = self.client.post(
+            "/register",
+            data=self._registration_data("Valid@Password2026", confirm="DifferentPassword@2026"),
+            follow_redirects=True,
+        )
+        self.assertIn("Passwords do not match", mismatch.get_data(as_text=True))
 
-    # Missing lowercase
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "PASSWORD123!",
-        "confirm_password": "PASSWORD123!"
-    }, follow_redirects=True)
-    assert "lowercase letter" in r.get_data(as_text=True)
-    print("PASS: Rejects password missing lowercase.")
+        email = f"password-policy-{uuid.uuid4().hex}@example.com"
+        try:
+            success = self.client.post(
+                "/register",
+                data=self._registration_data("SecurePassword#2026", email=email),
+                follow_redirects=True,
+            )
+            self.assertEqual(success.status_code, 200)
+            self.assertTrue(
+                "Account created successfully" in success.get_data(as_text=True)
+                or "Customer Portal" in success.get_data(as_text=True)
+            )
+        finally:
+            conn = get_db()
+            conn.execute("DELETE FROM users WHERE email = ?", (email,))
+            conn.commit()
+            conn.close()
 
-    # Missing number
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "Password!Special",
-        "confirm_password": "Password!Special"
-    }, follow_redirects=True)
-    assert "number (0-9)" in r.get_data(as_text=True)
-    print("PASS: Rejects password missing number.")
 
-    # Missing special character
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "Password12345",
-        "confirm_password": "Password12345"
-    }, follow_redirects=True)
-    assert "special character" in r.get_data(as_text=True)
-    print("PASS: Rejects password missing special character.")
-
-    # Length < 8
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "Sh0rt!",
-        "confirm_password": "Sh0rt!"
-    }, follow_redirects=True)
-    assert "at least 8 characters" in r.get_data(as_text=True)
-    print("PASS: Rejects password shorter than 8 characters.")
-
-    # Contains spaces
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "Space in@Password123",
-        "confirm_password": "Space in@Password123"
-    }, follow_redirects=True)
-    assert "must not contain spaces" in r.get_data(as_text=True)
-    print("PASS: Rejects password containing spaces.")
-
-    # Password confirmation mismatch
-    r = c.post("/register", data={
-        "name": "Test Builder",
-        "email": "testbuilder@example.com",
-        "phone": "09171112233",
-        "address": "Lipa City",
-        "password": "Valid@Password2026",
-        "confirm_password": "DifferentPassword@2026"
-    }, follow_redirects=True)
-    assert "Passwords do not match" in r.get_data(as_text=True)
-    print("PASS: Rejects password confirmation mismatch.")
-
-    # Successful registration with fully compliant password
-    clean_email = "minimalist_pwd_test@example.com"
-    conn = get_db()
-    conn.execute("DELETE FROM users WHERE email = ?", (clean_email,))
-    conn.commit()
-    conn.close()
-
-    r = c.post("/register", data={
-        "name": "Clean Test User",
-        "email": clean_email,
-        "phone": "09179998877",
-        "address": "Barangay Marawoy, Lipa City, Batangas",
-        "password": "SecurePassword#2026",
-        "confirm_password": "SecurePassword#2026"
-    }, follow_redirects=True)
-    assert r.status_code == 200
-    res_text = r.get_data(as_text=True)
-    assert "Account created successfully" in res_text or "Customer Portal" in res_text
-    print("PASS: Valid password registers successfully and directs to customer portal.")
-
-    # Cleanup test user
-    conn = get_db()
-    conn.execute("DELETE FROM users WHERE email = ?", (clean_email,))
-    conn.commit()
-    conn.close()
-    print("PASS: Test user cleaned up.")
-
-print("\n=======================================================")
-print("ALL PASSWORD UX REDESIGN TESTS PASSED WITH 100% SUCCESS!")
-print("=======================================================")
+if __name__ == "__main__":
+    unittest.main()
